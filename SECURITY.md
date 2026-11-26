@@ -5,8 +5,9 @@
 Notifications Pro is designed with a strict **zero-persistence notification-content model**:
 
 - **Notification title/body content is never written to disk** — not to files, databases, registry, cache, logs, or telemetry.
-- Notification text exists **only in RAM** for the duration it is displayed on screen.
+- Notification text exists **only in RAM** while displayed on screen (or while kept in the opt-in, disabled-by-default **Session Archive** for the current app session, which is never written to disk and is cleared when the app closes).
 - Overflow notifications store **only a count**, never content.
+- Explicit user clipboard actions (`Copy Notification Text`, `Copy All Visible`, and Session Archive copy actions) hand selected text to the Windows clipboard, and optional **Spoken Notifications** play RAM-only notification text through the selected Windows audio output.
 - User-configured app-name metadata such as muted apps, spoken-app preferences, and per-app icon/sound/background overrides can be saved in settings or profiles.
 - The only persistent data is user settings (`%AppData%\NotificationsPro\settings.json`), saved profiles, custom themes, and optional user-provided icon/sound/background assets.
 
@@ -41,4 +42,4 @@ Notifications Pro reads all Windows toast notifications via the WinRT `UserNotif
 - Windows does not automatically give other applications this process's memory, but sufficiently privileged local software, debuggers, or malware that can inspect the running process could still read notification text currently held in RAM.
 - Notifications Pro does not claim special process-memory isolation beyond the normal Windows process boundary; its main guardrails are minimizing retention and avoiding persistence, transmission, and logging of notification content.
 - An attacker who compromises this process could read notification text currently displayed in the overlay.
-- The app does **not** store, transmit, or log notification content, limiting the window of exposure to what is currently visible on screen.
+- The app does **not** store, transmit, or log notification content, limiting the window of exposure to what is currently visible on screen (or retained in RAM while the opt-in Session Archive is enabled for the current session).

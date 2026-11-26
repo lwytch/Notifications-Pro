@@ -55,7 +55,7 @@ Release packaging and signing are maintainer-only local workflows and are not re
 
 ## Reporting Issues
 
-Use [GitHub Issues](../../issues) to report bugs or request features. Include:
+Use [GitHub Issues](https://github.com/lwytch/Notifications-Pro/issues) to report bugs or request features. Include:
 - Windows version (10/11, build number)
 - Steps to reproduce
 - Expected vs. actual behavior

@@ -21,8 +21,8 @@ App.xaml.cs
 ├── SpokenNotificationService  Built-in WinRT + dedicated-STA SAPI narration pipeline and voice playback tracking
 ├── HotkeyManager              Register global shortcuts on a dedicated hidden message-only HwndSource
 ├── SettingsThemeService       Apply runtime settings-window theme resources (frozen brushes + dynamic focus contrast)
-├── OverlayWindow              Overlay shell, DPI-aware placement/fullscreen/hover bounds, animation, scroll behavior
-│   └── OverlayViewModel       Bind visible queue state plus overlay-facing settings
+├── OverlayWindow              Overlay shell, DPI-aware placement/fullscreen/hover bounds, Fixed/Auto height & measured card fit, native alpha=0 empty click-through, animation, scroll behavior
+│   └── OverlayViewModel       Bind visible queue state plus overlay-facing settings, height-mode state, and resize chrome visibility
 └── SettingsWindow             Tabbed settings surface with Alt+key mnemonics and dynamic DWM titlebar theming
     └── SettingsViewModel      Save pipeline, Undo/Redo, incremental per-app list sync, import/export, profile/theme ops
 ```
@@ -57,7 +57,7 @@ This tab ownership matters architecturally because future doc updates need to fo
 - Capture policy: `Auto`, `Prefer WinRT`, or `Force Accessibility`
 - Reliability layer: guarded polling plus seen-ID seeding/trimming to avoid duplicate replay or unbounded growth
 - Recovery tools: manual retry, access diagnostics, and current status surfaced in the System tab and tray UI
-- Optional suppression: captured WinRT notifications can be removed from Windows after capture
+- Optional suppression: captured WinRT notifications use fast single-item `GetNotification(id)` + immediate `RemoveNotification(id)` on the callback thread when `Suppress Toast Popups` is enabled; Accessibility capture also performs best-effort dismissal after reading
 
 Accessibility capture is no longer just a passive fallback for odd unpackaged runs. It is a supported operator-selected mode that can be used explicitly when WinRT delivery stalls or reports false-positive access states.
 
@@ -73,8 +73,10 @@ Accessibility capture is no longer just a passive fallback for odd unpackaged ru
 The main overlay is rendered by `OverlayWindow` and `OverlayViewModel`, which handle:
 
 - Stacked cards and single-line banner mode
-- Grouping, timestamps, typography, scrollbars, and click-through behavior
-- Dragging, snapping, monitor placement, and fullscreen backdrop mode
+- `OverlayHeightMode` (`Auto-Fit Content` vs `Fixed Size` without snap-back on vertical/corner drags) and live `AutoFitNotificationCount` (`OverlayFitCalculator` + `QueueManager.EnforceMeasuredFitLimit` supporting `Replace Oldest` and `Count Overflow`)
+- Native OS-level `alpha = 0` empty-interior click-through (`OverlayContentGrid` / `NotificationScrollViewer` with `{x:Null}` background) paired with `#01` alpha perimeter resize grips (`ResizeThumbsLayer`) and card surfaces, plus `Ctrl + Mouse Wheel` card scaling (`OverlayCardScaleHelper`) and a WCAG contrast-checked overlay context menu
+- Grouping, timestamps, typography, scrollbars, live search filtering, and global click-through behavior
+- Smooth Win32 `WM_MOVING` drag snapping across monitors (including mixed-DPI and negative-coordinate layouts), monitor placement, OBS fixed-window mode, and fullscreen backdrop mode
 - Per-app icons, sounds, tints, and card/background overrides
 
 ### Session Archive

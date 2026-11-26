@@ -19,7 +19,7 @@ A privacy-first Windows tray app (C# .NET 8 + WPF) that captures native Windows 
 1. Download the latest **`.msix`** package and matching **`.cer`** certificate from [GitHub Releases](https://github.com/lwytch/Notifications-Pro/releases).
 2. Install the certificate only if you trust the release and want Windows to trust that package signature, then install the `.msix`.
 3. Launch Notifications Pro and grant Windows notification access when prompted.
-4. If live notifications still do not appear, open `Settings > System > Notification Access` and use `Retry Access Check` or switch `Capture Mode` to `Force Accessibility`.
+4. If live notifications still do not appear, open `Settings > System > Notification Access`, use `Retry Access Check`, or expand `Capture Details & Diagnostics` (`Show Details`) and switch `Capture Mode Override` to `Force Accessibility`.
 
 ## Why Notifications Pro Instead of Default Windows Notifications?
 
@@ -54,21 +54,21 @@ Notifications Pro is built for people who need more control than Windows offers 
 ### Notification Capture
 - **WinRT listener** (`UserNotificationListener`) — the primary capture path, requires a one-time permission grant via Windows Settings.
 - **Accessibility fallback** — uses `SetWinEventHook` + UI Automation to read toast text when the WinRT path is unavailable (e.g. unpackaged app restrictions). Simultaneous notifications are split into individual entries rather than merged.
-- **Capture mode selector** — `Settings > System > Notification Access` now offers `Auto`, `Prefer WinRT`, and `Force Accessibility` so you can recover quickly if live notifications stop flowing through the direct path.
+- **Capture mode override** — `Settings > System > Notification Access` shows a clean status summary card with a collapsible `Capture Details & Diagnostics` drawer (`Auto`, `Prefer WinRT`, or `Force Accessibility` plus live counters and `Run Capture Diagnostic`) so you can recover quickly if live notifications stop flowing through the direct path.
 - **Polling guard** — a 2-second polling loop supplements the event-driven path for reliability; a flag prevents overlapping polls.
-- **Toast suppression** (optional) — after capturing a notification, the app can remove the native Windows toast popup so only the overlay shows. The WinRT path now attempts removal before the overlay card is queued to reduce visible flashing, and Notifications Pro ignores its own startup/self toasts so suppression does not bounce the app’s tray balloon back into the overlay. Requires the WinRT path. Off by default.
+- **Toast suppression** (optional) — after capturing a notification, the app can remove the native Windows toast popup so only the overlay shows. The WinRT path uses synchronous single-item removal on the arrival callback to minimize visible flashing (and Notifications Pro ignores its own startup/self toasts), while Accessibility mode attempts best-effort post-read dismissal. For zero flash, Notifications Pro also provides a quick shortcut to Windows Do Not Disturb. Off by default.
 
 ### Overlay Window
 - Always-on-top, transparent, borderless — sits over any application.
-- **Click-through mode** — overlay is visually present but all mouse events pass through to whatever is beneath.
-- **Drag anywhere** — click and drag the overlay to reposition. Right-click a notification card for a context menu (dismiss, copy text, clear all, mute app, configure app).
+- **Click-through mode** — overlay is visually present but all mouse events pass through to whatever is beneath. In `Fixed Size` mode, empty interior space below/around cards also natively passes clicks straight through to desktop apps underneath.
+- **Drag to reposition & upgraded right-click menu** — drag any notification card (or the idle placeholder card) to reposition the overlay smoothly across monitors. Right-click a card, the idle card, or a resize edge for the upgraded themed context menu (dismiss, copy notification text, mute/configure app, Pause/Resume, Search, `Overlay Size`, `Card Size`, `Position` corners, Send Test, Click-Through, and Settings).
 - **Click-to-dismiss** — left-click a card to remove it.
 - **Hover-to-pause** — hovering over the overlay pauses expiry timers at their remaining time so you can finish reading before cards disappear.
-- **Mouse-wheel scrolling** — scroll over visible cards or the themed scrollbar whenever retained cards exceed the max overlay height.
-- **Multi-monitor support** — place the overlay on any connected display; it remembers which monitor.
+- **Mouse-wheel scrolling & card scaling** — scroll over visible cards or the themed scrollbar whenever retained cards exceed the max overlay height; hold `Ctrl + Mouse Wheel` over the overlay to scale card typography, padding, and icons up or down proportionally.
+- **Multi-monitor support** — place the overlay on any connected display (including mixed-DPI and left/above secondary displays); it remembers which monitor and adapts to the target display height.
 - **Quick position + monitor move** — `Settings > Layout` can move the overlay directly to a selected monitor and snap it to common corners/edges without manual dragging.
-- **Edge snapping** — configurable snap distance; overlay aligns to screen edges when dragged nearby.
-- **Manual resize** — drag the left or right edge of the overlay to change its width. Resize anchors to the edge it is near so right-aligned overlays do not jump.
+- **Edge snapping** — configurable snap distance; overlay aligns smoothly to screen edges via Win32 `WM_MOVING` when dragged nearby and detaches cleanly across monitor seams.
+- **Direct edge & corner resizing** — hover the overlay to reveal subtle edge and corner grips and drag any side or corner to resize width and height live. Dragging a top, bottom, or corner edge locks into `Fixed Size` (no snap-back) and shows live `W × H px · ~N cards` estimates. Resize anchors to the edge it is near so right/bottom-aligned overlays do not jump.
 - **Fullscreen overlay mode** — expands the overlay to cover an entire monitor with a configurable semi-transparent backdrop (solid colour or local image, with opacity and fit controls). Useful as a dedicated notification monitor or for focus sessions.
 - **OBS fixed-window mode** — locks the overlay to a precise width/height for predictable window-capture in OBS/streaming tools.
 
@@ -232,7 +232,7 @@ Avoid distraction without missing urgent messages:
 ## Workflow Guides
 
 ### Getting the Most Out of Notifications Pro
-- Start with `Settings > System > Notification Access` and keep `Capture Mode` on `Auto` unless live notifications stop appearing. If preview notifications work but real ones do not, switch to `Force Accessibility`.
+- Start with `Settings > System > Notification Access` and keep `Capture Mode Override` (under `Show Details`) on `Auto` unless live notifications stop appearing. If preview notifications work but real ones do not, switch it to `Force Accessibility`.
 - Use `Settings > Filtering` for targeting logic, `Settings > Apps` for per-app presentation overrides, `Settings > Accessibility` for voice/rate/output choices, and `Settings > Appearance` for how stacked cards look.
 - If you want the app itself to speak, turn on `Settings > Accessibility > Read Notifications Aloud`. Then use either `Settings > Accessibility > Narration Trigger` or `Settings > Filtering > Only speak matching rules` when speech should happen only for rule matches instead of for every allowed app.
 - Use `Settings > Filtering > Send Highlight Preview` whenever you adjust highlight tint, border mode, animation, or per-rule overrides and want to verify the look immediately.
@@ -278,7 +278,7 @@ Notifications Pro is designed to avoid persisting notification content:
 - **No notification title or body is ever written to disk** — no database, no cache, no logs of notification text.
 - Notification content exists only in RAM. By default, Notifications Pro keeps only the currently visible notifications on screen, releases each one after dismissal or expiry, and stores overflow as a count only. If you explicitly enable **Session Archive**, the app also keeps a temporary in-memory session list of captured notifications so you can review them or copy them while the app is running. Session Archive is off by default, is not saved by Notifications Pro to files or databases, and is cleared when the app closes.
 - Windows processes do not automatically share Notifications Pro's address space. However, sufficiently privileged local software, debuggers, or malware that can inspect this process while it is running could still read visible notification text from memory. RAM-only by default reduces persistence; it is not a claim against local machine compromise.
-- Using **Copy Text**, **Copy All to Clipboard**, or either Session Archive copy action hands the selected notification text to the Windows clipboard. Notifications Pro does not persist that text itself, but Windows clipboard history or third-party clipboard tools may retain copied text outside the app.
+- Using **Copy Notification Text**, **Copy All Visible**, or either Session Archive copy action hands the selected notification text to the Windows clipboard. Notifications Pro does not persist that text itself, but Windows clipboard history or third-party clipboard tools may retain copied text outside the app.
 - The app makes **no network calls** and includes **no telemetry**.
 - If **Spoken Notifications** is enabled, the text is spoken through your selected Windows audio output and may be audible to people nearby. Notifications Pro still keeps that text in RAM only and never saves spoken content to disk.
 - Visible notification text is available to Windows accessibility tools while on screen. The Voice Access setting controls the card-level UI Automation label only; it does not save or transmit the text.
@@ -345,17 +345,18 @@ To install it for the first time:
 ## How To Use
 
 ### Tray Icon
-Right-click the tray icon to access: show/hide overlay, pause (DND), always-on-top, click-through, focus mode timer, quick mute, theme quick-switch, profile quick-switch, clear all, open notification-access settings, retry access check, settings, quit.
+Right-click the tray icon to access: `Notification Access` submenu (status, Open Privacy → Notifications, Open Windows Do Not Disturb, Retry Access Check, System Settings), show/hide overlay, pause/resume (DND), always-on-top, click-through, focus mode timer, quick mute app, switch theme, switch profile, clear all, copy session archive to clipboard, settings, about, quit.
 
 ### Overlay Interaction
 | Action | Effect |
 |--------|--------|
 | Left-click a card | Dismiss it |
-| Drag anywhere | Reposition the overlay |
-| Hover | Pauses expiry timers at their remaining time |
+| Drag a card | Drag any notification card (or the idle card) to reposition the overlay on any monitor |
+| Hover | Pauses expiry timers at their remaining time and reveals subtle edge/corner resize grips |
 | Mouse wheel | Scroll through retained cards when they exceed max height |
-| Right-click a card | Context menu (dismiss, copy, clear all, mute app, configure app) |
-| Drag left/right edge | Resize width (when manual resize is enabled) |
+| Ctrl + Mouse wheel | Scale notification card typography, padding, and icons up or down proportionally |
+| Right-click overlay | Upgraded themed context menu (dismiss, copy, mute/configure app, Pause/Resume, Search, `Overlay Size`, `Card Size`, `Position` corners, Send Test, Click-Through, Settings) |
+| Drag edges / corners | Resize width and height live; dragging a top/bottom/corner locks `Fixed Size` (no snap-back, empty interior passes clicks through) and auto-fits complete cards |
 
 ### Settings
 Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to preview general styling without waiting for a real notification, and use **Settings > Filtering > Send Highlight Preview** when you want a local highlighted card for filter-specific styling checks. The header also exposes undo/redo, and **Reset to Defaults** asks for confirmation before replacing your current settings.
@@ -396,7 +397,7 @@ Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to
 Notifications Pro mirrors the notifications Windows is already surfacing. If Windows notifications are off for an app, there is nothing for the overlay to capture.
 
 - Microsoft setup guide: [Change notification settings in Windows](https://support.microsoft.com/windows/change-notification-settings-in-windows-8942c744-6198-fe56-4639-34320cf9444e)
-- In Notifications Pro, use `Settings > System > Notification Access` for `Open Windows Notification Access`, `Retry Access Check`, `Run Capture Diagnostic`, and `Capture Mode`.
+- In Notifications Pro, use `Settings > System > Notification Access` for `Open Windows Privacy → Notifications`, `Retry Access Check`, and the collapsible `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic` and `Capture Mode Override`).
 
 ### Browser-hosted apps and PWAs
 If several services all show up as `Google Chrome`, `Microsoft Edge`, or another browser host, install the site as an app/PWA when the browser supports it. That gives Windows a better chance to surface a distinct app name instead of the shared browser host name.
@@ -437,11 +438,11 @@ On first run, Windows will prompt for notification access. If you denied it or i
 Official Windows help:
 - [Change notification settings in Windows](https://support.microsoft.com/windows/change-notification-settings-in-windows-8942c744-6198-fe56-4639-34320cf9444e)
 
-The tray menu also has **Open Privacy > Notifications...** and **Retry Access Check** for troubleshooting.
+The tray menu's **Notification Access** submenu also has **Open Privacy → Notifications...**, **Open Windows Do Not Disturb...**, and **Retry Access Check** for troubleshooting.
 
-The same recovery controls now appear in **Settings > System > Notification Access**, alongside the current capture-mode status and a manual `Auto` / `Prefer WinRT` / `Force Accessibility` selector.
+The same recovery controls appear in **Settings > System > Notification Access**, alongside the current capture-mode status and a collapsible `Capture Details & Diagnostics` drawer with `Run Capture Diagnostic` and a manual `Auto` / `Prefer WinRT` / `Force Accessibility` override.
 
-If live notifications stop appearing while preview/test notifications still work, switch `Capture Mode` to `Force Accessibility` first. That is the intended recovery path for WinRT delivery stalls or false-positive access states.
+If live notifications stop appearing while preview/test notifications still work, expand `Show Details` and switch `Capture Mode Override` to `Force Accessibility` first. That is the intended recovery path for WinRT delivery stalls or false-positive access states.
 
 ---
 
@@ -450,7 +451,7 @@ If live notifications stop appearing while preview/test notifications still work
 | Symptom | Fix |
 |---------|-----|
 | MSIX won't install or Windows says the package is untrusted | Download the matching **`.msix`** and **`.cer`** from the same GitHub release. Install the **`.cer`** into **Trusted Root Certification Authorities**, and if Windows still says the signature is not trusted, add the same certificate to **Trusted People** and retry. |
-| No notifications captured | First confirm Windows is actually surfacing notifications for that app and that the tray menu is not showing `Resume Notifications` (meaning capture is paused). Then use tray **Retry Access Check**. If test notifications work but live ones do not, open **Settings > System > Notification Access**, use **Open Windows Notification Access** if needed, run **Run Capture Diagnostic**, and switch **Capture Mode** to `Force Accessibility`. |
+| No notifications captured | First confirm Windows is actually surfacing notifications for that app and that the tray menu is not showing `Resume Notifications` (meaning capture is paused). Then use tray **Notification Access → Retry Access Check**. If test notifications work but live ones do not, open **Settings > System > Notification Access**, use **Open Windows Privacy → Notifications** if needed, expand **Show Details**, run **Run Capture Diagnostic**, and switch **Capture Mode Override** to `Force Accessibility`. |
 | Can't drag the overlay | Click-through is on. Turn off the tray **Click-Through** item or disable **Settings > Layout > Click-Through Mode**. |
 | Windows toasts stop appearing | If you want both native Windows toasts and the overlay, turn off **Settings > System > Suppress Toast Popups**. When enabled, Notifications Pro intentionally removes captured native toasts while it is running. |
 | Several Windows sound choices sound identical or very similar | Notifications Pro lists the distinct WAV files Windows currently exposes for its default sound events, but Windows can still map multiple event names to the same or very similar audio. Use **Settings > Sounds > Test** to preview the current choice, or **Browse Custom Sound...** if you want a clearly distinct alert. |

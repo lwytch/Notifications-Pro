@@ -1,11 +1,12 @@
 # Status
 
 ## What Works
-- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full 309-test xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), and passes `scripts/check-repo-sync.ps1` (Milestone 20 changes are ready for user manual testing before release)
+- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full 311-test xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), and passes `scripts/check-repo-sync.ps1` (Milestone 20 changes + pre-release hardening are ready for local test packaging)
 - **Milestone 20 reliability, HiDPI, highlight, and UX upgrades** (awaiting user manual testing before release):
-  - Fixed Size overlay zone (`OverlayHeightMode`), automatic measured card-count fitting (`AutoFitNotificationCount` with `Replace Oldest` / `Count Overflow` modes via `OverlayFitCalculator` and `QueueManager.EnforceMeasuredFitLimit`), native `alpha = 0` empty-interior click-through to desktop/apps underneath (with `#01` alpha scoped strictly to the 5px perimeter resize grips and card surfaces), smooth `WM_MOVING` drag-to-move on cards and idle placeholder, reliable right-click context menu on cards/idle card/resize edges, bottom-anchored card alignment, dashed idle zone frame, live `~N cards` drag HUD, and upgraded overlay right-click menu (`Pause/Resume`, `Overlay Size`, `Card Size`, `Position`, `Send Test`, `Click-Through`, `Open Settings`)
+  - Fixed Size overlay zone (`OverlayHeightMode`), automatic measured card-count fitting (`AutoFitNotificationCount` with `Replace Oldest` / `Count Overflow` modes via `OverlayFitCalculator` and `QueueManager.EnforceMeasuredFitLimit`, pausing auto-trim during active Search and measuring against `MaxHeight` in `Auto-Fit Content` mode), native `alpha = 0` empty-interior click-through to desktop/apps underneath (with `#01` alpha scoped strictly to the 5px perimeter resize grips and card surfaces), smooth `WM_MOVING` drag-to-move on cards and idle placeholder, reliable right-click context menu on cards/idle card/resize edges, bottom-anchored card alignment, dashed idle zone frame, live `~N cards` drag HUD, and upgraded overlay right-click menu (`Pause/Resume`, `Overlay Size`, `Card Size`, `Position`, `Send Test`, `Click-Through`, `Open Settings`)
   - Fast single-item WinRT toast suppression (`GetNotification(id)` + immediate `RemoveNotification(id)` on callback), a clean Notification Access status card (status dot, plain-English guidance, collapsible diagnostics/build details, Windows Do Not Disturb shortcut), and a tidied tray `Notification Access` submenu
-  - Screen-aware `AutoFitMonitorHeight` default (matching the active monitor work-area height so stacked notifications are not clipped at `480px`), `380px` default width, fixed `ResetToDefaults()` screen-height broadcast, and direct mouse resizing on the overlay (hover edge/corner grips for `OverlayWidth`/`OverlayMaxHeight` preserving `SizeToContent="Height"`, `Ctrl + Mouse Wheel` proportional card scaling, live Settings slider sync, and right-click `Card Size` / `Overlay Size` menus)
+  - Screen-aware `AutoFitMonitorHeight` default (matching the active monitor work-area height so stacked notifications are not clipped at `480px`), `380px` default width, fixed `ResetToDefaults()` screen-height broadcast, and direct mouse resizing on the overlay (hover edge/corner grips for live width and Fixed Size height resizing, `Ctrl + Mouse Wheel` proportional card scaling, live Settings slider sync, and right-click `Card Size` / `Overlay Size` menus)
+  - Pre-release hardening: OBS Fixed Window Mode preserves normal `OverlayWidth`/`ObsFixedHeight` and disables conflicting resize grips; `SettingsViewModel` syncs external tray/overlay toggles (`ClickThrough`, `AlwaysOnTop`, `MaxVisibleNotifications`, muted apps), flushes pending debounced edits on Settings close / App quit without reverting external toggles, refreshes Apps/Sounds tabs (including per-app custom WAVs) on profile load/import/reset/Undo/Redo, limits Day/Night schedule dropdowns to real themes, and cleans up orphaned Focus Mode timers, closed `OverlayViewModel` recovery, `NotificationListener` async/hook races, and cancelled SAPI completions; Help tab includes a themed Buy Me a Coffee support card (`buymeacoffee.com/lwytch`)
   - Single-instance enforcement (`Mutex` + user-scoped named pipe) forwards CLI flags (`--pause`, `--resume`, `--theme`, `--send-test`, `--hide`, `--show`, `--show-settings`) to the running instance instead of spawning duplicate tray apps
   - `HotkeyManager` uses a dedicated hidden message-only window and change-gated re-registration so saving settings never destroys `OverlayWindow`'s WndProc hook
   - Per-monitor DPI coordinate helper (`DpiCoordinateHelper`) converts physical screen pixels to WPF DIPs across overlay placement, fullscreen backdrop, hover checks, settings popup anchoring, and quick-position presets
@@ -25,7 +26,7 @@
 - One-line mode now renders app/title/body segments with their configured colors (instead of flattening to a single text color)
 - Overlay supports stacked order control (newest on top or newest on bottom)
 - Turning one-line mode off now automatically re-enables stacked line limiting to avoid oversized cards and early scrollbar pressure
-- Overlay supports manual left/right edge resizing (when enabled)
+- Overlay supports direct edge and corner resizing (when enabled; dragging a top/bottom/corner locks into `Fixed Size`)
 - Overlay width now preserves live manual resize when changing unrelated settings (e.g., font size)
 - Overlay Width control now supports high-resolution values up to 7680px (8K-class)
 - Max Overlay Height control now supports high-resolution values up to 4320px (8K-class)
@@ -88,14 +89,14 @@
 - Accessibility Help now links to official Microsoft voice-setup pages and explains that Notifications Pro shows every voice Windows exposes to the app, while some Narrator-only voices may still not be available to third-party app text-to-speech
 - Accessibility tab privacy/transparency copy is now pushed into tooltips for spoken notifications and Voice Access, keeping the main control layout cleaner without removing the disclosures from Help/README
 - Accessibility spoken-voice availability now stays in tooltips rather than as a long inline paragraph in the middle of the control flow
-- System tab now exposes current notification-access status plus Open Windows Notification Access, Retry Access Check, a clipboard-friendly `Run Capture Diagnostic` action, and an Auto / Prefer WinRT / Force Accessibility capture-mode selector
+- System tab now exposes a clean Notification Access status card (`Open Windows Privacy → Notifications`, `Retry Access Check`, `Open Windows Do Not Disturb Settings`) plus a collapsible `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic` and `Auto` / `Prefer WinRT` / `Force Accessibility` capture-mode override)
 - Appearance now supports explicit `Solid` vs `Image` card background mode, plus saturation, contrast, black-and-white, and portrait-safe vertical-focus controls
 - Fullscreen backdrops now support the same image-treatment controls as card backgrounds: hue, brightness, saturation, contrast, black-and-white, fit, and vertical focus
 - Tray About dialog now shows the full installed package version, package identity, listener status, runtime version, and install path
 - Settings persistence audit fixed a save/load gap where text alignment was not round-tripping through the viewmodel layer
 - Comprehensive UI/UX audit applied: standardized margins, color pickers, button sizes, visual hierarchy indentation, Help tab expansion
 - Per-keyword highlight colors — each keyword can have its own color with inline color picker
-- Overlay default size reduced for better fit on smaller displays (width 340px, max height 480px)
+- Overlay default size uses a `380px` width and `AutoFitMonitorHeight` enabled by default so fresh installs adapt cleanly to the active monitor work area instead of clipping at `480px`
 - Settings window default height now uses a 740px baseline for the current sidebar layout
 - Behavior tab includes:
   - configurable retained card count (1-1000)
@@ -279,9 +280,9 @@
   - Keyboard shortcut hints in tray menu items (Show Overlay, Pause show assigned hotkey combo)
 - **Functionality & UX (Milestone 13 High Value)**:
   - Regex keyword matching — per-keyword ".*" toggle treats keywords as regex patterns (both highlight and mute, with timeout + invalid-regex safety)
-  - Overlay search/filter reverted — ICollectionView binding caused display breakage over time. Search bar UI remains but filtering disabled pending safer implementation.
+  - Overlay live search/filter (`Right-click → Search Notifications...`) filters the visible `ICollectionView` in RAM without trimming non-matching cards while a search query is active
 - Session-only notification archive — opt-in RAM-only archive (Settings > System) keeps up to 1000 notifications for the current session, with explicit archive-copy actions in the tray menu and settings
-  - Copy All to Clipboard, "Settings for [app]..." card action, Layout tab consolidation (completed in previous session)
+  - Copy Notification Text, Copy All Visible, "App Settings ([app])..." card action, Layout tab consolidation
 - **Functionality & UX (Milestone 13 Nice-to-Have)**:
   - CLI arguments: --pause, --resume, --theme <name>, --send-test, --hide, --show, --show-settings (forwarded to the running instance via single-instance named pipe)
   - Time-based theme switching: auto-apply day/night themes on a configurable schedule (HH:mm, 60-second polling)
@@ -297,9 +298,9 @@
 - Toast duration alignment (using configurable duration instead)
 
 ## Known Issues / Troubleshooting
-- **UserNotificationListener** may report "Allowed" but not deliver notifications reliably on some systems. Workaround: open Windows Settings > Privacy > Notifications, ensure the app has access, then use "Retry Access Check". If test notifications work but live ones do not, switch Settings > System > Notification Access > Capture Mode to `Force Accessibility`.
+- **UserNotificationListener** may report "Allowed" but not deliver notifications reliably on some systems. Workaround: open Windows Settings > Privacy > Notifications, ensure the app has access, then use tray `Notification Access → Retry Access Check`. If test notifications work but live ones do not, open `Settings > System > Notification Access`, expand `Show Details`, and switch `Capture Mode Override` to `Force Accessibility`.
 - Some voices shown in Windows Narrator are not exposed to third-party app speech APIs. Notifications Pro now merges both the Windows app speech list and the desktop speech list, but a Narrator voice can still be missing if Windows keeps it Narrator-only on that machine.
-- If overlay cannot be dragged, check click-through state first. Click-through intentionally blocks mouse interaction; use tray menu item "Disable Click-Through (Allow Dragging)".
+- If overlay cannot be dragged, check click-through state first. Click-through intentionally blocks mouse interaction; disable the tray `Click-Through` item or `Settings > Layout > Click-Through Mode`.
 - The tray status line shows diagnostic info (WinRT poll metrics or accessibility captured/candidate/event counters) to help debug listener visibility.
 
 ## How to Test
@@ -445,7 +446,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Spoken notification controls allow on/off narration, multiple title/body/timestamp speech combinations, installed voice selection, rate/volume tuning, and Preview Voice playback
 - [ ] Microsoft Voice Access selector offers Off, Body Only, and Title + Body + Timestamp options
 - [ ] Notification cards expose a generic UI Automation name when Voice Access is Off and content-based names when a Voice Access label mode is enabled
-- [ ] System tab shows notification access status plus Open Windows Notification Access, Retry Access Check, Run Capture Diagnostic, and Capture Mode controls
+- [ ] System tab shows the Notification Access status card (`Open Windows Privacy → Notifications`, `Retry Access Check`, `Open Windows Do Not Disturb Settings`) plus collapsible `Capture Details & Diagnostics` (`Run Capture Diagnostic` and `Capture Mode Override`)
 - [ ] Compact/Comfortable/Spacious density presets adjust font sizes, padding, spacing, and line limits from the Appearance tab
 - [ ] Color-Blind Safe theme appears in built-in theme list and passes WCAG AA
 - [ ] Focus indicators visible when tabbing through settings controls
