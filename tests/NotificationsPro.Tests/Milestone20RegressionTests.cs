@@ -2,10 +2,15 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using NotificationsPro.Helpers;
 using NotificationsPro.Models;
 using NotificationsPro.Services;
 using NotificationsPro.ViewModels;
+using NotificationsPro.Views;
 
 namespace NotificationsPro.Tests;
 
@@ -596,6 +601,124 @@ public class Milestone20RegressionTests : IDisposable
             Assert.Equal(OverlayHeightModeHelper.Fixed, imported!.OverlayHeightMode);
             Assert.False(imported.AutoFitNotificationCount);
             Assert.Equal(OverlayHeightModeHelper.CountOverflow, imported.FitOverflowMode);
+        });
+    }
+
+    [Fact]
+    public void OverlayWindow_FixedSizeMode_EmptySpaceIsNativeAlphaZero_WhileCardsIdleAndResizeThumbsStayInteractive()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            settingsManager.Settings.OverlayHeightMode = OverlayHeightModeHelper.Fixed;
+            settingsManager.Settings.AutoFitMonitorHeight = false;
+            settingsManager.Settings.OverlayWidth = 380;
+            settingsManager.Settings.OverlayMaxHeight = 600;
+            settingsManager.Settings.AllowManualResize = true;
+            settingsManager.Settings.ClickThrough = false;
+            settingsManager.Settings.ChromaKeyEnabled = false;
+            settingsManager.Settings.AnimationsEnabled = false;
+            settingsManager.Settings.PersistentNotifications = true;
+            settingsManager.Settings.OverlayLeft = 40;
+            settingsManager.Settings.OverlayTop = 40;
+
+            var queue = new QueueManager(settingsManager);
+            queue.AddNotification("Slack", "Drag test", "Dragging this card must move the overlay.");
+            var expectedItem = queue.VisibleNotifications[0];
+
+            var vm = new OverlayViewModel(queue, settingsManager);
+            var window = new OverlayWindow(vm, settingsManager)
+            {
+                ShowActivated = false
+            };
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                // 1. Content Grid and ScrollViewer must have null Background (alpha = 0) so Windows natively passes clicks through empty space.
+                var contentGrid = Assert.IsType<Grid>(window.FindName("OverlayContentGrid"));
+                var scrollViewer = Assert.IsType<ScrollViewer>(window.FindName("NotificationScrollViewer"));
+                Assert.Null(contentGrid.Background);
+                Assert.Null(scrollViewer.Background);
+
+                // Helper to sample the actual rendered alpha byte at a DIP point inside the layered window.
+                byte SampleRenderedAlpha(Point dipPoint)
+                {
+                    var width = Math.Max(1, (int)Math.Ceiling(window.ActualWidth));
+                    var height = Math.Max(1, (int)Math.Ceiling(window.ActualHeight));
+                    var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+                    rtb.Render(window);
+                    var px = Math.Clamp((int)Math.Round(dipPoint.X), 0, width - 1);
+                    var py = Math.Clamp((int)Math.Round(dipPoint.Y), 0, height - 1);
+                    var pixel = new byte[4];
+                    rtb.CopyPixels(new Int32Rect(px, py, 1, 1), pixel, 4, 0);
+                    return pixel[3];
+                }
+
+                // 2. Empty interior space well below the single notification card must render alpha == 0 (true OS click-through)
+                // and must not register as a rendered overlay element for hover tracking.
+                var emptyPoint = new Point(window.ActualWidth / 2.0, window.ActualHeight - 80);
+                Assert.Equal(0, SampleRenderedAlpha(emptyPoint));
+                Assert.False(window.IsHitOnRenderedOverlayElement(emptyPoint));
+
+                // 3. Center of the visible notification card must render non-zero alpha, resolve to the NotificationItem,
+                // and return HTCAPTION (2) so dragging moves the overlay, left-click dismisses, and right-click opens the menu.
+                var cardCenter = new Point(window.ActualWidth / 2.0, 56);
+                Assert.True(SampleRenderedAlpha(cardCenter) > 0);
+                Assert.True(window.IsHitOnRenderedOverlayElement(cardCenter));
+                var hitItem = window.FindNotificationAtPoint(cardCenter);
+                Assert.Same(expectedItem, hitItem);
+                Assert.Equal(2, window.ResolveNonClientHitTestForPoint(cardCenter)); // HTCAPTION
+
+                // 4. Perimeter resize thumb (bottom center 5px rim) must render alpha >= 1 and return HTCLIENT (1).
+                var thumbsLayer = Assert.IsType<Grid>(window.FindName("ResizeThumbsLayer"));
+                Assert.Equal(1.0, thumbsLayer.Opacity, 3);
+                Assert.Equal(Visibility.Visible, thumbsLayer.Visibility);
+                var bottomThumbPoint = new Point(window.ActualWidth / 2.0, window.ActualHeight - 2);
+                Assert.True(SampleRenderedAlpha(bottomThumbPoint) >= 1);
+                Assert.True(window.IsHitOnRenderedOverlayElement(bottomThumbPoint));
+                Assert.Equal(1, window.ResolveNonClientHitTestForPoint(bottomThumbPoint)); // HTCLIENT
+
+                // 5. Visual chrome layer must stay non-interactive so it never steals clicks or blocks empty space.
+                var visualsLayer = Assert.IsType<Grid>(window.FindName("ResizeChromeLayer"));
+                Assert.False(visualsLayer.IsHitTestVisible);
+
+                // 6. Clearing all notifications shows the centered IdlePlaceholderCard (alpha > 0, HTCAPTION)
+                // while leaving empty space above/below at rendered alpha == 0 (native OS click-through).
+                queue.ClearAll();
+                window.UpdateLayout();
+                var topEmptyPoint = new Point(window.ActualWidth / 2.0, 60);
+                Assert.Equal(0, SampleRenderedAlpha(topEmptyPoint));
+                Assert.False(window.IsHitOnRenderedOverlayElement(topEmptyPoint));
+                var centerIdlePoint = new Point(window.ActualWidth / 2.0, window.ActualHeight / 2.0);
+                Assert.True(SampleRenderedAlpha(centerIdlePoint) > 0);
+                Assert.True(window.IsHitOnRenderedOverlayElement(centerIdlePoint));
+                Assert.Equal(2, window.ResolveNonClientHitTestForPoint(centerIdlePoint)); // HTCAPTION
+
+                // 7. Enabling ClickThrough hides resize thumbs and returns HTTRANSPARENT (-1).
+                var updated = settingsManager.Settings.Clone();
+                updated.ClickThrough = true;
+                settingsManager.Apply(updated);
+                window.UpdateLayout();
+                Assert.Equal(Visibility.Collapsed, thumbsLayer.Visibility);
+                Assert.Equal(-1, window.ResolveNonClientHitTestForPoint(centerIdlePoint)); // HTTRANSPARENT
+
+                // 8. Enabling ChromaKey restores an opaque background brush on the content grid.
+                var chroma = settingsManager.Settings.Clone();
+                chroma.ClickThrough = false;
+                chroma.ChromaKeyEnabled = true;
+                chroma.ChromaKeyColor = "#00FF00";
+                settingsManager.Apply(chroma);
+                window.UpdateLayout();
+                Assert.IsType<SolidColorBrush>(contentGrid.Background);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 }

@@ -37,7 +37,10 @@ public partial class OverlayWindow : Window
     private DispatcherTimer? _hudHideTimer;
     private bool _isDirectResizing;
     private bool _directResizeAffectsHeight;
+    private bool _isInWin32MoveSizeLoop;
+    private int _dragStartMonitorIndex;
     private bool _fitPassPending;
+    private ContextMenu? _activeContextMenu;
     private NotifyCollectionChangedEventHandler? _visibleNotificationsChangedHandler;
     private Drawing.Point _dragStartCursorPhysical;
     private double _dragStartLeft;
@@ -55,19 +58,29 @@ public partial class OverlayWindow : Window
     private const int WM_NCLBUTTONDOWN = 0x00A1;
     private const int WM_NCLBUTTONUP = 0x00A2;
     private const int WM_NCLBUTTONDBLCLK = 0x00A3;
+    private const int WM_NCRBUTTONDOWN = 0x00A4;
     private const int WM_NCRBUTTONUP = 0x00A5;
     private const int WM_NCMOUSEMOVE = 0x00A0;
     private const int WM_MOUSEWHEEL = 0x020A;
+    private const int WM_MOVING = 0x0216;
+    private const int WM_ENTERSIZEMOVE = 0x0231;
+    private const int WM_EXITSIZEMOVE = 0x0232;
     private const int HTCLIENT = 1;
     private const int HTTRANSPARENT = -1;
     private const int HTCAPTION = 2;
-    private const int HTLEFT = 10;
-    private const int HTRIGHT = 11;
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TRANSPARENT = 0x00000020;
-    private const double ResizeBorderThickness = 8;
     private const double OverlayMargin = 16;
     private const double OuterContentMargin = 8;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hwnd, int nIndex);
@@ -88,6 +101,7 @@ public partial class OverlayWindow : Window
         LocationChanged += OnLocationChanged;
         SizeChanged += OnSizeChanged;
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
+        PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         PreviewMouseWheel += OnPreviewMouseWheel;
         MouseMove += (_, _) => NotifyOverlayHoverActive();
     }
@@ -112,8 +126,11 @@ public partial class OverlayWindow : Window
     }
 
     /// <summary>
-    /// Win32 message hook. Returns resize hit targets near left/right edges
-    /// (when enabled), otherwise HTCAPTION so the whole overlay remains draggable.
+    /// Win32 message hook. Empty interior space has rendered alpha = 0 so Windows natively
+    /// passes clicks straight through to desktop/apps underneath. Solid interactive controls
+    /// (resize grips, scrollbar, search box) return HTCLIENT, while notification cards, the
+    /// idle placeholder, overflow badge, and chroma-key surfaces return HTCAPTION so dragging
+    /// moves the overlay and right-clicking opens the overlay context menu.
     /// </summary>
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -132,24 +149,25 @@ public partial class OverlayWindow : Window
                     return (IntPtr)HTCLIENT;
                 }
 
-                if (_settingsManager.Settings.AllowManualResize
-                    && TryGetResizeHitTest(lParam, out var resizeHit))
-                {
-                    handled = true;
-                    return (IntPtr)resizeHit;
-                }
-
-                // In Fixed Size mode (without chroma key / fullscreen / OBS fixed), let clicks on empty
-                // transparent interior space pass straight through to desktop apps underneath, while keeping
-                // notification cards, idle placeholder, search bar, overflow badge, and resize grips interactive.
-                if (IsFixedZoneEmptySpaceHit(lParam))
-                {
-                    handled = true;
-                    return (IntPtr)HTTRANSPARENT;
-                }
-
                 handled = true;
                 return (IntPtr)HTCAPTION;
+
+            case WM_ENTERSIZEMOVE:
+                _isInWin32MoveSizeLoop = true;
+                _dragStartMonitorIndex = _settingsManager.Settings.MonitorIndex;
+                break;
+
+            case WM_MOVING:
+                HandleWin32Moving(lParam);
+                break;
+
+            case WM_EXITSIZEMOVE:
+                if (_isInWin32MoveSizeLoop)
+                {
+                    _isInWin32MoveSizeLoop = false;
+                    FinalizeWin32MoveSize();
+                }
+                break;
 
             case WM_NCLBUTTONDBLCLK:
                 // Prevent maximize on double-click
@@ -164,7 +182,8 @@ public partial class OverlayWindow : Window
             case WM_NCLBUTTONUP:
                 if (_ncMouseDownTracked && !_dragOccurredSinceMouseDown)
                 {
-                    if (IsOverflowBadgeHit(lParam))
+                    var clickScreenPoint = GetScreenPointFromLParam(lParam);
+                    if (IsOverflowBadgeHit(clickScreenPoint))
                     {
                         HandleOverflowBadgeClick();
                         handled = true;
@@ -172,7 +191,7 @@ public partial class OverlayWindow : Window
                         return IntPtr.Zero;
                     }
 
-                    var clickItem = FindNotificationAtScreenPoint(lParam);
+                    var clickItem = FindNotificationAtScreenPoint(clickScreenPoint);
                     if (clickItem != null && DataContext is OverlayViewModel clickVm)
                     {
                         clickVm.Queue.DismissNotification(clickItem);
@@ -184,8 +203,13 @@ public partial class OverlayWindow : Window
                 _ncMouseDownTracked = false;
                 break;
 
+            case WM_NCRBUTTONDOWN:
+                // Suppress default non-client right-button handling so WM_NCRBUTTONUP cleanly opens our menu.
+                handled = true;
+                return IntPtr.Zero;
+
             case WM_NCRBUTTONUP:
-                ShowCardContextMenu(lParam);
+                ShowCardContextMenu(GetScreenPointFromLParam(lParam));
                 handled = true;
                 return IntPtr.Zero;
 
@@ -194,7 +218,8 @@ public partial class OverlayWindow : Window
                 break;
 
             case WM_MOUSEWHEEL:
-                if (TryHandleOverlayMouseWheel(PointFromScreen(GetScreenPointFromLParam(lParam)), GetWheelDeltaFromWParam(wParam)))
+                if (TryPointFromScreen(GetScreenPointFromLParam(lParam), out var wheelPoint)
+                    && TryHandleOverlayMouseWheel(wheelPoint, GetWheelDeltaFromWParam(wParam)))
                 {
                     handled = true;
                     return IntPtr.Zero;
@@ -203,6 +228,73 @@ public partial class OverlayWindow : Window
         }
 
         return IntPtr.Zero;
+    }
+
+    private void HandleWin32Moving(IntPtr lParam)
+    {
+        if (lParam == IntPtr.Zero || _isInternalMove || _isDirectResizing)
+            return;
+
+        if (!_settingsManager.Settings.SnapToEdges || _settingsManager.Settings.FullscreenOverlayMode)
+            return;
+
+        try
+        {
+            var rect = Marshal.PtrToStructure<Win32Rect>(lParam);
+            var physWidth = rect.Right - rect.Left;
+            var physHeight = rect.Bottom - rect.Top;
+            if (physWidth <= 0 || physHeight <= 0)
+                return;
+
+            var (scaleX, scaleY) = DpiCoordinateHelper.GetVisualScale(this);
+            var safeScaleX = Math.Max(0.5, scaleX);
+            var safeScaleY = Math.Max(0.5, scaleY);
+
+            var dipLeft = rect.Left / safeScaleX;
+            var dipTop = rect.Top / safeScaleY;
+            var dipWidth = physWidth / safeScaleX;
+            var dipHeight = physHeight / safeScaleY;
+
+            var workArea = GetWorkAreaForBounds(dipLeft, dipTop, dipWidth, dipHeight);
+            var snapped = SnapHelper.SnapToEdges(
+                dipLeft, dipTop, dipWidth, dipHeight,
+                workArea, _settingsManager.Settings.SnapDistance);
+
+            if (Math.Abs(snapped.X - dipLeft) > 0.5 || Math.Abs(snapped.Y - dipTop) > 0.5)
+            {
+                rect.Left = (int)Math.Round(snapped.X * safeScaleX);
+                rect.Top = (int)Math.Round(snapped.Y * safeScaleY);
+                rect.Right = rect.Left + physWidth;
+                rect.Bottom = rect.Top + physHeight;
+                Marshal.StructureToPtr(rect, lParam, fDeleteOld: false);
+            }
+        }
+        catch
+        {
+            // Keep default Win32 move behavior if coordinate conversion fails.
+        }
+    }
+
+    private void FinalizeWin32MoveSize()
+    {
+        if (_isInternalMove || _settingsManager.Settings.FullscreenOverlayMode)
+            return;
+
+        UpdateEdgeAnchors();
+        _settingsManager.Settings.OverlayLeft = Left;
+        _settingsManager.Settings.OverlayTop = Top;
+        var currentMonitor = GetCurrentMonitorIndex();
+        _settingsManager.Settings.MonitorIndex = currentMonitor;
+
+        if (currentMonitor != _dragStartMonitorIndex)
+        {
+            ApplyEffectiveMaxHeight(_settingsManager.Settings);
+            TryApplySingleLineAutoFullWidth(_settingsManager.Settings);
+            ClampToCurrentWorkArea();
+            UpdateEdgeAnchors();
+            _settingsManager.Settings.OverlayLeft = Left;
+            _settingsManager.Settings.OverlayTop = Top;
+        }
     }
 
     private void HandleOverflowBadgeClick()
@@ -311,6 +403,36 @@ public partial class OverlayWindow : Window
         catch
         {
             // DragMove can throw when mouse state changes mid-drag.
+        }
+    }
+
+    private void OnPreviewMouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_settingsManager.Settings.ClickThrough)
+            return;
+
+        // Preserve the native Cut/Copy/Paste context menu inside the search TextBox.
+        if (e.OriginalSource is DependencyObject source)
+        {
+            DependencyObject? current = source;
+            while (current != null)
+            {
+                if (current is System.Windows.Controls.Primitives.TextBoxBase)
+                    return;
+                current = VisualTreeHelper.GetParent(current);
+            }
+        }
+
+        try
+        {
+            var localPoint = e.GetPosition(this);
+            var screenPoint = PointToScreen(localPoint);
+            ShowCardContextMenu(screenPoint);
+            e.Handled = true;
+        }
+        catch
+        {
+            // Ignore if visual source is not yet attached.
         }
     }
 
@@ -423,37 +545,6 @@ public partial class OverlayWindow : Window
         var align = shouldAlignBottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
         NotificationScrollViewer.VerticalContentAlignment = align;
         NotificationStackPanel.VerticalAlignment = align;
-    }
-
-    private bool IsFixedZoneEmptySpaceHit(IntPtr lParam)
-    {
-        var settings = _settingsManager.Settings;
-        if (settings.FullscreenOverlayMode
-            || settings.ObsFixedWindowMode
-            || settings.ChromaKeyEnabled
-            || !OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode))
-        {
-            return false;
-        }
-
-        if (_isDirectResizing)
-            return false;
-
-        var point = PointFromScreen(GetScreenPointFromLParam(lParam));
-
-        if (FindNotificationAtScreenPoint(lParam) != null)
-            return false;
-
-        if (IsOverflowBadgeHit(lParam))
-            return false;
-
-        if (SearchBarBorder.Visibility == Visibility.Visible && IsPointWithinElement(point, SearchBarBorder))
-            return false;
-
-        if (IdlePlaceholderCard.Visibility == Visibility.Visible && IsPointWithinElement(point, IdlePlaceholderCard))
-            return false;
-
-        return true;
     }
 
     private void OnVisibleNotificationsChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -702,6 +793,15 @@ public partial class OverlayWindow : Window
 
         if (_ncMouseDownTracked)
             _dragOccurredSinceMouseDown = true;
+
+        // During a live Win32 HTCAPTION drag loop, WM_MOVING handles edge snapping cleanly
+        // without calling SetWindowPos recursively inside LocationChanged.
+        if (_isInWin32MoveSizeLoop)
+        {
+            _settingsManager.Settings.OverlayLeft = Left;
+            _settingsManager.Settings.OverlayTop = Top;
+            return;
+        }
 
         var previousMonitor = _settingsManager.Settings.MonitorIndex;
 
@@ -1214,10 +1314,34 @@ public partial class OverlayWindow : Window
         return builder.ToString();
     }
 
-    private NotificationItem? FindNotificationAtScreenPoint(IntPtr lParam)
+    private bool TryPointFromScreen(System.Windows.Point screenPoint, out System.Windows.Point localPoint)
     {
-        var point = PointFromScreen(GetScreenPointFromLParam(lParam));
+        try
+        {
+            if (PresentationSource.FromVisual(this) != null)
+            {
+                localPoint = PointFromScreen(screenPoint);
+                return true;
+            }
+        }
+        catch
+        {
+            // Ignore when visual source is detached during startup/shutdown.
+        }
 
+        localPoint = default;
+        return false;
+    }
+
+    private NotificationItem? FindNotificationAtScreenPoint(System.Windows.Point screenPoint)
+    {
+        return TryPointFromScreen(screenPoint, out var point)
+            ? FindNotificationAtPoint(point)
+            : null;
+    }
+
+    internal NotificationItem? FindNotificationAtPoint(System.Windows.Point point)
+    {
         var result = VisualTreeHelper.HitTest(this, point);
         if (result?.VisualHit == null) return null;
 
@@ -1231,9 +1355,11 @@ public partial class OverlayWindow : Window
         return null;
     }
 
-    private bool IsOverflowBadgeHit(IntPtr lParam)
+    private bool IsOverflowBadgeHit(System.Windows.Point screenPoint)
     {
-        var point = PointFromScreen(GetScreenPointFromLParam(lParam));
+        if (!TryPointFromScreen(screenPoint, out var point))
+            return false;
+
         var result = VisualTreeHelper.HitTest(this, point);
         if (result?.VisualHit == null)
             return false;
@@ -1252,7 +1378,44 @@ public partial class OverlayWindow : Window
 
     private bool IsInteractiveClientElementHit(IntPtr lParam)
     {
-        return IsInteractiveClientElementHit(PointFromScreen(GetScreenPointFromLParam(lParam)));
+        return TryPointFromScreen(GetScreenPointFromLParam(lParam), out var point)
+            && IsInteractiveClientElementHit(point);
+    }
+
+    internal bool IsHitOnRenderedOverlayElement(System.Windows.Point localPoint)
+    {
+        var result = VisualTreeHelper.HitTest(this, localPoint);
+        var hit = result?.VisualHit;
+        if (hit == null)
+            return false;
+
+        // ScrollViewer.HitTestCore returns itself even over empty alpha=0 space; treat hits that
+        // fall through to the empty scroll viewport/content grid/window shell as empty space.
+        if (ReferenceEquals(hit, NotificationScrollViewer)
+            || ReferenceEquals(hit, OverlayContentGrid)
+            || ReferenceEquals(hit, this)
+            || hit is ScrollContentPresenter)
+        {
+            return false;
+        }
+
+        // Also ignore hits on the internal template Grid of NotificationScrollViewer when nothing
+        // inside the scroll area (cards, scrollbar, search bar, overflow badge) was actually hit.
+        if (hit is Grid grid && ReferenceEquals(grid.TemplatedParent, NotificationScrollViewer))
+            return false;
+
+        return true;
+    }
+
+    internal int ResolveNonClientHitTestForPoint(System.Windows.Point point)
+    {
+        if (_settingsManager.Settings.ClickThrough)
+            return HTTRANSPARENT;
+
+        if (IsInteractiveClientElementHit(point))
+            return HTCLIENT;
+
+        return HTCAPTION;
     }
 
     private bool IsInteractiveClientElementHit(System.Windows.Point point)
@@ -1604,18 +1767,20 @@ public partial class OverlayWindow : Window
         return false;
     }
 
-    private void ShowCardContextMenu(IntPtr lParam)
+    private void ShowCardContextMenu(System.Windows.Point screenPoint)
     {
-        var item = FindNotificationAtScreenPoint(lParam);
-        var screenX = unchecked((short)(lParam.ToInt64() & 0xFFFF));
-        var screenY = unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF));
-        var point = PointFromScreen(new System.Windows.Point(screenX, screenY));
+        if (!TryPointFromScreen(screenPoint, out var point))
+            return;
+
+        var item = FindNotificationAtPoint(point);
 
         var menu = new ContextMenu();
         ApplyOverlayContextMenuTheme(menu);
 
         var settings = _settingsManager.Settings;
         var hasVisibleCards = DataContext is OverlayViewModel countVm && countVm.Queue.VisibleNotifications.Count > 0;
+        var isPaused = (DataContext is OverlayViewModel pauseStateVm && pauseStateVm.Queue.IsPaused)
+            || settings.NotificationsPaused;
 
         // 1. Card-specific actions (only when right-clicking a notification card)
         if (item != null)
@@ -1673,8 +1838,8 @@ public partial class OverlayWindow : Window
         // 2. Feed / queue controls
         var pauseMenuItem = new MenuItem
         {
-            Header = settings.NotificationsPaused ? "Resume Notifications" : "Pause Notifications",
-            IsChecked = settings.NotificationsPaused
+            Header = isPaused ? "Resume Notifications" : "Pause Notifications",
+            IsChecked = isPaused
         };
         pauseMenuItem.Click += (_, _) =>
         {
@@ -1886,6 +2051,13 @@ public partial class OverlayWindow : Window
         };
         menu.Items.Add(openSettingsItem);
 
+        _activeContextMenu = menu;
+        menu.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_activeContextMenu, menu))
+                _activeContextMenu = null;
+        };
+
         menu.PlacementTarget = this;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.RelativePoint;
         menu.HorizontalOffset = point.X;
@@ -2026,16 +2198,38 @@ public partial class OverlayWindow : Window
 
     private void OnHoverCheckTick(object? sender, EventArgs e)
     {
-        if (_isDirectResizing)
+        if (_isDirectResizing || _activeContextMenu?.IsOpen == true)
             return;
 
         bool isCursorInside;
         try
         {
             var cursorPos = WinForms.Cursor.Position;
-            var localPoint = PointFromScreen(new System.Windows.Point(cursorPos.X, cursorPos.Y));
-            isCursorInside = localPoint.X >= 0 && localPoint.Y >= 0
-                && localPoint.X <= ActualWidth && localPoint.Y <= ActualHeight;
+            if (TryPointFromScreen(new System.Windows.Point(cursorPos.X, cursorPos.Y), out var localPoint))
+            {
+                isCursorInside = localPoint.X >= 0 && localPoint.Y >= 0
+                    && localPoint.X <= ActualWidth && localPoint.Y <= ActualHeight;
+
+                // In Fixed Size mode (without chroma key / fullscreen / OBS fixed), empty interior space
+                // is natively click-through (alpha = 0). End hover once the pointer moves off cards and
+                // away from the perimeter resize handles so notifications keep expiring normally while
+                // the user works in apps underneath.
+                var settings = _settingsManager.Settings;
+                if (isCursorInside
+                    && OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode)
+                    && !settings.ChromaKeyEnabled
+                    && !settings.FullscreenOverlayMode
+                    && !settings.ObsFixedWindowMode)
+                {
+                    var onInteractiveSurface = IsHitOnRenderedOverlayElement(localPoint);
+                    var nearEdge = IsNearOverlayEdge(localPoint, margin: 10);
+                    isCursorInside = onInteractiveSurface || nearEdge;
+                }
+            }
+            else
+            {
+                isCursorInside = false;
+            }
         }
         catch
         {
@@ -2054,12 +2248,25 @@ public partial class OverlayWindow : Window
         }
     }
 
+    private bool IsNearOverlayEdge(System.Windows.Point localPoint, double margin)
+    {
+        return localPoint.X <= margin
+            || localPoint.X >= ActualWidth - margin
+            || localPoint.Y <= margin
+            || localPoint.Y >= ActualHeight - margin;
+    }
+
     protected override void OnClosed(EventArgs e)
     {
         _hoverCheckTimer?.Stop();
         _hoverCheckTimer = null;
         _hudHideTimer?.Stop();
         _hudHideTimer = null;
+        if (_activeContextMenu != null)
+        {
+            _activeContextMenu.IsOpen = false;
+            _activeContextMenu = null;
+        }
 
         if (_hookInstalled && _hwndSource != null)
         {
@@ -2079,36 +2286,6 @@ public partial class OverlayWindow : Window
         }
         _settingsManager.Save();
         base.OnClosed(e);
-    }
-
-    private bool TryGetResizeHitTest(IntPtr lParam, out int hitTest)
-    {
-        hitTest = HTCAPTION;
-
-        if (ActualWidth <= 0 || ActualHeight <= 0)
-            return false;
-
-        var screenPoint = new System.Windows.Point(
-            unchecked((short)(lParam.ToInt64() & 0xFFFF)),
-            unchecked((short)((lParam.ToInt64() >> 16) & 0xFFFF)));
-        var point = PointFromScreen(screenPoint);
-
-        var onLeft = point.X >= 0 && point.X <= ResizeBorderThickness;
-        var onRight = point.X <= ActualWidth && point.X >= ActualWidth - ResizeBorderThickness;
-
-        if (onLeft)
-        {
-            hitTest = HTLEFT;
-            return true;
-        }
-
-        if (onRight)
-        {
-            hitTest = HTRIGHT;
-            return true;
-        }
-
-        return false;
     }
 
     private Rect GetCurrentWorkArea()

@@ -28,6 +28,7 @@
         <!-- Notification card template -->
         <DataTemplate x:Key="NotificationCardTemplate">
             <Border x:Name="Card"
+                    Background="#01000000"
                     Margin="{Binding DataContext.CardMargin, RelativeSource={RelativeSource AncestorType=Window}}"
                     CornerRadius="{Binding DataContext.CornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
                     BorderBrush="{Binding DataContext.BorderColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"
@@ -482,10 +483,11 @@
 
     <!-- Main content: outer root holds hover resize chrome outside OuterContentMargin so scrollbar stays unobstructed -->
     <Grid>
-    <Grid Margin="{Binding OuterContentMargin}">
+    <Grid x:Name="OverlayContentGrid" Margin="{Binding OuterContentMargin}">
         <Grid.Style>
             <Style TargetType="Grid">
-                <Setter Property="Background" Value="#01000000"/>
+                <!-- Null background (alpha = 0) guarantees Windows natively passes clicks through empty space to apps underneath -->
+                <Setter Property="Background" Value="{x:Null}"/>
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding ChromaKeyEnabled}" Value="True">
                         <Setter Property="Background" Value="{Binding ChromaKeyColor, Converter={StaticResource ColorToBrush}}"/>
@@ -494,6 +496,7 @@
             </Style>
         </Grid.Style>
         <ScrollViewer x:Name="NotificationScrollViewer"
+                      Background="{x:Null}"
                       VerticalScrollBarVisibility="{Binding ScrollbarVisibility}"
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="False"
@@ -603,7 +606,7 @@
                                                         CornerRadius="{Binding DataContext.CornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         BorderBrush="{Binding DataContext.BorderColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"
                                                         BorderThickness="1"
-                                                        Background="Transparent">
+                                                        Background="{x:Null}">
                                                     <StackPanel>
                                                         <StackPanel Margin="0,0,0,8">
                                                             <Grid HorizontalAlignment="Left">
@@ -718,7 +721,7 @@
                    RadiusX="{Binding CornerRadius}"
                    RadiusY="{Binding CornerRadius}"
                    Opacity="0.35"
-                   Fill="Transparent"/>
+                   Fill="{x:Null}"/>
 
         <!-- Empty state ghost card (top in Auto mode, centered inside dashed frame in Fixed Size mode) -->
         <Border x:Name="IdlePlaceholderCard"
@@ -767,24 +770,11 @@
                     BorderThickness="1.5"/>
         </Grid>
 
-        <!-- Subtle hover resize frame & edge/corner grips (fades in on hover when AllowManualResize is on) -->
+        <!-- Subtle hover resize visuals (non-interactive; fades in on hover without blocking empty-space click-through) -->
         <Grid x:Name="ResizeChromeLayer"
               Opacity="0"
+              IsHitTestVisible="False"
               Visibility="{Binding ResizeHandlesVisibility}">
-            <Grid.Resources>
-                <Style x:Key="OverlayResizeThumbStyle" TargetType="Thumb">
-                    <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Focusable" Value="False"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="Thumb">
-                                <Border Background="Transparent"/>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Grid.Resources>
-
             <!-- Subtle hover outline -->
             <Border IsHitTestVisible="False"
                     CornerRadius="{Binding CornerRadius}"
@@ -792,7 +782,7 @@
                     BorderThickness="1"
                     Opacity="0.38"/>
 
-            <!-- Subtle visual edge pills (non-interactive; Thumbs below capture drag) -->
+            <!-- Subtle visual edge pills -->
             <Border IsHitTestVisible="False" Width="3" Height="28" CornerRadius="1.5"
                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" Opacity="0.72"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
@@ -815,8 +805,27 @@
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
             <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2" Opacity="0.78"
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+        </Grid>
 
-            <!-- Interactive edge resize thumbs (5px outer rim keeps scrollbar unobstructed) -->
+        <!-- Interactive perimeter resize grips: tiny alpha (#01) ONLY on 5px edges and 12x12 corners so the entire empty interior stays alpha = 0 (native click-through) -->
+        <Grid x:Name="ResizeThumbsLayer"
+              Opacity="1"
+              Visibility="{Binding ResizeHandlesVisibility}">
+            <Grid.Resources>
+                <Style x:Key="OverlayResizeThumbStyle" TargetType="Thumb">
+                    <Setter Property="Background" Value="#01000000"/>
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="#01000000"/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+
+            <!-- Interactive edge resize thumbs (5px outer rim keeps scrollbar and interior space unobstructed) -->
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="L"
                    HorizontalAlignment="Left" Width="5" Margin="0,12,0,12" Cursor="SizeWE"
                    ToolTip="Drag to resize overlay width"
@@ -827,29 +836,29 @@
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="T"
                    VerticalAlignment="Top" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
-                   ToolTip="Drag to resize max overlay height"
+                   ToolTip="Drag to resize overlay height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="B"
                    VerticalAlignment="Bottom" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
-                   ToolTip="Drag to resize max overlay height"
+                   ToolTip="Drag to resize overlay height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
 
             <!-- Interactive corner resize thumbs -->
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TL"
                    HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNWSE"
-                   ToolTip="Drag corner to resize overlay width and max height"
+                   ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TR"
                    HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNESW"
-                   ToolTip="Drag corner to resize overlay width and max height"
+                   ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BL"
                    HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNESW"
-                   ToolTip="Drag corner to resize overlay width and max height"
+                   ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BR"
                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNWSE"
-                   ToolTip="Drag corner to resize overlay width and max height"
+                   ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
         </Grid>
 
