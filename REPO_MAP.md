@@ -79,7 +79,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
 
   `Helpers/`
   Focused normalization, DPI, matching, and formatting helpers used across settings, rendering, and tests.
-  Includes `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
+  Includes `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `OverlayFitCalculator`, `OverlayHeightModeHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
 
 `Converters/`
   WPF value converters for colors, icons, timestamps, one-line content, Voice Access labels, and card background image sources.
