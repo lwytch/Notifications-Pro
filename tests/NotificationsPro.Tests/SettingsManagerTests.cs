@@ -330,6 +330,9 @@ public class SettingsManagerTests : IDisposable
         Assert.Equal(380, settings.LastManualOverlayWidth);
         Assert.Equal(480, settings.OverlayMaxHeight);
         Assert.True(settings.AutoFitMonitorHeight);
+        Assert.Equal(OverlayHeightModeHelper.Auto, settings.OverlayHeightMode);
+        Assert.True(settings.AutoFitNotificationCount);
+        Assert.Equal(OverlayHeightModeHelper.RollOldest, settings.FitOverflowMode);
         Assert.True(settings.AllowManualResize);
         Assert.True(settings.SnapToEdges);
         Assert.Equal(20, settings.SnapDistance);

@@ -752,6 +752,34 @@ public class QueueManager : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Trims visible notifications down to the measured number of whole cards that fit inside the overlay height.
+    /// In rolling mode, removes oldest notifications cleanly from RAM.
+    /// In overflow-count mode, removes newest excess arrivals and increments OverflowCount.
+    /// </summary>
+    public int EnforceMeasuredFitLimit(int maxFittingItems, bool rollOldest)
+    {
+        var limit = Math.Max(1, maxFittingItems);
+        if (_visibleNotifications.Count <= limit)
+            return 0;
+
+        var removed = 0;
+        while (_visibleNotifications.Count > limit)
+        {
+            if (rollOldest)
+                RemoveOldestVisibleNotification();
+            else
+                RemoveNewestVisibleNotification();
+
+            removed++;
+        }
+
+        if (!rollOldest && removed > 0)
+            OverflowCount += removed;
+
+        return removed;
+    }
+
     private void RemoveOldestVisibleNotification()
     {
         if (_visibleNotifications.Count == 0)
@@ -763,6 +791,19 @@ public class QueueManager : BaseViewModel
         var oldest = _visibleNotifications[oldestIndex];
         CancelTimers(oldest);
         _visibleNotifications.RemoveAt(oldestIndex);
+    }
+
+    private void RemoveNewestVisibleNotification()
+    {
+        if (_visibleNotifications.Count == 0)
+            return;
+
+        var newestIndex = _settingsManager.Settings.NewestOnTop
+            ? 0
+            : _visibleNotifications.Count - 1;
+        var newest = _visibleNotifications[newestIndex];
+        CancelTimers(newest);
+        _visibleNotifications.RemoveAt(newestIndex);
     }
 
     private static void ApplyResolvedHighlightState(

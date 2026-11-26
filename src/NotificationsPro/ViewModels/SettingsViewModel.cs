@@ -1290,6 +1290,9 @@ public partial class SettingsViewModel : BaseViewModel
             LastManualOverlayWidth = Math.Clamp(nextLastManualWidth, OverlayWidthMin, OverlayWidthMax),
             OverlayMaxHeight = Math.Clamp(OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax),
             AutoFitMonitorHeight = AutoFitMonitorHeight,
+            OverlayHeightMode = OverlayHeightModeHelper.NormalizeHeightMode(OverlayHeightMode),
+            AutoFitNotificationCount = AutoFitNotificationCount,
+            FitOverflowMode = OverlayHeightModeHelper.NormalizeFitOverflowMode(FitOverflowMode),
             AllowManualResize = AllowManualResize,
             SnapToEdges = SnapToEdges,
             SnapDistance = SnapDistance,
@@ -1510,6 +1513,45 @@ public partial class SettingsViewModel : BaseViewModel
             QueueSave();
         }
     }
+
+    private string _overlayHeightMode = OverlayHeightModeHelper.Auto;
+    public string OverlayHeightMode
+    {
+        get => _overlayHeightMode;
+        set
+        {
+            var normalized = OverlayHeightModeHelper.NormalizeHeightMode(value);
+            if (!SetProperty(ref _overlayHeightMode, normalized)) return;
+            OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
+            OnPropertyChanged(nameof(OverlayHeightSliderLabel));
+            QueueSave();
+        }
+    }
+
+    public bool IsFixedOverlayHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode);
+    public string OverlayHeightSliderLabel => IsFixedOverlayHeightMode ? "Overlay Height" : "Max Overlay Height";
+
+    private bool _autoFitNotificationCount = true;
+    public bool AutoFitNotificationCount
+    {
+        get => _autoFitNotificationCount;
+        set { if (SetProperty(ref _autoFitNotificationCount, value)) QueueSave(); }
+    }
+
+    private string _fitOverflowMode = OverlayHeightModeHelper.RollOldest;
+    public string FitOverflowMode
+    {
+        get => _fitOverflowMode;
+        set
+        {
+            var normalized = OverlayHeightModeHelper.NormalizeFitOverflowMode(value);
+            if (SetProperty(ref _fitOverflowMode, normalized))
+                QueueSave();
+        }
+    }
+
+    public List<string> AvailableOverlayHeightModes { get; } = OverlayHeightModeHelper.KnownHeightModes.ToList();
+    public List<string> AvailableFitOverflowModes { get; } = OverlayHeightModeHelper.KnownFitOverflowModes.ToList();
 
     private bool _allowManualResize = true;
     public bool AllowManualResize { get => _allowManualResize; set { if (SetProperty(ref _allowManualResize, value)) QueueSave(); } }
@@ -1908,6 +1950,28 @@ public partial class SettingsViewModel : BaseViewModel
             OnPropertyChanged(nameof(AutoFitMonitorHeight));
         }
 
+        var normalizedHeightMode = OverlayHeightModeHelper.NormalizeHeightMode(s.OverlayHeightMode);
+        if (!string.Equals(_overlayHeightMode, normalizedHeightMode, StringComparison.Ordinal))
+        {
+            _overlayHeightMode = normalizedHeightMode;
+            OnPropertyChanged(nameof(OverlayHeightMode));
+            OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
+            OnPropertyChanged(nameof(OverlayHeightSliderLabel));
+        }
+
+        if (_autoFitNotificationCount != s.AutoFitNotificationCount)
+        {
+            _autoFitNotificationCount = s.AutoFitNotificationCount;
+            OnPropertyChanged(nameof(AutoFitNotificationCount));
+        }
+
+        var normalizedOverflowMode = OverlayHeightModeHelper.NormalizeFitOverflowMode(s.FitOverflowMode);
+        if (!string.Equals(_fitOverflowMode, normalizedOverflowMode, StringComparison.Ordinal))
+        {
+            _fitOverflowMode = normalizedOverflowMode;
+            OnPropertyChanged(nameof(FitOverflowMode));
+        }
+
         if (Math.Abs(_fontSize - s.FontSize) > 0.01) { _fontSize = s.FontSize; OnPropertyChanged(nameof(FontSize)); }
         if (Math.Abs(_titleFontSize - s.TitleFontSize) > 0.01) { _titleFontSize = s.TitleFontSize; OnPropertyChanged(nameof(TitleFontSize)); }
         if (Math.Abs(_appNameFontSize - s.AppNameFontSize) > 0.01) { _appNameFontSize = s.AppNameFontSize; OnPropertyChanged(nameof(AppNameFontSize)); }
@@ -2104,6 +2168,9 @@ public partial class SettingsViewModel : BaseViewModel
             _overlayWidth = Math.Clamp(s.OverlayWidth, OverlayWidthMin, OverlayWidthMax);
             _overlayMaxHeight = Math.Clamp(s.OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax);
             _autoFitMonitorHeight = s.AutoFitMonitorHeight;
+            _overlayHeightMode = OverlayHeightModeHelper.NormalizeHeightMode(s.OverlayHeightMode);
+            _autoFitNotificationCount = s.AutoFitNotificationCount;
+            _fitOverflowMode = OverlayHeightModeHelper.NormalizeFitOverflowMode(s.FitOverflowMode);
             _allowManualResize = s.AllowManualResize;
             _snapToEdges = s.SnapToEdges;
             _snapDistance = s.SnapDistance;
@@ -2126,6 +2193,8 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(IsStackedLayout));
         OnPropertyChanged(nameof(IsPopupDisplayMode));
         OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+        OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
+        OnPropertyChanged(nameof(OverlayHeightSliderLabel));
     }
 
     private void QueueSave()

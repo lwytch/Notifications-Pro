@@ -2410,15 +2410,24 @@
                                     Command="{Binding SetOverlayWidthPresetCommand}" CommandParameter="8k"/>
                         </UniformGrid>
 
+                        <TextBlock Text="Overlay Height Behavior" Style="{StaticResource SettingLabel}"
+                                   ToolTip="Auto-Fit Content grows and shrinks tightly around visible notifications. Fixed Size holds the exact height you define (empty interior space passes clicks straight through to apps underneath). Dragging the overlay's top, bottom, or corner edge automatically switches to Fixed Size."/>
+                        <ComboBox Style="{StaticResource SettingsComboBox}"
+                                  ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
+                                  ItemsSource="{Binding AvailableOverlayHeightModes}"
+                                  SelectedItem="{Binding OverlayHeightMode}"
+                                  Margin="0,4,0,8"
+                                  ToolTip="Choose whether the overlay shrinks/grows with content or holds a fixed zone height."/>
+
                         <DockPanel Margin="0,4,0,8">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding AutoFitMonitorHeight}"
-                                          ToolTip="Automatically match the overlay's maximum height to your active monitor's work area height so notifications never get cut off early. Dragging the height slider or the overlay's top/bottom resize handle switches to a custom cap."/>
+                                          ToolTip="Automatically match the overlay's height limit to your active monitor's work area height so notifications never get cut off early. Dragging the height slider or the overlay's top/bottom resize handle switches to a custom height."/>
                             <TextBlock Text="Match Active Monitor Height" Style="{StaticResource SettingLabel}"
-                                       ToolTip="Recommended: automatically adapts max height to whichever monitor the overlay is on. Turn off or drag the slider/overlay handle to set a custom cap."/>
+                                       ToolTip="Recommended: automatically adapts height limit to whichever monitor the overlay is on. Turn off or drag the slider/overlay handle to set a custom height."/>
                         </DockPanel>
 
-                        <TextBlock Text="Max Overlay Height" Style="{StaticResource SettingLabel}" ToolTip="The overlay expands vertically as needed up to this limit, then scrolls. When Match Active Monitor Height is on, the full active monitor height is used automatically. Dragging this slider or the overlay's top/bottom edge sets a custom cap."/>
+                        <TextBlock Text="{Binding OverlayHeightSliderLabel}" Style="{StaticResource SettingLabel}" ToolTip="In Fixed Size mode, sets the exact overlay zone height. In Auto-Fit Content mode, sets the maximum height the overlay grows to before fitting or scrolling."/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                 <Run Text="{Binding OverlayMaxHeight, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -2426,7 +2435,7 @@
                             <Slider Style="{StaticResource SettingsSlider}"
                                     Minimum="200" Maximum="4320" Value="{Binding OverlayMaxHeight}"
                                     TickFrequency="10" IsSnapToTickEnabled="True"
-                                    ToolTip="Maximum height the overlay can grow to before scrolling"/>
+                                    ToolTip="Defined overlay height or maximum height in pixels"/>
                         </DockPanel>
 
                         <TextBlock Text="Height Presets" Style="{StaticResource SettingLabel}" ToolTip="Match your current screen height or pick a fixed height cap."/>
@@ -2444,11 +2453,30 @@
                                     Command="{Binding SetOverlayHeightPresetCommand}" CommandParameter="8k"/>
                         </UniformGrid>
 
+                        <DockPanel Margin="0,4,0,8">
+                            <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
+                                          IsChecked="{Binding AutoFitNotificationCount}"
+                                          ToolTip="Automatically adjusts how many notifications appear based on your overlay's real measured height so cards are never sliced in half. Turn off if you prefer a scrollable stack up to Max Visible Notifications."/>
+                            <TextBlock Text="Auto-Adjust Count to Fit Height" Style="{StaticResource SettingLabel}"
+                                       ToolTip="When enabled, your overlay height automatically controls how many complete notifications display at once (no half-cut cards)."/>
+                        </DockPanel>
+
+                        <StackPanel Margin="12,0,0,8" Visibility="{Binding AutoFitNotificationCount, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="When Overlay Is Full" Style="{StaticResource SettingLabel}"
+                                       ToolTip="Replace Oldest works like a live rolling feed (newest arrives, oldest retires from RAM). Count Overflow keeps current cards until expiry and counts extras as +N not shown."/>
+                            <ComboBox Style="{StaticResource SettingsComboBox}"
+                                      ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
+                                      ItemsSource="{Binding AvailableFitOverflowModes}"
+                                      SelectedItem="{Binding FitOverflowMode}"
+                                      Margin="0,4,0,0"
+                                      ToolTip="Choose whether new notifications replace the oldest visible card or increment +N not shown once your overlay height is full."/>
+                        </StackPanel>
+
                         <DockPanel Margin="0,0,0,8">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding AllowManualResize}"
-                                          ToolTip="Show subtle hover handles on the overlay so you can drag any edge or corner to resize width and max height directly, or hold Ctrl + Mouse Wheel over the overlay to resize notification cards."/>
-                            <TextBlock Text="Allow Manual Resize" Style="{StaticResource SettingLabel}" ToolTip="Hover over the overlay and drag its edges or corners to resize width and height directly. Hold Ctrl + Mouse Wheel over the overlay to scale card size."/>
+                                          ToolTip="Show subtle hover handles on the overlay so you can drag any edge or corner to define width and fixed height directly, or hold Ctrl + Mouse Wheel over the overlay to resize notification cards."/>
+                            <TextBlock Text="Allow Manual Resize" Style="{StaticResource SettingLabel}" ToolTip="Hover over the overlay and drag its edges or corners to resize width and height directly. Dragging top/bottom/corner locks into Fixed Size so it never snaps back."/>
                         </DockPanel>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -3637,7 +3665,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="Right-click overlay" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Context menu: dismiss, copy text, mute/configure app, Card Size, Overlay Size, Search, Open Settings"
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Context menu: dismiss, copy, mute/configure app, Pause/Resume, Search, Overlay Size (Fixed/Auto/Auto-Adjust Count), Card Size, Position corners, Send Test, Click-Through, Settings"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="Drag anywhere" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
@@ -3657,7 +3685,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Drag edges / corners" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Resize overlay width and max height live (when Allow Manual Resize is enabled)"
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Resize width and height live; dragging a top/bottom/corner locks Fixed Size (no snap-back, empty interior passes clicks through) and automatically fits whole notifications"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                         </Grid>
 

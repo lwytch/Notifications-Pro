@@ -616,8 +616,9 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
         <Setter Property="FontSize" Value="12.5"/>
-        <Setter Property="Padding" Value="4"/>
-        <Setter Property="HasDropShadow" Value="True"/>
+        <Setter Property="Padding" Value="5"/>
+        <Setter Property="MinWidth" Value="196"/>
+        <Setter Property="HasDropShadow" Value="False"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -627,7 +628,11 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="8"
                             Padding="{TemplateBinding Padding}"
+                            Margin="6"
                             SnapsToDevicePixels="True">
+                        <Border.Effect>
+                            <DropShadowEffect ShadowDepth="3" BlurRadius="12" Opacity="0.38" Color="#000000"/>
+                        </Border.Effect>
                         <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto"
                                       CanContentScroll="True">
@@ -764,8 +769,8 @@
                                 <Popup x:Name="PART_Popup"
                                        AllowsTransparency="True"
                                        Placement="Right"
-                                       HorizontalOffset="-2"
-                                       VerticalOffset="-4"
+                                       HorizontalOffset="-6"
+                                       VerticalOffset="-10"
                                        IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
                                        Focusable="False"
                                        PopupAnimation="Fade">
@@ -773,8 +778,13 @@
                                             BorderBrush="{DynamicResource BorderBrush}"
                                             BorderThickness="1"
                                             CornerRadius="8"
-                                            Padding="4"
+                                            Padding="5"
+                                            MinWidth="190"
+                                            Margin="6"
                                             SnapsToDevicePixels="True">
+                                        <Border.Effect>
+                                            <DropShadowEffect ShadowDepth="3" BlurRadius="12" Opacity="0.38" Color="#000000"/>
+                                        </Border.Effect>
                                         <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                                                       VerticalScrollBarVisibility="Auto"
                                                       CanContentScroll="True">

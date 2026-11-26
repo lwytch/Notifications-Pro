@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -36,6 +37,8 @@ public partial class OverlayWindow : Window
     private DispatcherTimer? _hudHideTimer;
     private bool _isDirectResizing;
     private bool _directResizeAffectsHeight;
+    private bool _fitPassPending;
+    private NotifyCollectionChangedEventHandler? _visibleNotificationsChangedHandler;
     private Drawing.Point _dragStartCursorPhysical;
     private double _dragStartLeft;
     private double _dragStartTop;
@@ -134,6 +137,15 @@ public partial class OverlayWindow : Window
                 {
                     handled = true;
                     return (IntPtr)resizeHit;
+                }
+
+                // In Fixed Size mode (without chroma key / fullscreen / OBS fixed), let clicks on empty
+                // transparent interior space pass straight through to desktop apps underneath, while keeping
+                // notification cards, idle placeholder, search bar, overflow badge, and resize grips interactive.
+                if (IsFixedZoneEmptySpaceHit(lParam))
+                {
+                    handled = true;
+                    return (IntPtr)HTTRANSPARENT;
                 }
 
                 handled = true;
@@ -248,7 +260,7 @@ public partial class OverlayWindow : Window
             Top = settings.OverlayTop.Value;
         }
 
-        ApplyObsFixedWindowMode(settings);
+        ApplyWindowSizingMode(settings);
         ApplyFullscreenOverlayMode(settings);
 
         if (!settings.FullscreenOverlayMode)
@@ -257,10 +269,12 @@ public partial class OverlayWindow : Window
             TryApplySingleLineAutoFullWidth(settings);
             ClampToCurrentWorkArea();
             UpdateEdgeAnchors();
+            UpdateContentVerticalAlignment(settings);
         }
         else
         {
             ApplyEffectiveMaxHeight(settings);
+            UpdateContentVerticalAlignment(settings);
         }
 
         UpdateClickThrough(settings.ClickThrough);
@@ -274,6 +288,12 @@ public partial class OverlayWindow : Window
         _lastHighlightVisualSignature = BuildHighlightVisualSignature(settings);
 
         _settingsManager.SettingsChanged += OnSettingsChanged;
+        if (DataContext is OverlayViewModel loadedVm)
+        {
+            _visibleNotificationsChangedHandler = OnVisibleNotificationsChanged;
+            ((INotifyCollectionChanged)loadedVm.Queue.VisibleNotifications).CollectionChanged += _visibleNotificationsChangedHandler;
+            ScheduleMeasuredFitPass();
+        }
     }
 
     private void OnPreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -306,7 +326,7 @@ public partial class OverlayWindow : Window
         {
             var settings = _settingsManager.Settings;
             UpdateClickThrough(settings.ClickThrough);
-            ApplyObsFixedWindowMode(settings);
+            ApplyWindowSizingMode(settings);
             ApplyFullscreenOverlayMode(settings);
 
             if (!settings.FullscreenOverlayMode)
@@ -316,16 +336,19 @@ public partial class OverlayWindow : Window
                 TryApplyStoredPosition(settings);
                 ClampToCurrentWorkArea();
                 UpdateEdgeAnchors();
+                UpdateContentVerticalAlignment(settings);
             }
             else
             {
                 ApplyEffectiveMaxHeight(settings);
+                UpdateContentVerticalAlignment(settings);
             }
 
             InvalidateMeasure();
             InvalidateArrange();
             UpdateLayout();
             UpdateScrollbarOverflowState();
+            ScheduleMeasuredFitPass();
 
             var highlightVisualSignature = BuildHighlightVisualSignature(settings);
             if (!string.Equals(_lastHighlightVisualSignature, highlightVisualSignature, StringComparison.Ordinal))
@@ -359,7 +382,7 @@ public partial class OverlayWindow : Window
             ApplyCurrentHighlightVisualState(card, vm);
     }
 
-    private void ApplyObsFixedWindowMode(AppSettings settings)
+    private void ApplyWindowSizingMode(AppSettings settings)
     {
         if (settings.ObsFixedWindowMode)
         {
@@ -367,11 +390,182 @@ public partial class OverlayWindow : Window
             Width = Math.Clamp(settings.ObsFixedWidth, 200, 7680);
             Height = Math.Clamp(settings.ObsFixedHeight, 200, 4320);
         }
+        else if (OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode))
+        {
+            var workArea = GetCurrentWorkArea();
+            var screenMax = Math.Max(200, workArea.Height - (OverlayMargin * 2));
+            var targetHeight = settings.AutoFitMonitorHeight
+                ? screenMax
+                : Math.Min(Math.Max(200, settings.OverlayMaxHeight), screenMax);
+
+            _isInternalMove = true;
+            SizeToContent = SizeToContent.Manual;
+            MaxHeight = screenMax;
+            Height = targetHeight;
+            _isInternalMove = false;
+        }
         else
         {
+            _isInternalMove = true;
             SizeToContent = SizeToContent.Height;
             ClearValue(HeightProperty);
+            _isInternalMove = false;
         }
+    }
+
+    private void UpdateContentVerticalAlignment(AppSettings settings)
+    {
+        var shouldAlignBottom = !settings.FullscreenOverlayMode
+            && !settings.ObsFixedWindowMode
+            && OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode)
+            && _anchorToBottomEdge;
+
+        var align = shouldAlignBottom ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        NotificationScrollViewer.VerticalContentAlignment = align;
+        NotificationStackPanel.VerticalAlignment = align;
+    }
+
+    private bool IsFixedZoneEmptySpaceHit(IntPtr lParam)
+    {
+        var settings = _settingsManager.Settings;
+        if (settings.FullscreenOverlayMode
+            || settings.ObsFixedWindowMode
+            || settings.ChromaKeyEnabled
+            || !OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode))
+        {
+            return false;
+        }
+
+        if (_isDirectResizing)
+            return false;
+
+        var point = PointFromScreen(GetScreenPointFromLParam(lParam));
+
+        if (FindNotificationAtScreenPoint(lParam) != null)
+            return false;
+
+        if (IsOverflowBadgeHit(lParam))
+            return false;
+
+        if (SearchBarBorder.Visibility == Visibility.Visible && IsPointWithinElement(point, SearchBarBorder))
+            return false;
+
+        if (IdlePlaceholderCard.Visibility == Visibility.Visible && IsPointWithinElement(point, IdlePlaceholderCard))
+            return false;
+
+        return true;
+    }
+
+    private void OnVisibleNotificationsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Add || e.Action == NotifyCollectionChangedAction.Reset)
+            ScheduleMeasuredFitPass();
+    }
+
+    private void ScheduleMeasuredFitPass()
+    {
+        if (_fitPassPending || _isDirectResizing)
+            return;
+
+        var settings = _settingsManager.Settings;
+        if (!settings.AutoFitNotificationCount || settings.FullscreenOverlayMode || settings.ReplaceMode)
+            return;
+
+        _fitPassPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _fitPassPending = false;
+            RunMeasuredFitPass();
+        }));
+    }
+
+    private void RunMeasuredFitPass()
+    {
+        if (_isDirectResizing || _isHoveringOverlay)
+            return;
+
+        if (DataContext is not OverlayViewModel vm)
+            return;
+
+        var settings = _settingsManager.Settings;
+        if (!settings.AutoFitNotificationCount || settings.FullscreenOverlayMode || settings.ReplaceMode)
+            return;
+
+        var visibleItems = vm.Queue.VisibleNotifications;
+        if (visibleItems.Count <= 1)
+            return;
+
+        UpdateLayout();
+
+        var availableHeight = NotificationScrollViewer.ViewportHeight > 1
+            ? NotificationScrollViewer.ViewportHeight
+            : NotificationScrollViewer.MaxHeight;
+        if (!double.IsFinite(availableHeight) || availableHeight <= 0)
+            return;
+
+        if (SearchBarBorder.Visibility == Visibility.Visible && SearchBarBorder.ActualHeight > 0)
+            availableHeight = Math.Max(48, availableHeight - (SearchBarBorder.ActualHeight + 4));
+
+        var renderedHeights = MeasureRenderedCardHeights(visibleItems, settings);
+        var rollOldest = OverlayHeightModeHelper.IsRollOldest(settings.FitOverflowMode);
+        var fittingCount = OverlayFitCalculator.CalculateFittingCount(
+            renderedHeights,
+            availableHeight,
+            settings.NewestOnTop,
+            reserveOverflowBadgeOnTrim: !rollOldest);
+
+        if (fittingCount < visibleItems.Count)
+        {
+            vm.Queue.EnforceMeasuredFitLimit(fittingCount, rollOldest);
+            UpdateLayout();
+            UpdateScrollbarOverflowState();
+        }
+    }
+
+    private List<double> MeasureRenderedCardHeights(IReadOnlyList<NotificationItem> visibleItems, AppSettings settings)
+    {
+        var fallbackHeight = OverlayFitCalculator.EstimateCardHeight(settings);
+        var heights = new List<double>(visibleItems.Count);
+
+        if (!settings.GroupByApp)
+        {
+            foreach (var item in visibleItems)
+            {
+                if (NotificationItemsControl.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement container
+                    && container.ActualHeight > 1)
+                {
+                    heights.Add(container.ActualHeight);
+                }
+                else
+                {
+                    heights.Add(fallbackHeight);
+                }
+            }
+
+            return heights;
+        }
+
+        // When GroupByApp is active, match rendered card borders directly and include group header overhead.
+        var cardMap = new Dictionary<NotificationItem, double>();
+        foreach (var card in FindNotificationCards())
+        {
+            if (card.DataContext is NotificationItem item && card.ActualHeight > 1)
+                cardMap[item] = card.ActualHeight + card.Margin.Top + card.Margin.Bottom;
+        }
+
+        var seenGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        const double groupHeaderAllowance = 42.0;
+
+        foreach (var item in visibleItems)
+        {
+            var h = cardMap.TryGetValue(item, out var measured) ? measured : fallbackHeight;
+            var groupKey = item.AppName ?? string.Empty;
+            if (seenGroups.Add(groupKey))
+                h += groupHeaderAllowance;
+            heights.Add(h);
+        }
+
+        return heights;
     }
 
     private bool _wasFullscreen;
@@ -438,7 +632,7 @@ public partial class OverlayWindow : Window
             Left = _preFullscreenLeft;
             Top = _preFullscreenTop;
             _isInternalMove = false;
-            if (!settings.ObsFixedWindowMode)
+            if (!settings.ObsFixedWindowMode && !OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode))
             {
                 SizeToContent = SizeToContent.Height;
                 ClearValue(HeightProperty);
@@ -637,6 +831,7 @@ public partial class OverlayWindow : Window
 
         _anchorToRightEdge = EdgeAnchorHelper.ResolveFarEdgeAnchor(_anchorToRightEdge, nearLeft, nearRight);
         _anchorToBottomEdge = EdgeAnchorHelper.ResolveFarEdgeAnchor(_anchorToBottomEdge, nearTop, nearBottom);
+        UpdateContentVerticalAlignment(_settingsManager.Settings);
     }
 
     private async void OnCardLoaded(object sender, RoutedEventArgs e)
@@ -1171,7 +1366,9 @@ public partial class OverlayWindow : Window
         const double defaultWidth = 380;
         updated.OverlayWidth = defaultWidth;
         updated.LastManualOverlayWidth = defaultWidth;
+        updated.OverlayHeightMode = OverlayHeightModeHelper.Auto;
         updated.AutoFitMonitorHeight = true;
+        updated.AutoFitNotificationCount = true;
         if (workArea.Height > 0)
             updated.OverlayMaxHeight = Math.Clamp(Math.Round(workArea.Height), 200, 4320);
 
@@ -1266,7 +1463,8 @@ public partial class OverlayWindow : Window
             NotificationScrollViewer.MaxHeight = Math.Max(120, Height - OuterContentMargin);
             _isInternalMove = false;
             ResizeGuideBorder.Visibility = Visibility.Visible;
-            ShowOverlayHud($"{_dragStartWidth:0} × {Height:0} px", durationMs: 0);
+            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, Height - OuterContentMargin), _settingsManager.Settings);
+            ShowOverlayHud($"{_dragStartWidth:0} × {Height:0} px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
         }
         else
         {
@@ -1334,11 +1532,15 @@ public partial class OverlayWindow : Window
         }
         _isInternalMove = false;
 
-        ShowOverlayHud(
-            _directResizeAffectsHeight
-                ? $"{newWidth:0} × {newHeight:0} px"
-                : $"Width: {newWidth:0} px",
-            durationMs: 0);
+        if (_directResizeAffectsHeight)
+        {
+            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - OuterContentMargin), _settingsManager.Settings);
+            ShowOverlayHud($"{newWidth:0} × {newHeight:0} px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
+        }
+        else
+        {
+            ShowOverlayHud($"Width: {newWidth:0} px", durationMs: 0);
+        }
     }
 
     private void OnResizeThumbDragCompleted(object sender, DragCompletedEventArgs e)
@@ -1361,6 +1563,8 @@ public partial class OverlayWindow : Window
 
         if (affectedHeight)
         {
+            // Keep the exact frame height the user dragged to (no snap-back!)
+            updated.OverlayHeightMode = OverlayHeightModeHelper.Fixed;
             updated.AutoFitMonitorHeight = false;
             updated.OverlayMaxHeight = finalHeight;
         }
@@ -1369,21 +1573,17 @@ public partial class OverlayWindow : Window
         updated.OverlayTop = Top;
         updated.MonitorIndex = GetCurrentMonitorIndex();
 
-        if (affectedHeight && !updated.ObsFixedWindowMode)
-        {
-            _isInternalMove = true;
-            SizeToContent = SizeToContent.Height;
-            ClearValue(HeightProperty);
-            _isInternalMove = false;
-        }
-
         _settingsManager.Apply(updated);
 
-        ShowOverlayHud(
-            affectedHeight
-                ? $"Saved: {finalWidth:0} × {finalHeight:0} px"
-                : $"Saved Width: {finalWidth:0} px",
-            durationMs: 1100);
+        if (affectedHeight)
+        {
+            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, finalHeight - OuterContentMargin), updated);
+            ShowOverlayHud($"Fixed: {finalWidth:0} × {finalHeight:0} px (~{est} {(est == 1 ? "card" : "cards")})", durationMs: 1400);
+        }
+        else
+        {
+            ShowOverlayHud($"Saved Width: {finalWidth:0} px", durationMs: 1100);
+        }
     }
 
     private bool IsPointWithinElement(System.Windows.Point point, DependencyObject targetElement)
@@ -1414,9 +1614,13 @@ public partial class OverlayWindow : Window
         var menu = new ContextMenu();
         ApplyOverlayContextMenuTheme(menu);
 
+        var settings = _settingsManager.Settings;
+        var hasVisibleCards = DataContext is OverlayViewModel countVm && countVm.Queue.VisibleNotifications.Count > 0;
+
+        // 1. Card-specific actions (only when right-clicking a notification card)
         if (item != null)
         {
-            var dismissMenuItem = new MenuItem { Header = "Dismiss" };
+            var dismissMenuItem = new MenuItem { Header = "Dismiss Notification" };
             dismissMenuItem.Click += (_, _) =>
             {
                 if (DataContext is OverlayViewModel dismissVm)
@@ -1426,8 +1630,8 @@ public partial class OverlayWindow : Window
 
             var copyMenuItem = new MenuItem
             {
-                Header = "Copy Text",
-                ToolTip = "Copies this notification text to the Windows clipboard."
+                Header = "Copy Notification Text",
+                ToolTip = "Copies this notification's text to the Windows clipboard."
             };
             copyMenuItem.Click += (_, _) =>
             {
@@ -1454,7 +1658,7 @@ public partial class OverlayWindow : Window
                 };
                 menu.Items.Add(muteMenuItem);
 
-                var settingsForAppMenuItem = new MenuItem { Header = $"Settings for {escapedAppName}..." };
+                var settingsForAppMenuItem = new MenuItem { Header = $"App Settings ({escapedAppName})..." };
                 settingsForAppMenuItem.Click += (_, _) =>
                 {
                     if (System.Windows.Application.Current is App app)
@@ -1466,9 +1670,43 @@ public partial class OverlayWindow : Window
             menu.Items.Add(new Separator());
         }
 
+        // 2. Feed / queue controls
+        var pauseMenuItem = new MenuItem
+        {
+            Header = settings.NotificationsPaused ? "Resume Notifications" : "Pause Notifications",
+            IsChecked = settings.NotificationsPaused
+        };
+        pauseMenuItem.Click += (_, _) =>
+        {
+            if (System.Windows.Application.Current is App app)
+                app.TogglePauseFromOverlay();
+        };
+        menu.Items.Add(pauseMenuItem);
+
+        if (DataContext is OverlayViewModel searchVm)
+        {
+            var searchMenuItem = new MenuItem { Header = searchVm.IsSearchVisible ? "Hide Search Bar" : "Search Notifications..." };
+            searchMenuItem.Click += (_, _) =>
+            {
+                if (DataContext is OverlayViewModel svm)
+                {
+                    svm.IsSearchVisible = !svm.IsSearchVisible;
+                    if (svm.IsSearchVisible)
+                    {
+                        Dispatcher.BeginInvoke(() =>
+                        {
+                            SearchBox?.Focus();
+                        }, System.Windows.Threading.DispatcherPriority.Input);
+                    }
+                }
+            };
+            menu.Items.Add(searchMenuItem);
+        }
+
         var copyAllMenuItem = new MenuItem
         {
-            Header = "Copy All to Clipboard",
+            Header = "Copy All Visible",
+            IsEnabled = hasVisibleCards,
             ToolTip = "Copies all visible notification text to the Windows clipboard."
         };
         copyAllMenuItem.Click += (_, _) =>
@@ -1488,28 +1726,11 @@ public partial class OverlayWindow : Window
         };
         menu.Items.Add(copyAllMenuItem);
 
-        // Search toggle
-        if (DataContext is OverlayViewModel searchVm)
+        var clearMenuItem = new MenuItem
         {
-            var searchMenuItem = new MenuItem { Header = searchVm.IsSearchVisible ? "Hide Search" : "Search..." };
-            searchMenuItem.Click += (_, _) =>
-            {
-                if (DataContext is OverlayViewModel svm)
-                {
-                    svm.IsSearchVisible = !svm.IsSearchVisible;
-                    if (svm.IsSearchVisible)
-                    {
-                        Dispatcher.BeginInvoke(() =>
-                        {
-                            SearchBox?.Focus();
-                        }, System.Windows.Threading.DispatcherPriority.Input);
-                    }
-                }
-            };
-            menu.Items.Add(searchMenuItem);
-        }
-
-        var clearMenuItem = new MenuItem { Header = "Clear All" };
+            Header = "Clear All Notifications",
+            IsEnabled = hasVisibleCards
+        };
         clearMenuItem.Click += (_, _) =>
         {
             if (DataContext is OverlayViewModel clearVm)
@@ -1519,18 +1740,85 @@ public partial class OverlayWindow : Window
 
         menu.Items.Add(new Separator());
 
-        // Direct card sizing submenu
+        // 3. Overlay Size submenu (Fixed vs Auto, Auto-Fit Count, Overflow Mode, Match Screen, Reset)
+        var overlaySizeMenu = new MenuItem { Header = "Overlay Size" };
+
+        var isFixedHeight = OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode);
+        var fixedModeItem = new MenuItem
+        {
+            Header = "Fixed Size (Keep Frame)",
+            IsChecked = isFixedHeight,
+            ToolTip = "Keep the overlay at your exact dragged height without snapping back. Empty interior space passes clicks through."
+        };
+        fixedModeItem.Click += (_, _) => SetOverlayHeightModeFromOverlay(OverlayHeightModeHelper.Fixed);
+        overlaySizeMenu.Items.Add(fixedModeItem);
+
+        var autoModeItem = new MenuItem
+        {
+            Header = "Auto-Fit Content (Shrink & Grow)",
+            IsChecked = !isFixedHeight,
+            ToolTip = "Shrink tightly around active notifications and grow up to your height limit."
+        };
+        autoModeItem.Click += (_, _) => SetOverlayHeightModeFromOverlay(OverlayHeightModeHelper.Auto);
+        overlaySizeMenu.Items.Add(autoModeItem);
+
+        overlaySizeMenu.Items.Add(new Separator());
+
+        var autoFitCountItem = new MenuItem
+        {
+            Header = "Auto-Adjust Count to Fit Height",
+            IsChecked = settings.AutoFitNotificationCount,
+            ToolTip = "Automatically display only as many complete notifications as fit inside the overlay height (no half-cut cards)."
+        };
+        autoFitCountItem.Click += (_, _) => ToggleAutoFitNotificationCountFromOverlay();
+        overlaySizeMenu.Items.Add(autoFitCountItem);
+
+        var isRollOldest = OverlayHeightModeHelper.IsRollOldest(settings.FitOverflowMode);
+        var rollOldestItem = new MenuItem
+        {
+            Header = "When Full: Replace Oldest",
+            IsChecked = isRollOldest,
+            IsEnabled = settings.AutoFitNotificationCount
+        };
+        rollOldestItem.Click += (_, _) => SetFitOverflowModeFromOverlay(OverlayHeightModeHelper.RollOldest);
+        overlaySizeMenu.Items.Add(rollOldestItem);
+
+        var countOverflowItem = new MenuItem
+        {
+            Header = "When Full: Show \"+N not shown\"",
+            IsChecked = !isRollOldest,
+            IsEnabled = settings.AutoFitNotificationCount
+        };
+        countOverflowItem.Click += (_, _) => SetFitOverflowModeFromOverlay(OverlayHeightModeHelper.CountOverflow);
+        overlaySizeMenu.Items.Add(countOverflowItem);
+
+        overlaySizeMenu.Items.Add(new Separator());
+
+        var matchHeightItem = new MenuItem
+        {
+            Header = "Match Screen Height",
+            IsChecked = settings.AutoFitMonitorHeight
+        };
+        matchHeightItem.Click += (_, _) => MatchScreenHeightFromOverlay();
+        overlaySizeMenu.Items.Add(matchHeightItem);
+
+        var resetOverlayItem = new MenuItem { Header = "Reset Position & Size" };
+        resetOverlayItem.Click += (_, _) => ResetOverlayPositionAndSize();
+        overlaySizeMenu.Items.Add(resetOverlayItem);
+        menu.Items.Add(overlaySizeMenu);
+
+        // 4. Card Size submenu
         var cardSizeMenu = new MenuItem { Header = "Card Size" };
-        var largerItem = new MenuItem { Header = "Larger (Ctrl+Scroll Up)" };
+        var largerItem = new MenuItem { Header = "Larger", InputGestureText = "Ctrl+Scroll ↑" };
         largerItem.Click += (_, _) => AdjustCardScale(1);
         cardSizeMenu.Items.Add(largerItem);
 
-        var smallerItem = new MenuItem { Header = "Smaller (Ctrl+Scroll Down)" };
+        var smallerItem = new MenuItem { Header = "Smaller", InputGestureText = "Ctrl+Scroll ↓" };
         smallerItem.Click += (_, _) => AdjustCardScale(-1);
         cardSizeMenu.Items.Add(smallerItem);
 
         cardSizeMenu.Items.Add(new Separator());
-        var currentDensity = _settingsManager.Settings.DensityPreset;
+        var currentDensity = settings.DensityPreset;
         foreach (var preset in new[] { "Compact", "Comfortable", "Spacious" })
         {
             var capturedPreset = preset;
@@ -1549,20 +1837,46 @@ public partial class OverlayWindow : Window
         cardSizeMenu.Items.Add(resetCardSizeItem);
         menu.Items.Add(cardSizeMenu);
 
-        // Direct overlay sizing submenu
-        var overlaySizeMenu = new MenuItem { Header = "Overlay Size" };
-        var matchHeightItem = new MenuItem
+        // 5. Quick Position submenu
+        var positionMenu = new MenuItem { Header = "Position" };
+        foreach (var (label, corner) in new[]
         {
-            Header = "Match Screen Height",
-            IsChecked = _settingsManager.Settings.AutoFitMonitorHeight
-        };
-        matchHeightItem.Click += (_, _) => MatchScreenHeightFromOverlay();
-        overlaySizeMenu.Items.Add(matchHeightItem);
+            ("Top Left", "top-left"),
+            ("Top Right", "top-right"),
+            ("Bottom Left", "bottom-left"),
+            ("Bottom Right", "bottom-right")
+        })
+        {
+            var capturedCorner = corner;
+            var posItem = new MenuItem { Header = label };
+            posItem.Click += (_, _) => SnapOverlayToCornerFromMenu(capturedCorner);
+            positionMenu.Items.Add(posItem);
+        }
+        menu.Items.Add(positionMenu);
 
-        var resetOverlayItem = new MenuItem { Header = "Reset Position & Size" };
-        resetOverlayItem.Click += (_, _) => ResetOverlayPositionAndSize();
-        overlaySizeMenu.Items.Add(resetOverlayItem);
-        menu.Items.Add(overlaySizeMenu);
+        menu.Items.Add(new Separator());
+
+        // 6. Quick Utility Actions
+        var sendTestItem = new MenuItem { Header = "Send Test Notification", InputGestureText = "Ctrl+T" };
+        sendTestItem.Click += (_, _) =>
+        {
+            if (System.Windows.Application.Current is App app)
+                app.SendTestNotificationFromOverlay();
+        };
+        menu.Items.Add(sendTestItem);
+
+        var clickThroughItem = new MenuItem
+        {
+            Header = "Click-Through Mode",
+            IsChecked = settings.ClickThrough,
+            ToolTip = "Let mouse clicks pass straight through the overlay. Disable again from the tray menu or Settings → Layout."
+        };
+        clickThroughItem.Click += (_, _) =>
+        {
+            if (System.Windows.Application.Current is App app)
+                app.ToggleClickThroughFromOverlay();
+        };
+        menu.Items.Add(clickThroughItem);
 
         var openSettingsItem = new MenuItem { Header = "Open Settings..." };
         openSettingsItem.Click += (_, _) =>
@@ -1577,6 +1891,77 @@ public partial class OverlayWindow : Window
         menu.HorizontalOffset = point.X;
         menu.VerticalOffset = point.Y;
         menu.IsOpen = true;
+    }
+
+    private void SetOverlayHeightModeFromOverlay(string mode)
+    {
+        var normalized = OverlayHeightModeHelper.NormalizeHeightMode(mode);
+        var updated = _settingsManager.Settings.Clone();
+        updated.OverlayHeightMode = normalized;
+
+        if (OverlayHeightModeHelper.IsFixed(normalized) && updated.AutoFitMonitorHeight)
+        {
+            var workArea = GetCurrentWorkArea();
+            var defaultFixedHeight = Math.Clamp(Math.Round(Math.Min(workArea.Height - 32, Math.Max(ActualHeight, 520))), 200, 4320);
+            updated.AutoFitMonitorHeight = false;
+            updated.OverlayMaxHeight = defaultFixedHeight;
+        }
+
+        _settingsManager.Apply(updated);
+        ShowOverlayHud(OverlayHeightModeHelper.IsFixed(normalized) ? "Height Mode: Fixed Size" : "Height Mode: Auto-Fit Content");
+    }
+
+    private void ToggleAutoFitNotificationCountFromOverlay()
+    {
+        var updated = _settingsManager.Settings.Clone();
+        updated.AutoFitNotificationCount = !updated.AutoFitNotificationCount;
+        _settingsManager.Apply(updated);
+        ShowOverlayHud(updated.AutoFitNotificationCount ? "Count: Auto-Fit to Height" : "Count: Manual Max (Scroll)");
+    }
+
+    private void SetFitOverflowModeFromOverlay(string mode)
+    {
+        var normalized = OverlayHeightModeHelper.NormalizeFitOverflowMode(mode);
+        var updated = _settingsManager.Settings.Clone();
+        updated.FitOverflowMode = normalized;
+        _settingsManager.Apply(updated);
+        ShowOverlayHud($"When Full: {normalized}");
+    }
+
+    private void SnapOverlayToCornerFromMenu(string corner)
+    {
+        var workArea = GetCurrentWorkArea();
+        var targetWidth = ResolveDimension(ActualWidth, Width, MinWidth, 380);
+        var targetHeight = ResolveDimension(ActualHeight, Height, 120, 200);
+
+        double targetLeft = workArea.Right - targetWidth - 16;
+        double targetTop = workArea.Top + 16;
+
+        switch (corner)
+        {
+            case "top-left":
+                targetLeft = workArea.Left + 16;
+                targetTop = workArea.Top + 16;
+                break;
+            case "top-right":
+                targetLeft = workArea.Right - targetWidth - 16;
+                targetTop = workArea.Top + 16;
+                break;
+            case "bottom-left":
+                targetLeft = workArea.Left + 16;
+                targetTop = workArea.Bottom - targetHeight - 16;
+                break;
+            case "bottom-right":
+                targetLeft = workArea.Right - targetWidth - 16;
+                targetTop = workArea.Bottom - targetHeight - 16;
+                break;
+        }
+
+        var updated = _settingsManager.Settings.Clone();
+        updated.OverlayLeft = Math.Max(workArea.Left - 8, Math.Min(targetLeft, workArea.Right - targetWidth + 8));
+        updated.OverlayTop = Math.Max(workArea.Top - 8, Math.Min(targetTop, workArea.Bottom - targetHeight + 24));
+        updated.MonitorIndex = GetCurrentMonitorIndex();
+        _settingsManager.Apply(updated);
     }
 
     private void ApplyOverlayContextMenuTheme(ContextMenu menu)
@@ -1665,6 +2050,7 @@ public partial class OverlayWindow : Window
             SetResizeChromeVisible(false);
             if (DataContext is OverlayViewModel vm)
                 vm.Queue.ResumeAllTimers();
+            ScheduleMeasuredFitPass();
         }
     }
 
@@ -1683,7 +2069,14 @@ public partial class OverlayWindow : Window
 
         _settingsManager.SettingsChanged -= OnSettingsChanged;
         if (DataContext is OverlayViewModel vm)
+        {
+            if (_visibleNotificationsChangedHandler != null)
+            {
+                ((INotifyCollectionChanged)vm.Queue.VisibleNotifications).CollectionChanged -= _visibleNotificationsChangedHandler;
+                _visibleNotificationsChangedHandler = null;
+            }
             vm.Cleanup();
+        }
         _settingsManager.Save();
         base.OnClosed(e);
     }

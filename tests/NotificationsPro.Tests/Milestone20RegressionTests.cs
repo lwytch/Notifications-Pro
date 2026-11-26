@@ -505,4 +505,97 @@ public class Milestone20RegressionTests : IDisposable
         Assert.Equal("#383838", darkHover);
         Assert.Equal("#E1E1E1", lightHover);
     }
+
+    [Fact]
+    public void OverlayFitCalculator_EstimatesCapacityAndMeasuresWholeCardsWithoutClipping()
+    {
+        var settings = new AppSettings();
+        var estimatedCardHeight = OverlayFitCalculator.EstimateCardHeight(settings);
+        Assert.True(estimatedCardHeight >= 80);
+        Assert.True(OverlayFitCalculator.EstimateCardCapacity(estimatedCardHeight * 3.1, settings) >= 3);
+
+        // Variable heights: [120, 200, 140, 150] = 610 total; budget = 360 -> only newest 2 fit (120+200=320 <= 360, +140=460 > 360)
+        var heights = new double[] { 120, 200, 140, 150 };
+        var rollFit = OverlayFitCalculator.CalculateFittingCount(heights, availableHeight: 360, newestOnTop: true, reserveOverflowBadgeOnTrim: false);
+        Assert.Equal(2, rollFit);
+
+        // CountOverflow reserves 44px for the +N badge -> effective budget 316 -> from oldest end [150, 140]=290 <= 316, +200=490 -> 2 fit
+        var overflowFit = OverlayFitCalculator.CalculateFittingCount(heights, availableHeight: 360, newestOnTop: true, reserveOverflowBadgeOnTrim: true);
+        Assert.Equal(2, overflowFit);
+
+        // Single oversized card always keeps at least 1 card
+        Assert.Equal(1, OverlayFitCalculator.CalculateFittingCount(new double[] { 500, 120 }, availableHeight: 250, newestOnTop: true, reserveOverflowBadgeOnTrim: false));
+
+        // When all cards fit, returns full count without trimming
+        Assert.Equal(3, OverlayFitCalculator.CalculateFittingCount(new double[] { 100, 100, 100 }, availableHeight: 350, newestOnTop: true, reserveOverflowBadgeOnTrim: true));
+    }
+
+    [Fact]
+    public void QueueManager_EnforceMeasuredFitLimit_SupportsRollingFeedAndOverflowCounting()
+    {
+        var settingsManager = new SettingsManager(_tempDir);
+        settingsManager.Load();
+        settingsManager.Settings.NewestOnTop = true;
+        settingsManager.Settings.PersistentNotifications = true;
+        settingsManager.Settings.MaxVisibleNotifications = 10;
+
+        var queue = new QueueManager(settingsManager);
+        queue.AddNotification("App", "T1", "Body 1");
+        queue.AddNotification("App", "T2", "Body 2");
+        queue.AddNotification("App", "T3", "Body 3");
+        queue.AddNotification("App", "T4", "Body 4");
+
+        // RollOldest keeps newest 2 (T4, T3) and does not increment OverflowCount
+        var rolled = queue.EnforceMeasuredFitLimit(2, rollOldest: true);
+        Assert.Equal(2, rolled);
+        Assert.Equal(2, queue.VisibleNotifications.Count);
+        Assert.Equal("T4", queue.VisibleNotifications[0].Title);
+        Assert.Equal("T3", queue.VisibleNotifications[1].Title);
+        Assert.Equal(0, queue.OverflowCount);
+
+        // Add one more and trim using CountOverflow -> keeps existing T4, T3 and counts T5 as overflow
+        queue.AddNotification("App", "T5", "Body 5");
+        var overflowed = queue.EnforceMeasuredFitLimit(2, rollOldest: false);
+        Assert.Equal(1, overflowed);
+        Assert.Equal(2, queue.VisibleNotifications.Count);
+        Assert.Equal("T4", queue.VisibleNotifications[0].Title);
+        Assert.Equal("T3", queue.VisibleNotifications[1].Title);
+        Assert.Equal(1, queue.OverflowCount);
+    }
+
+    [Fact]
+    public void OverlayHeightAndAutoFitSettings_RoundTripThroughViewModelProfilesAndExport()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var queueManager = new QueueManager(settingsManager);
+            var profileManager = new ProfileManager(Path.Combine(_tempDir, "profiles"));
+            var vm = new SettingsViewModel(settingsManager, queueManager, profileManager);
+
+            vm.OverlayHeightMode = OverlayHeightModeHelper.Fixed;
+            vm.AutoFitNotificationCount = false;
+            vm.FitOverflowMode = OverlayHeightModeHelper.CountOverflow;
+            Assert.True(vm.IsFixedOverlayHeightMode);
+            Assert.Equal("Overlay Height", vm.OverlayHeightSliderLabel);
+
+            vm.NewProfileName = "FixedBox";
+            vm.SaveProfileCommand.Execute(null);
+
+            var loadedProfile = profileManager.LoadProfile("FixedBox");
+            Assert.NotNull(loadedProfile);
+            Assert.Equal(OverlayHeightModeHelper.Fixed, loadedProfile!.OverlayHeightMode);
+            Assert.False(loadedProfile.AutoFitNotificationCount);
+            Assert.Equal(OverlayHeightModeHelper.CountOverflow, loadedProfile.FitOverflowMode);
+
+            var exportPath = Path.Combine(_tempDir, "export.json");
+            ThemeManager.ExportSettings(loadedProfile, exportPath);
+            var imported = ThemeManager.ImportSettings(exportPath);
+            Assert.NotNull(imported);
+            Assert.Equal(OverlayHeightModeHelper.Fixed, imported!.OverlayHeightMode);
+            Assert.False(imported.AutoFitNotificationCount);
+            Assert.Equal(OverlayHeightModeHelper.CountOverflow, imported.FitOverflowMode);
+        });
+    }
 }

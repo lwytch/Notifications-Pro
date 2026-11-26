@@ -338,6 +338,64 @@ public class OverlayViewModel : BaseViewModel
     private bool _autoFitMonitorHeight = true;
     public bool AutoFitMonitorHeight { get => _autoFitMonitorHeight; set => SetProperty(ref _autoFitMonitorHeight, value); }
 
+    private string _overlayHeightMode = OverlayHeightModeHelper.Auto;
+    public string OverlayHeightMode
+    {
+        get => _overlayHeightMode;
+        set
+        {
+            var normalized = OverlayHeightModeHelper.NormalizeHeightMode(value);
+            if (!SetProperty(ref _overlayHeightMode, normalized)) return;
+            OnPropertyChanged(nameof(IsFixedHeightMode));
+            OnPropertyChanged(nameof(FixedIdleFrameVisibility));
+            OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+            OnPropertyChanged(nameof(IdleHintText));
+        }
+    }
+
+    public bool IsFixedHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode) && !FullscreenOverlayMode;
+
+    private bool _autoFitNotificationCount = true;
+    public bool AutoFitNotificationCount
+    {
+        get => _autoFitNotificationCount;
+        set
+        {
+            if (!SetProperty(ref _autoFitNotificationCount, value)) return;
+            OnPropertyChanged(nameof(IdleHintText));
+        }
+    }
+
+    private string _fitOverflowMode = OverlayHeightModeHelper.RollOldest;
+    public string FitOverflowMode
+    {
+        get => _fitOverflowMode;
+        set => SetProperty(ref _fitOverflowMode, OverlayHeightModeHelper.NormalizeFitOverflowMode(value));
+    }
+
+    public Visibility FixedIdleFrameVisibility =>
+        IsFixedHeightMode && EmptyStateVisibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public VerticalAlignment IdleCardVerticalAlignment =>
+        IsFixedHeightMode ? VerticalAlignment.Center : VerticalAlignment.Top;
+
+    public string IdleHintText
+    {
+        get
+        {
+            if (IsFixedHeightMode && CurrentSettings != null)
+            {
+                var estimated = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, OverlayMaxHeight - 8), CurrentSettings);
+                var unit = estimated == 1 ? "card" : "cards";
+                return $"{OverlayWidth:0} × {OverlayMaxHeight:0} px · fits ~{estimated} {unit} · Drag edges to resize";
+            }
+
+            return "Drag to move · Drag edges to resize · Ctrl+Scroll to resize cards";
+        }
+    }
+
     private bool _allowManualResize = true;
     public bool AllowManualResize
     {
@@ -851,6 +909,9 @@ public class OverlayViewModel : BaseViewModel
         OverlayWidth = s.OverlayWidth;
         OverlayMaxHeight = s.OverlayMaxHeight;
         AutoFitMonitorHeight = s.AutoFitMonitorHeight;
+        OverlayHeightMode = s.OverlayHeightMode;
+        AutoFitNotificationCount = s.AutoFitNotificationCount;
+        FitOverflowMode = s.FitOverflowMode;
         AllowManualResize = s.AllowManualResize;
         ClickThrough = s.ClickThrough;
         OverlayScrollbarVisible = s.OverlayScrollbarVisible;
@@ -922,12 +983,17 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(EntryFadeDuration));
         OnPropertyChanged(nameof(ExitMotionDuration));
         OnPropertyChanged(nameof(ExitFadeDuration));
+        OnPropertyChanged(nameof(IsFixedHeightMode));
+        OnPropertyChanged(nameof(FixedIdleFrameVisibility));
+        OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+        OnPropertyChanged(nameof(IdleHintText));
     }
 
     private void UpdateEmptyState()
     {
         var isEmpty = _queueManager.VisibleNotifications.Count == 0;
         EmptyStateVisibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
+        OnPropertyChanged(nameof(FixedIdleFrameVisibility));
         if (isEmpty)
             SetScrollableOverflow(false);
     }

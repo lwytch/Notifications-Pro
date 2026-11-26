@@ -190,6 +190,8 @@ public class SettingsManager
         settings.OverlayMaxHeight = ClampFinite(settings.OverlayMaxHeight, 200, 4320, 480);
         if (!hasAutoFitMonitorHeight && Math.Abs(settings.OverlayMaxHeight - 480) > 0.5)
             settings.AutoFitMonitorHeight = false;
+        settings.OverlayHeightMode = OverlayHeightModeHelper.NormalizeHeightMode(settings.OverlayHeightMode);
+        settings.FitOverflowMode = OverlayHeightModeHelper.NormalizeFitOverflowMode(settings.FitOverflowMode);
         settings.SnapDistance = ClampFinite(settings.SnapDistance, 0, 100, 20);
         settings.OverlayScrollbarWidth = ClampFinite(settings.OverlayScrollbarWidth, 4, 20, 8);
         settings.OverlayScrollbarOpacity = ClampFinite(settings.OverlayScrollbarOpacity, 0.1, 1.0, 1.0);

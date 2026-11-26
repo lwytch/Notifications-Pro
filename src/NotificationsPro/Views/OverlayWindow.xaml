@@ -543,9 +543,10 @@
                     </Setter>
                 </Style>
             </ScrollViewer.Resources>
-            <StackPanel Margin="{Binding OverlayContentMargin}">
+            <StackPanel x:Name="NotificationStackPanel" Margin="{Binding OverlayContentMargin}">
                 <!-- Search bar (toggled via right-click context menu) -->
-                <Border Visibility="{Binding SearchBarVisibility}"
+                <Border x:Name="SearchBarBorder"
+                        Visibility="{Binding SearchBarVisibility}"
                         Margin="0,0,0,4"
                         CornerRadius="{Binding CornerRadius}"
                         Padding="8,6">
@@ -564,37 +565,6 @@
                              BorderThickness="0"
                              CaretBrush="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
                              VerticalContentAlignment="Center"/>
-                </Border>
-
-                <!-- Empty state ghost card -->
-                <Border Visibility="{Binding EmptyStateVisibility}"
-                        Margin="{Binding CardMargin}"
-                        CornerRadius="{Binding CornerRadius}"
-                        Opacity="0.35" Padding="{Binding Padding}">
-                    <Border.Background>
-                        <MultiBinding Converter="{StaticResource ColorToOpacityBrush}">
-                            <Binding Path="BackgroundColor"/>
-                            <Binding Path="BackgroundOpacity"/>
-                        </MultiBinding>
-                    </Border.Background>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="Waiting for notifications..."
-                                   FontFamily="{Binding FontFamily}"
-                                   FontSize="{Binding FontSize}"
-                                   Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
-                                   Opacity="0.7"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"/>
-                        <TextBlock Text="Drag to move · Drag edges to resize · Ctrl+Scroll to resize cards"
-                                   FontFamily="{Binding FontFamily}"
-                                   FontSize="11"
-                                   Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
-                                   Opacity="0.5"
-                                   Margin="0,4,0,0"
-                                   TextWrapping="Wrap"
-                                   HorizontalAlignment="Center"
-                                   TextAlignment="Center"/>
-                    </StackPanel>
                 </Border>
 
                 <!-- Notification items -->
@@ -737,6 +707,52 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- Subtle dashed outline shown when idle in Fixed Size mode so the defined zone stays clear -->
+        <Rectangle x:Name="FixedIdleFrame"
+                   Visibility="{Binding FixedIdleFrameVisibility}"
+                   IsHitTestVisible="False"
+                   Stroke="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                   StrokeThickness="1.25"
+                   StrokeDashArray="5 4"
+                   RadiusX="{Binding CornerRadius}"
+                   RadiusY="{Binding CornerRadius}"
+                   Opacity="0.35"
+                   Fill="Transparent"/>
+
+        <!-- Empty state ghost card (top in Auto mode, centered inside dashed frame in Fixed Size mode) -->
+        <Border x:Name="IdlePlaceholderCard"
+                Visibility="{Binding EmptyStateVisibility}"
+                VerticalAlignment="{Binding IdleCardVerticalAlignment}"
+                Margin="{Binding CardMargin}"
+                CornerRadius="{Binding CornerRadius}"
+                Opacity="0.42"
+                Padding="{Binding Padding}">
+            <Border.Background>
+                <MultiBinding Converter="{StaticResource ColorToOpacityBrush}">
+                    <Binding Path="BackgroundColor"/>
+                    <Binding Path="BackgroundOpacity"/>
+                </MultiBinding>
+            </Border.Background>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="Waiting for notifications..."
+                           FontFamily="{Binding FontFamily}"
+                           FontSize="{Binding FontSize}"
+                           Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                           Opacity="0.78"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"/>
+                <TextBlock Text="{Binding IdleHintText}"
+                           FontFamily="{Binding FontFamily}"
+                           FontSize="11"
+                           Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                           Opacity="0.58"
+                           Margin="0,4,0,0"
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"
+                           TextAlignment="Center"/>
+            </StackPanel>
+        </Border>
     </Grid>
 
         <!-- Translucent guide shown only while actively dragging a vertical/corner resize grip -->

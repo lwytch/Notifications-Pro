@@ -721,6 +721,21 @@ public partial class App : Application
         ShowSettings();
     }
 
+    public void SendTestNotificationFromOverlay()
+    {
+        _settingsViewModel?.PreviewNotificationCommand.Execute(null);
+    }
+
+    public void TogglePauseFromOverlay()
+    {
+        TogglePause();
+    }
+
+    public void ToggleClickThroughFromOverlay()
+    {
+        ToggleClickThrough();
+    }
+
     private void ShowSettingsOnTab(string tabHeader)
     {
         EnsureSettingsWindow();

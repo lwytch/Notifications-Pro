@@ -169,6 +169,9 @@ public class AppSettings
     public double LastManualOverlayWidth { get; set; } = 380;
     public double OverlayMaxHeight { get; set; } = 480;
     public bool AutoFitMonitorHeight { get; set; } = true;
+    public string OverlayHeightMode { get; set; } = OverlayHeightModeHelper.Auto;
+    public bool AutoFitNotificationCount { get; set; } = true;
+    public string FitOverflowMode { get; set; } = OverlayHeightModeHelper.RollOldest;
     public bool AllowManualResize { get; set; } = true;
     public int MonitorIndex { get; set; } = 0;
     public bool SnapToEdges { get; set; } = true;
