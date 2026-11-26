@@ -5,7 +5,10 @@ This file is the quick orientation guide for AI agents and maintainers working i
 ## Root Guides & Configuration
 
 `AGENTS.md`
-  Local AI-agent operating rules, repo workflow, privacy constraints, and available skills.
+  Canonical AI-agent contract (Antigravity / Gemini, Claude / Claude Code, Codex, and Grok): commands, privacy constraints, Change → Follow-Up Sync Matrix, and pre-commit checklist.
+
+`CLAUDE.md`
+  Tool-specific entry pointer redirecting to `AGENTS.md`.
 
 `REPO_MAP.md`
   Structural overview of the repository; update this when major folders, workflows, or responsibilities change.
@@ -26,58 +29,63 @@ This file is the quick orientation guide for AI agents and maintainers working i
   Contributor workflow and repository expectations.
 
 `settings.example.json`
-  Example serialized settings payload; keep this aligned with `AppSettings`.
+  Example serialized settings payload; keep 1:1 field parity with `AppSettings.cs`.
+
+`scripts/check-repo-sync.ps1`
+  Tracked mechanical sync gate verifying version parity, `AppSettings.cs` ↔ `settings.example.json` parity, tracked-file hygiene, `REPO_MAP.md` coverage, explicit `.csproj` command hygiene, and local skill metadata.
 
 `docs/`
   Living project documentation.
-  `PLAN.md`                     — Roadmap, active implementation backlog, and completed milestones.
+  `PLAN.md`                     — Active handoff block, roadmap, active implementation backlog, and completed milestones.
   `STATUS.md`                   — Current shipped behavior, manual verification checklist, and known limitations.
   `ARCHITECTURE.md`             — Higher-level system design and component relationships.
 
 ## Core Application (`src/NotificationsPro/`)
 
 `App.xaml(.cs)`
-  Application entry point, tray menu wiring, profile/theme switching, and window lifecycle management.
+  Application entry point, single-instance Mutex + user-scoped named-pipe CLI forwarding, tray menu wiring, non-destructive High Contrast runtime overlay, profile/theme switching, focus/presentation/theme timers, and unified shutdown cleanup.
 
 `Models/`
-  In-memory and persisted configuration/state models such as `AppSettings`, `NotificationItem`, and rule definitions.
+  In-memory and persisted configuration/state models such as `AppSettings`, `NotificationItem`, `IconPreset`, `ThemePreset`, `HighlightRuleDefinition` (including `BreakThroughDnd`), `MuteRuleDefinition`, and `NarrationRuleDefinition`.
 
 `Services/`
   Operational services and persistence boundaries.
-  `NotificationListener.cs`     — WinRT + accessibility notification capture pipeline.
-  `QueueManager.cs`             — RAM-only visible queue, overflow counting, filtering, highlighting, and expiry behavior.
-  `SettingsManager.cs`          — Load/save/apply settings, normalize persisted values, and reject oversized startup settings payloads.
-  `ThemeManager.cs`             — Custom theme storage plus settings import/export, including oversized-theme guardrails.
-  `ProfileManager.cs`           — Named full-settings profile save/load/delete with size-limited JSON loads.
-  `SettingsThemeService.cs`     — Runtime theming for the settings window.
-  `SpokenNotificationService.cs` — Built-in narration pipeline and voice management.
-  `IconService.cs` / `SoundService.cs` — Local asset handling for per-app icons and sounds.
-  `HotkeyManager.cs`            — Global hotkey registration and diagnostics.
-  `BackgroundImageService.cs`   — Managed local background-image validation plus bounded transformed-image caching for card/fullscreen artwork.
+  `NotificationListener.cs`     — WinRT + targeted accessibility (`EVENT_OBJECT_SHOW` / `EVENT_OBJECT_NAMECHANGE`) notification capture pipeline.
+  `QueueManager.cs`             — RAM-only visible queue, overflow counting, filtering, highlighting (with optional Pause/Quiet Hours breakthrough), and remaining-time-preserving expiry/hover timers.
+  `SettingsManager.cs`          — Atomic load/save/apply for `settings.json`, numeric/path normalization, and 1 MB startup payload cap.
+  `ThemeManager.cs`             — Custom theme storage, reserved-name filename sanitization, plus settings import/export with 1 MB guardrails.
+  `ProfileManager.cs`           — Named full-settings profile save/load/delete with size-limited JSON loads and normalization.
+  `SettingsThemeService.cs`     — Runtime theming for the settings window with frozen brushes and dynamic focus/contrast colors.
+  `SpokenNotificationService.cs` — Built-in WinRT + dedicated-STA SAPI narration pipeline and voice management.
+  `IconService.cs` / `SoundService.cs` — Managed local asset handling for per-app icons and sounds with confinement checks before file access.
+  `HotkeyManager.cs`            — Global hotkey registration on a dedicated hidden message-only `HwndSource` and diagnostics.
+  `BackgroundImageService.cs`   — Managed local background-image validation plus bounded resolution-aware transformed-image caching for card/fullscreen artwork.
 
 `ViewModels/`
   MVVM state and command surfaces for the UI.
-  `OverlayViewModel.cs`         — Overlay-facing computed settings, grouping, and rendering state.
-  `SettingsViewModel.cs`        — Main settings, save pipeline, commands, import/export, and profile operations.
+  `OverlayViewModel.cs`         — Overlay-facing computed settings, grouping initialization, contrast-aware chip foregrounds, and rendering state.
+  `SettingsViewModel.cs`        — Main settings, save pipeline, Undo/Redo, incremental per-app list sync, commands, import/export, and profile operations.
   `SettingsViewModel.SinglePanelEnhancements.cs`
-                                — Filtering/rule-editor and related single-panel behavior helpers.
+                                — Filtering/rule-editor and card/fullscreen background helpers.
   `SettingsViewModel.SettingsAuditPolish.cs`
-                                — Settings IA cleanup helpers such as app filtering/search views.
+                                — Settings IA cleanup helpers such as app filtering/search views and capture diagnostics.
+  `KeywordHighlightEntry.cs`, `MuteKeywordEntry.cs`, `NarrationRuleEntry.cs`, `FontOption.cs`, `BaseViewModel.cs`, `RelayCommand.cs`
+                                — Collapsible rule-card item models, font display option model, and MVVM primitives.
 
 `Views/`
   WPF windows and templates.
-  `OverlayWindow.xaml(.cs)`     — Notification rendering surface, card animations, hit-testing, and overlay interaction.
-  `SettingsWindow.xaml(.cs)`    — Multi-tab settings UI, tooltips, and window/popup behavior.
+  `OverlayWindow.xaml(.cs)`     — Notification rendering surface, DPI-aware monitor/fullscreen/hover bounds, card animations, hit-testing, and overlay interaction.
+  `SettingsWindow.xaml(.cs)`    — Multi-tab settings UI with `Alt+key` mnemonics, dynamic DWM title-bar theming, collapsible rule cards, placeholders, tooltips, and window/popup behavior.
 
-`Helpers/`
-  Focused normalization and formatting helpers used across settings, rendering, and tests.
-  Includes animation helpers (`AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`), rule helpers (`NotificationRuleMatcher`, `NotificationMatchScopeHelper`), and system helpers (`StartupHelper`, `SnapHelper`, `FullscreenHelper`).
+  `Helpers/`
+  Focused normalization, DPI, matching, and formatting helpers used across settings, rendering, and tests.
+  Includes `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
 
 `Converters/`
   WPF value converters for colors, icons, timestamps, one-line content, Voice Access labels, and card background image sources.
 
 `Resources/Theme.xaml`
-  Shared visual resource dictionary for the app and settings window.
+  Shared visual resource dictionary for the app and settings window (themed `CheckBox`, dynamic `ToggleSwitch`, placeholder-aware `SettingsTextBox`, compact sidebar `SettingsTabControl`).
 
 `Fonts/`
   Bundled type assets such as `OpenDyslexic-Regular.otf`.
@@ -105,40 +113,38 @@ This file is the quick orientation guide for AI agents and maintainers working i
 ## Tests (`tests/NotificationsPro.Tests/`)
 
 `NotificationsPro.Tests.csproj`
-  xUnit test project for app logic.
+  xUnit test project for app logic (`StaThreadTestHelper.cs` provides STA execution for WPF tests).
 
-`QueueManagerTests.cs`
-  Queue, filtering, highlight, overflow, preview, and expiry coverage.
+- `QueueManagerTests.cs` — Queue, filtering, highlight, overflow, preview, and expiry coverage.
+- `SettingsManagerTests.cs` — Settings defaults, migration, normalization, clone, and persistence coverage.
+- `SettingsViewModelRegressionTests.cs` — SettingsViewModel save/load, theme preset, profile, and moved-settings regression coverage.
+- `Milestone20RegressionTests.cs` — Regression coverage for HiDPI conversion, HotkeyManager teardown, Undo >50 ordering, duplicate multi-app rules, `BreakThroughDnd`, Hover-to-Pause remaining duration, `NotificationRuleMatcher` word boundaries, `FullscreenHelper` aliases, clamping/reserved filenames, and asset confinement.
+- `ThemeTests.cs` — Theme preset behavior, JSON import/export coverage, and oversized custom-theme load guardrails.
+- `ProfileManagerTests.cs` — Full-profile round-trip coverage.
+- `OverlayViewModelTests.cs` — Overlay-facing state, scrollbar visibility, and computed-behavior checks.
+- `OverlayMouseWheelHelperTests.cs` — Overlay mouse-wheel routing delta checks.
+- `SettingsTabNavigationHelperTests.cs` — Tab-header and `AccessText` mnemonic navigation coverage.
+- `SettingsWindowPlacementHelperTests.cs` — Popup/window placement clamping and monitor-retention coverage.
+- `BackgroundImageServiceTests.cs` — Managed background-image path validation and transformed-image cache-boundary coverage.
+- `AppSettingsAssetPathHelperTests.cs` — Portable managed asset reference normalization and confinement coverage.
+- `IconServiceTests.cs` — Built-in and managed custom icon resolution + path-traversal rejection coverage.
+- `NotificationListenerTests.cs` — Capture-path parsing and browser-toast split behavior coverage.
+- `NotificationOneLineContentConverterTests.cs` — One-line banner segment shaping coverage.
+- `AnimationHelperTests.cs` — Animation style, easing, and highlight helper normalization coverage.
+- `SnapHelperTests.cs` / `EdgeAnchorHelperTests.cs` — Monitor edge-snapping and anchor retention coverage.
+- `StartupSettingsMigrationHelperTests.cs` — One-time legacy startup defaults migration and schema-version gate coverage.
+- `SafeErrorDialogHelperTests.cs` — Sanitized error-dialog formatting coverage.
+- `SpokenNotificationServiceTests.cs`, `SpokenNotificationTextFormatterTests.cs`, `SpokenNotificationPlaybackTrackerTests.cs` — Narration trigger, text shaping, and spoken-once tracking coverage.
+- `VoiceAccessTextFormatterTests.cs` / `AccessibilityTests.cs` — Voice Access labels, WCAG contrast, hotkeys, and accessibility defaults coverage.
+- `StreamingPresentationTests.cs`, `SystemIntegrationTests.cs`, `UxPolishTests.cs`, `M95Tests.cs` — Feature-area regression coverage for streaming, system integration, UX polish, and M9.5 features.
 
-`SettingsManagerTests.cs`
-  Settings defaults, migration, normalization, clone, and persistence coverage.
-
-`BackgroundImageServiceTests.cs`
-  Managed background-image path validation and transformed-image cache-boundary coverage.
-
-`ThemeTests.cs`
-  Theme preset behavior, JSON import/export coverage, and oversized custom-theme load guardrails.
-
-`ProfileManagerTests.cs`
-  Full-profile round-trip coverage.
-
-`OverlayViewModelTests.cs`
-  Overlay-facing state and computed-behavior checks.
-
-`NotificationListenerTests.cs`
-  Capture-path parsing and browser-toast split behavior coverage.
-
-`SpokenNotification*.cs`, `VoiceAccessTextFormatterTests.cs`, `AccessibilityTests.cs`
-  Narration, Voice Access, and accessibility behavior checks.
-
-`StreamingPresentationTests.cs`, `SystemIntegrationTests.cs`, `StartupSettingsMigrationHelperTests.cs`, `UxPolishTests.cs`, `M95Tests.cs`
-  Feature-area regression coverage for streaming, system integration, startup migration, and UX/persistence work.
-
-## Local Ops & AI Tooling
+## Local Ops & AI Tooling (Gitignored)
 
 `.agents/skills/`
-  Local AI-agent skills used in this workspace. This directory is intentionally gitignored for the public repo.
-  Notable local skills include `update-repo-map`, `maintain-plan`, `maintain-architecture-docs`, `maintain-status-docs`, `maintain-settings-sync`, `repack-msix`, `install-msix`, and `settings-regression-checklist`.
+  Maintainer-local AI-agent skills (18 skills including `commit-updates`, `end-of-task-handoff`, `public-repo-guard`, `sanitise-for-publish`, `settings-regression-checklist`, `update-repo-map`, `maintain-plan`, `maintain-architecture-docs`, `maintain-status-docs`, `maintain-settings-sync`, `maintain-workflow-readme`, `update-readme`, `update-help`, `update-release-notes`, `style-help-lists`, `repack-msix`, `install-msix`, and `clear-build-cache`), synced with Codex `agents/openai.yaml` metadata via `.agents/sync-local-skills.ps1`. Intentionally gitignored for the public repo.
+
+`.claude/`
+  Local Claude Code workspace settings and mirrored `.claude/skills/` directory. Intentionally gitignored.
 
 `runbooks/`
   Gitignored owner-facing operational notes and manual recovery procedures.

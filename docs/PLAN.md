@@ -1,5 +1,12 @@
 # Plan
 
+## Active Handoff
+
+- **Current Version:** `1.1.10.37` (release bump held until Milestone 20 manual testing passes)
+- **Active Focus:** Milestone 20 implemented — **Phase 6: Awaiting User Manual Testing** before cutting/signing MSIX release (Phase 7)
+- **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1`
+- **Release Gate:** Do not bump version numbers, add README Release Notes, promote CHANGELOG headers, or cut/sign an MSIX release until the maintainer completes manual testing and explicitly approves Phase 7.
+
 ## Milestones
 
 ### Milestone 1: Core App — Tray + Overlay + Settings + Preview
@@ -501,6 +508,18 @@ Operational gaps:
 Post-redesign process guardrails:
 - [x] Create a local `settings-regression-checklist` skill after the new layout is finalized: require a focused pass over spacing, control heights, button widths, tooltip usage, moved-setting persistence, profile save/load coverage, and export/import coverage whenever a settings feature is added or reorganized.
 
+### Milestone 20: Reliability, HiDPI, Highlight Accuracy, UI/UX Polish & Multi-Agent Sync
+**Status: Implemented — Ready for Manual Testing (Phase 6 Gate)**
+
+- [x] Multi-agent & skill standardization: align `AGENTS.md`, `CLAUDE.md`, `scripts/check-repo-sync.ps1`, and gitignored local `.agents/skills/` (kept gitignored) across Antigravity, Claude Code, Codex, and Grok.
+- [x] Critical runtime fixes: fix `HotkeyManager` `HwndSource.Dispose` regression (dedicated hidden message window + change-gated re-registration), systemic HiDPI physical-pixel vs WPF-DIP conversion across overlay/settings/hover/presets, Undo stack order reversal past 50 edits, duplicate rule keyword save crash + multi-app same-keyword support, `GroupByApp` startup initialization, `DayThemeName` default (`"Light"` + `"Windows Light"` alias), Presentation Mode process/window-title matching + handle/pause fixes, color picker `IWin32Window` owner wrapper, and single-instance Mutex/Named Pipe CLI forwarding + atomic `settings.json` writes.
+- [x] Highlight accuracy & reliability/security hardening: fix `HighlightBorderMode = Accent Side Only` to highlight only the left accent edge, add opt-in per-rule `BreakThroughDnd` for Pause/Quiet Hours, restore live Highlight Preview updates, restrict WinEvent hook off `EVENT_OBJECT_LOCATIONCHANGE`, fix WinRT `_seenIds` race, fix `App Filter = X` false-matching `Codex`/`Firefox`, preserve Hover-to-Pause remaining time and clean up fade timers, fix expiry slide-out Storyboard, gate startup migration on schema version, cache tray icons, cache fullscreen backdrop transforms, add safe clipboard retries, harden SAPI speech threading/timeouts, complete JSON/path/asset clamping, and tidy `.wapproj` + `bin_*/` ignore.
+- [x] UI/UX polish pass: custom dark `CheckBox` style, dynamic `ToggleSwitch` & Light-mode focus/title-bar theming, auto-contrast `Header Chip`, `TextBox` placeholders, collapsible Filtering rule cards, distinct Accessibility icon, hide duplicate Window-mode chrome buttons, preserve selected tab across Popup↔Window/profile rebuilds, pre-filter Apps tab from `ShowSettingsForApp`, friendly OpenDyslexic label, live `AccentThickness` in preview, delete confirmations for custom themes/profiles, incremental Apps/Muted list refresh, real `Alt+key` tab mnemonics, and Help tab accuracy sync.
+- [x] Automated regression tests (`Milestone20RegressionTests.cs`) and docs sync (`settings.example.json`, `README.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, `REPO_MAP.md`, `CHANGELOG.md`).
+- [x] First-run & overlay usability pass: fast single-item WinRT toast suppression + best-effort Accessibility post-read dismissal + redesigned Notification Access status card & tray submenu + Windows Do Not Disturb shortcut; screen-aware `AutoFitMonitorHeight` default & `380px` default width; direct hover edge/corner overlay resizing (`Width` & `MaxHeight`) preserving `SizeToContent="Height"` + `Ctrl + Mouse Wheel` & right-click proportional card scaling (`OverlayCardScaleHelper`).
+- [x] Automated verification passed: `dotnet build` (0 warnings, 0 errors), `dotnet test` (304/304 passing), and `scripts/check-repo-sync.ps1` (PASS).
+- [ ] Phase 6–7: User manual testing sign-off and MSIX release packaging.
+
 ## Current Focus
 - [x] Overlay mouse-wheel scrolling fix: routed wheel input into the overlay scroll viewer even when the card stack is still treated as draggable caption chrome, added focused wheel-delta regression coverage, and rebuilt plus reinstalled a local packaged review build for testing.
 - [x] Settings-window position retention fix: stopped live settings saves from re-centering the open Settings window on the primary monitor, restored saved popup/window coordinates on reopen and shell rebuilds, and added targeted placement regression coverage.
@@ -524,4 +543,4 @@ Post-redesign process guardrails:
 - [x] Release v1.1.10.25: updated README release notes, reran the verification/build pipeline, and generated a fresh signed MSIX package after the audit work landed.
 
 ## Blocked
-- UserNotificationListener may not deliver notifications for unpackaged desktop apps even when reporting "Allowed". May need MSIX packaging (Milestone 11) to fully resolve.
+- None currently. (Unpackaged developer runs can still fall back to Accessibility capture if Windows withholds WinRT `UserNotificationListener` delivery without package identity; the packaged MSIX build remains the primary runtime.)

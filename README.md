@@ -61,9 +61,10 @@ Notifications Pro is built for people who need more control than Windows offers 
 ### Overlay Window
 - Always-on-top, transparent, borderless — sits over any application.
 - **Click-through mode** — overlay is visually present but all mouse events pass through to whatever is beneath.
-- **Drag anywhere** — click and drag the overlay to reposition. Right-click a notification card for a context menu (dismiss, copy text, clear all, mute app).
+- **Drag anywhere** — click and drag the overlay to reposition. Right-click a notification card for a context menu (dismiss, copy text, clear all, mute app, configure app).
 - **Click-to-dismiss** — left-click a card to remove it.
-- **Hover-to-pause** — hovering over the overlay pauses all expiry timers so you can finish reading before cards disappear.
+- **Hover-to-pause** — hovering over the overlay pauses expiry timers at their remaining time so you can finish reading before cards disappear.
+- **Mouse-wheel scrolling** — scroll over visible cards or the themed scrollbar whenever retained cards exceed the max overlay height.
 - **Multi-monitor support** — place the overlay on any connected display; it remembers which monitor.
 - **Quick position + monitor move** — `Settings > Layout` can move the overlay directly to a selected monitor and snap it to common corners/edges without manual dragging.
 - **Edge snapping** — configurable snap distance; overlay aligns to screen edges when dragged nearby.
@@ -80,8 +81,8 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Text alignment** — choose Left / Center / Right alignment for stacked cards, wrapped banner cards, and the live preview.
 - **Newest-on-top** toggle — controls whether new notifications appear at the top or bottom.
 - **Retained notifications** — configurable 1–1000 retained cards, with new installs/reset defaults now starting at `40`. Extra notifications increment a `+N not shown` summary instead of being retained, and clicking that summary can raise the limit for future cards. The themed scrollbar is enabled by default for fresh installs but only appears when the retained cards overflow the overlay height; it does not resurrect discarded overflow items.
-- **Max overlay height** — the overlay expands vertically up to this limit, then shows a scrollbar. Clamped to the active monitor work area.
-- **Width / height presets** — quick buttons for 1080p / 2K / 4K / 8K display sizes.
+- **Screen-aware max height & direct resizing** — `Match Active Monitor Height` is enabled by default so the overlay automatically adapts to your active screen's full work-area height instead of clipping stacked cards early. Hover over the overlay to drag any edge or corner to resize width and max height live, hold `Ctrl + Mouse Wheel` over the overlay to scale notification cards up or down proportionally, or use the overlay right-click `Card Size` / `Overlay Size` menus.
+- **Width / height presets** — quick buttons for Match Screen / 1080p / 2K / 4K / 8K display sizes, with a `380 px` default width.
 
 <p align="center"><img src="docs/screenshots/06-layouts-and-density.webp" alt="Single-line banner mode alongside Compact and Spacious density presets" width="100%"></p>
 
@@ -99,7 +100,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Grouping appearance** — grouped notifications can render as a `Framed Group`, `Header Chip`, or `Minimal Label`, with optional per-group counts, while reusing the normal accent/border/text styling controls.
 - **Accent stripe** — 3 px coloured bar on the left edge of each card.
 - **Optional border** — thin border around each card, configurable colour and thickness.
-- **Highlight styling** — matched highlight rules can add configurable tint opacity, explicit highlight border width, choose a full border / accent-side-only / no-border frame, optionally play `Flash`, `Pulse`, or `Shake`, and individual highlight rules can override those treatments directly from `Settings > Filtering`. `Send Highlight Preview` lets you verify the current highlight styling locally without waiting for a real toast.
+- **Highlight styling** — matched highlight rules can add configurable tint opacity, explicit highlight border width, choose a full border / accent-side-only (left accent edge) / no-border frame, optionally break through Pause/Quiet Hours, optionally play `Flash`, `Pulse`, or `Shake`, and individual highlight rules can override those treatments directly from `Settings > Filtering`. `Send Highlight Preview` lets you verify the current highlight styling locally without waiting for a real toast.
 - **Per-app tint** — subtle colour tint on each card based on the source app name.
 - **Icons** — optional per-app icons using 10 built-in vector presets (Bell, Megaphone, Star, Warning, Info, Heart, Lightning, Fire, Chat, Checkmark) or your own image files. Icon size configurable 16–48 px.
 - **Dyslexia-friendly font** — bundled OpenDyslexic typeface with one-click preset buttons in `Appearance > Typography`. It is packaged as an app-local Notifications Pro resource rather than installed into Windows system fonts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -126,8 +127,9 @@ Notifications Pro is built for people who need more control than Windows offers 
 ### Filtering & Smart Control
 - **Per-app mute** — silence notifications from specific apps. Muted-app choices are saved in settings, and the Settings UI also shows apps seen this session for quick management.
 - **Field-scoped keyword rules** — highlight or mute rules can target `Title Only`, `Body Only`, or `Title + Body`, with optional regex matching.
-- **App-filtered rules** — highlight, mute, and narration rules can be limited to a specific app name such as `X`, `Outlook`, `Slack`, `Codex`, or `Antigravity`.
-- **Editable rule cards** — highlight, mute, and narration rules can all be edited in place after creation, and the Filtering tab now keeps those editors in a compact-friendly single-column layout instead of squeezed multi-column rows.
+- **App-filtered rules** — highlight, mute, and narration rules can be limited to a specific app name using word-bounded matching (so `X` won't accidentally match `Codex` or `Firefox`) or wildcards like `*Mail*`, and multiple rules can share the same keyword across different apps or scopes.
+- **Editable collapsible rule cards** — highlight, mute, and narration rules render as compact summary cards you can expand to edit in place, keeping long rule lists easy to scan.
+- **Break through Pause & Quiet Hours** — individual highlight rules can optionally break through Focus Mode / Pause and Quiet Hours for critical alerts while still respecting explicit app and keyword mutes.
 - **Narration rules** — optional read-aloud overrides can force `Read Aloud` or `Skip Read Aloud` for matching notifications, with an optional spoken-content override and a mirrored `Only speak matching rules` toggle in `Settings > Filtering`.
 - **Local highlight preview** — `Settings > Filtering > Send Highlight Preview` injects a local highlighted test card so you can verify tint, border, and animation changes immediately.
 - **Focus mode** — a timed DND period (configurable minutes) accessible from the tray menu.
@@ -145,7 +147,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 
 ### System Integration
 - **Start with Windows** — enables/disables the packaged Windows Startup Task for Notifications Pro.
-- **Notification access recovery** — the System tab shows current capture status, includes buttons to open Windows notification access, retry the direct WinRT access check, and run a capture diagnostic, and exposes `Auto`, `Prefer WinRT`, and `Force Accessibility` capture modes.
+- **Notification access & toast suppression** — the System tab displays a clean status card showing live capture status, plain-English next steps, a collapsible `Capture Details & Diagnostics` drawer (holding build info, live counters, capture mode override, and diagnostics), and one-click links to Windows `Privacy → Notifications` and `Windows Do Not Disturb`. In installed MSIX WinRT mode, `Suppress Toast Popups` removes native toasts immediately on the WinRT callback (and pairing with Windows Do Not Disturb stops native flashes completely).
 - **Session archive** — optional, off by default, and still RAM-only. When enabled, Notifications Pro keeps a temporary in-memory list of captured notifications for the current app session so you can review them in Settings or use the explicit copy actions in Settings and the tray menu to send them to the Windows clipboard. Notifications Pro does not save that archive to files or databases, and clears it when the app closes.
 - **About dialog** — tray menu About shows the installed version, package identity, listener mode/status, runtime version, and project link.
 - **Tray quick actions** — the tray menu can show/hide the overlay, pause notifications, toggle always-on-top / click-through, start focus mode, clear all, quick mute seen apps, and switch saved themes or profiles.
@@ -170,7 +172,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Bundled accessibility font notice** — OpenDyslexic is included only for Notifications Pro itself and is not registered system-wide. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license details.
 
 ### Automation & Scheduling
-- **CLI arguments** — `--pause`, `--resume`, `--theme <name>`, `--send-test`, `--hide`, and `--show` can control the app from shortcuts or scripts.
+- **CLI arguments (single-instance forwarded)** — `--pause`, `--resume`, `--theme <name>`, `--send-test`, `--hide`, `--show`, and `--show-settings` can control the running instance from shortcuts or scripts without spawning duplicate tray apps.
 - **Theme scheduling** — automatically switch between day/night themes on a configured schedule.
 
 ---
@@ -188,7 +190,7 @@ Keep notifications readable on-stream without disrupting your layout:
 Avoid distraction without missing urgent messages:
 - Enable **Presentation Mode** — the app auto-pauses notifications when PowerPoint, Zoom, Teams, or any configured app goes fullscreen.
 - Use **Quiet Hours** to block notifications during scheduled meeting blocks.
-- Use **Keyword highlight** so words like "urgent" or "fire" still break through even in focus mode.
+- Use **Keyword highlight** with **Break through Pause & Quiet Hours** enabled so critical words like `"urgent"` or `"pagerduty"` still appear during focus mode, presentation mode, or quiet hours.
 
 ### Gaming / Fullscreen Apps
 - Enable **Click-through** so the overlay never steals focus mid-game.
@@ -290,6 +292,7 @@ Under `%AppData%\NotificationsPro\`:
 |------|----------|
 | `settings.json` | App preferences and app-level overrides, including muted app names, but no notification title/body content |
 | `themes\*.json` | Named custom overlay themes |
+| `profiles\*.json` | Named full-settings profiles (no notification title/body content) |
 | `backgrounds\` | Optional user-provided background image files for cards and fullscreen backdrops |
 | `icons\` | Optional user-provided icon image files |
 | `sounds\` | Optional custom WAV files |
@@ -348,8 +351,9 @@ Right-click the tray icon to access: show/hide overlay, pause (DND), always-on-t
 |--------|--------|
 | Left-click a card | Dismiss it |
 | Drag anywhere | Reposition the overlay |
-| Hover | Pauses all expiry timers |
-| Right-click a card | Context menu (dismiss, copy, clear all, mute app) |
+| Hover | Pauses expiry timers at their remaining time |
+| Mouse wheel | Scroll through retained cards when they exceed max height |
+| Right-click a card | Context menu (dismiss, copy, clear all, mute app, configure app) |
 | Drag left/right edge | Resize width (when manual resize is enabled) |
 
 ### Settings

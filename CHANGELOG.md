@@ -3,6 +3,31 @@
 ## Unreleased
 
 ### Security
+- **Milestone 20: Reliability, HiDPI, Highlight Accuracy, UI/UX Polish & Multi-Agent Sync**
+- Hardened `IconService.GetOrCreateCustomIcon` to validate managed-directory confinement BEFORE calling `File.Exists`, removing the external file-existence probe oracle, and bounded both icon caches
+- Hardened `SoundService.PlayWav` to enforce managed-directory / trusted-Windows-sound confinement before playback
+- Hardened `SettingsManager.Save()` with atomic temp-file write + replace, added finite numeric clamping on load/import/profile load, added reserved Windows device-name (`CON`/`NUL`/`COM1`/etc.) and length guards in `ThemeManager.SanitizeFileName`, and made `AppSettingsAssetPathHelper` resilient to case-only duplicate JSON keys
+- Added user-scoped named-pipe access control (`CurrentUser` only) for single-instance CLI forwarding and cleaned `.wapproj` duplicate/hardcoded signing properties so public contributors can open/build cleanly
+
+### Fixed
+- **Milestone 20: Runtime Reliability, HiDPI, Highlights, Capture & UI/UX**
+- Upgraded Windows toast suppression: WinRT `OnNotificationChanged` now uses synchronous single-item `GetNotification(id)` and immediate `RemoveNotification(id)` on the callback thread with thread-safe `_seenIds` locking, Accessibility mode attempts post-read dismissal when `Suppress Toast Popups` is enabled, and `Settings → System` now shows a clean Notification Access status card (status dot, plain-English guidance, collapsible `Capture Details & Diagnostics` with build info/counters/override, inline suppression status text, and a 1-click `Open Windows Do Not Disturb Settings` button) alongside a sleeker tray `Notification Access` submenu
+- Added `AutoFitMonitorHeight` (enabled by default), widened default `OverlayWidth` from `340px` to `380px`, removed conflicting XAML `MaxHeight` bindings in `OverlayWindow.xaml`, and fixed `SettingsManager.ResetToDefaults()` so the overlay automatically recognizes the active monitor's full work-area height instead of clipping the 3rd notification at `480px`
+- Added direct mouse resizing on the overlay: hovering shows subtle edge/corner resize grips (`Left`/`Right`/`Top`/`Bottom`/4 corners) that adjust `OverlayWidth` and `OverlayMaxHeight` live with a transient height guide and pixel readout without breaking `SizeToContent="Height"`, `Ctrl + Mouse Wheel` proportionally scales notification cards (`OverlayCardScaleHelper`) with a HUD readout, open Settings sliders live-sync during drags/zooms, and the overlay right-click menu gains `Card Size`, `Overlay Size`, and `Open Settings...`
+- Fixed white-on-white / Aero2 light-themed right-click context menus and submenus (`Card Size`, `Overlay Size`, and Settings text inputs) by adding full themed `ContextMenu`, `MenuItem` (including themed `SubmenuHeader` popups), and `Separator` templates in `Theme.xaml` plus WCAG contrast-checked overlay context menu resources in `OverlayWindow.xaml.cs`
+- Fixed `HotkeyManager` `HwndSource.Dispose()` regression by using a dedicated hidden message-only window (`HWND_MESSAGE`) and gating hotkey re-registration on actual hotkey setting changes so saving settings no longer destroys `OverlayWindow`'s WndProc or causes drag/click-through deadlocks
+- Fixed systemic HiDPI physical-pixel vs WPF-DIP scaling bugs via new `DpiCoordinateHelper` across `OverlayWindow` (hover bounds via `PointFromScreen`, fullscreen mode, monitor work areas), `App.xaml.cs` (settings popup placement), and `SettingsViewModel` (quick position presets, monitor moves, reset defaults)
+- Fixed Undo stack trim loop past 50 edits reversing stack order instead of dropping only the oldest snapshot
+- Fixed duplicate keyword `ToDictionary` crash in `SettingsViewModel.BuildCurrentSettingsSnapshot` and enabled multiple highlight/mute/narration rules to share a keyword across distinct app filters or scopes
+- Fixed `GroupByApp` failing to activate on startup until toggled off and on again by initializing grouping inside `OverlayViewModel.NotificationsView`
+- Fixed `DayThemeName` defaulting to non-existent `"Windows Light"` instead of `"Light"` (while keeping `"Windows Light"` as an automatic fallback alias)
+- Fixed Presentation Mode failing to match friendly default names (`PowerPoint` → `POWERPNT`, `Microsoft Teams` → `ms-teams`, `Google Meet` via window title), leaking `Process` handles, misdetecting multi-monitor fullscreen, overriding manual Pause, and getting stuck paused when disabled mid-presentation
+- Fixed `HighlightBorderMode = Accent Side Only` highlighting top/right/bottom instead of only the left accent edge, restored live Highlight Preview styling updates, and added opt-in per-rule `BreakThroughDnd` so critical highlight rules can break through Pause / Focus Mode and Quiet Hours
+- Fixed `NotificationListener` registering `SetWinEventHook` across `EVENT_OBJECT_LOCATIONCHANGE`/`VALUECHANGE` by splitting into targeted `EVENT_OBJECT_SHOW` and `EVENT_OBJECT_NAMECHANGE` hooks, added `ShellHost` support, fixed WinRT `_seenIds` race dropping missed notifications, and unsubscribed `SettingsChanged` on `Dispose()`
+- Fixed `NotificationRuleMatcher.MatchesAppFilter` using raw substring matching (so `App Filter = X` no longer falsely matches `Codex`, `Firefox`, `Xbox`, or `Excel`) while supporting word-bounded tokens and `*` wildcards
+- Fixed Hover-to-Pause resetting expiry timers to full duration instead of preserving remaining time, cancelled pending fade-out timers on dismiss/clear, fixed broken `IsExpiring` slide-out Storyboard targeting `TransformGroup`, and synced live `PersistentNotifications` / background-image / narration-rule changes to already-visible cards
+- Fixed `StartupSettingsMigrationHelper` resetting modern users who intentionally chose `MaxVisible = 3`, `Animation <= 300ms`, and `MaxHeight <= 480px` by gating legacy repair on schema version
+- Fixed `SettingsWindow` color pickers leaking `WinForms.NativeWindow` WndProc subclasses, added dynamic Light/Dark DWM title bar, preserved native `Ctrl+Z`/`Ctrl+Y` inside `TextBox` controls, fixed non-destructive runtime High Contrast mode (no longer overwrites saved theme), added safe clipboard retry handling (`SafeClipboardHelper`), cached tray icons and fullscreen backdrop transforms, hardened SAPI desktop speech on a dedicated STA thread with COM RCW cleanup and rate-scaled preview timeouts, and added `try/catch` feedback + collision-safe/size-bounded asset import for custom sounds/icons/backgrounds
 - **Milestone 12: Security Hardening & Code Quality**
 - BackgroundImageService now resolves custom background files through the managed asset-path helper and keeps its transformed bitmap cache bounded during long styling sessions
 - Startup `settings.json` loads and custom theme discovery now reject oversized (>1 MB) local JSON payloads just like the explicit import/profile paths
@@ -102,6 +127,11 @@
 - Memory leak: timestamp DispatcherTimer in OverlayViewModel now stored as field and stopped on cleanup
 
 ### Added
+- **Milestone 20: Single-Instance CLI, Collapsible Rules, Themeable CheckBoxes & Multi-Agent Sync**
+- Added single-instance enforcement (`Local\NotificationsPro_SingleInstance` Mutex) with named-pipe CLI forwarding (`--pause`, `--resume`, `--theme`, `--send-test`, `--hide`, `--show`, `--show-settings`) to the running instance
+- Added per-rule `Break through Pause & Quiet Hours` (`BreakThroughDnd`) option on Highlight Rules so critical alerts can break through Focus Mode / Pause and Quiet Hours while respecting explicit app/keyword mutes
+- Added custom dark/light/HC-themed `CheckBox` control style, dynamic `ToggleSwitch` accent animation (no longer hardcoded to default blue), theme-aware `FocusIndicatorBrush`, `TextBox` placeholder prompts, WCAG auto-contrast `Header Chip` text, collapsible summary cards for Highlight/Mute/Narration rules, slimmer 176px settings sidebar, distinct Accessibility icon, real `Alt+key` tab mnemonics across all 12 tabs, friendly `OpenDyslexic (Bundled)` font label, live `AccentThickness` in settings preview, delete confirmations for custom themes/profiles, preserved selected tab across Popup↔Window/profile rebuilds, pre-filtered `Settings for <app>` routing, and incremental Apps/Muted list refresh
+- Added `scripts/check-repo-sync.ps1` mechanical repo sync check, standardized `AGENTS.md` / `CLAUDE.md` / `REPO_MAP.md` / `docs/PLAN.md` (`Active Handoff`) for Antigravity, Claude Code, Codex, and Grok, and added `Milestone20RegressionTests.cs`
 - Added regression coverage for settings-window theme preset application plus live profile/import application of settings-window palette, accent, opacity, corner-radius, and display-mode fields, bringing the suite to 262 passing tests
 - Added direct regression coverage for animation helper normalization and managed asset portability/security paths, bringing the automated suite to 256 passing tests
 - Standard entrance animation styles in `Behavior > Animations` — notifications can now use `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, or `Pop`, while directional styles still respect the explicit motion-direction selector
@@ -113,8 +143,6 @@
 - Event leak: SystemParameters.StaticPropertyChanged handler properly unsubscribed on app exit
 - Resource leak: HwndSource properly disposed in HotkeyManager.Unregister()
 - Legacy settings/import files that predate `CardBackgroundMode` now upgrade correctly to image-backed cards when they already contain a card background image path, instead of silently normalizing back to `Solid`
-
-### Added
 - Filtering now includes a `Send Highlight Preview` action that injects a local highlighted test notification so highlight colour, border mode, and animation styling can be checked immediately
 - Highlight effect controls in `Filtering` — highlighted cards now support configurable tint opacity, `Full Border` / `Accent Side Only` / `No Border` framing, and optional `Flash`, `Pulse`, or `Shake` emphasis
 - Entrance animation easing selection in `Behavior` — overlay card motion can now use `EaseOut`, `Bounce`, `Elastic`, or `Linear`

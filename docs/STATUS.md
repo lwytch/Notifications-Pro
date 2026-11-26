@@ -1,7 +1,19 @@
 # Status
 
 ## What Works
-- App project builds successfully via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (.NET 8 WPF, targets Windows 10 SDK 19041)
+- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full 304-test xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), and passes `scripts/check-repo-sync.ps1` (Milestone 20 changes are ready for user manual testing before release)
+- **Milestone 20 reliability, HiDPI, highlight, and UX upgrades** (awaiting user manual testing before release):
+  - Fast single-item WinRT toast suppression (`GetNotification(id)` + immediate `RemoveNotification(id)` on callback), a clean Notification Access status card (status dot, plain-English guidance, collapsible diagnostics/build details, Windows Do Not Disturb shortcut), and a tidied tray `Notification Access` submenu
+  - Screen-aware `AutoFitMonitorHeight` default (matching the active monitor work-area height so stacked notifications are not clipped at `480px`), `380px` default width, fixed `ResetToDefaults()` screen-height broadcast, and direct mouse resizing on the overlay (hover edge/corner grips for `OverlayWidth`/`OverlayMaxHeight` preserving `SizeToContent="Height"`, `Ctrl + Mouse Wheel` proportional card scaling, live Settings slider sync, and right-click `Card Size` / `Overlay Size` menus)
+  - Single-instance enforcement (`Mutex` + user-scoped named pipe) forwards CLI flags (`--pause`, `--resume`, `--theme`, `--send-test`, `--hide`, `--show`, `--show-settings`) to the running instance instead of spawning duplicate tray apps
+  - `HotkeyManager` uses a dedicated hidden message-only window and change-gated re-registration so saving settings never destroys `OverlayWindow`'s WndProc hook
+  - Per-monitor DPI coordinate helper (`DpiCoordinateHelper`) converts physical screen pixels to WPF DIPs across overlay placement, fullscreen backdrop, hover checks, settings popup anchoring, and quick-position presets
+  - Highlight `Accent Side Only` now frames only the left accent edge, live Highlight Preview updates as sliders change, and Highlight Rules include an opt-in `Break through Pause & Quiet Hours` (`BreakThroughDnd`) toggle
+  - `NotificationRuleMatcher` uses word-bounded and wildcard app-filter matching (so `App Filter = X` no longer matches `Codex`/`Firefox`), and multiple highlight/mute/narration rules can share a keyword across different apps/scopes without crashing on save
+  - Undo stack preserves chronological LIFO order beyond 50 edits, `GroupByApp` initializes on startup, `DayThemeName` defaults to `"Light"` (with `"Windows Light"` alias), Presentation Mode recognizes friendly aliases (`PowerPoint` → `POWERPNT`, `Microsoft Teams` → `ms-teams`, `Google Meet` window title) with multi-monitor containment and manual-pause preservation, and Hover-to-Pause preserves remaining expiry time
+  - Accessibility WinEvent capture hooks only `EVENT_OBJECT_SHOW` and `EVENT_OBJECT_NAMECHANGE` (stopping `EVENT_OBJECT_LOCATIONCHANGE` floods) plus recognizes `ShellHost`; WinRT `_seenIds` race fixed; `StartupSettingsMigrationHelper` gates legacy defaults repair on schema version
+  - Settings UI adds themed dark/light/HC `CheckBox` controls, dynamic `ToggleSwitch` animation, theme-aware focus indicators and Light/Dark DWM title bars, `TextBox` placeholders, WCAG auto-contrast `Header Chip` text, collapsible rule cards, slimmer 176px sidebar, distinct Accessibility icon, real `Alt+key` tab mnemonics, friendly `OpenDyslexic (Bundled)` label, live `AccentThickness` preview, delete confirmations for custom themes/profiles, incremental Apps/Muted list refresh, and synced Help tab copy
+  - Atomic `settings.json` saves, safe clipboard retries (`SafeClipboardHelper`), dedicated-STA SAPI speech with COM RCW cleanup, pre-disk confinement checks in `IconService` and `SoundService`, and bounded icon/fullscreen backdrop caches
 - System tray icon with dark-themed context menu (Show/Hide, Pause/Resume, Settings, Quit)
 - Overlay window: transparent, always-on-top (configurable), draggable, slide-in animations
 - Overlay size now fits visible cards (no persistent faint backdrop below cards)
@@ -234,7 +246,7 @@
   - Toast suppression — remove Windows toast popups after capture (WinRT only, safe on exit)
 - Settings popup display mode — Window or Popup (popup shell uses auto-close when enabled, restores its last position when reopening/rebuilding, and still clamps itself to the visible work area with a 55% minimum-height floor)
   - Settings window rounded corners with adjustable radius slider (0–20px) in Settings Window — XAML clipping in popup mode, DWM corner preference in windowed mode
-  - Per-app notification sounds — system sounds (Asterisk/Beep/Exclamation/Hand/Question) with per-app overrides + custom WAV upload
+  - Per-app notification sounds — Windows registry sound events with per-app overrides + custom WAV upload (with confinement to trusted Windows/managed folders)
   - Test sound button to preview selected sound
   - Per-app notification icons — 10 built-in vector presets (Bell, Megaphone, Star, Warning, Info, Heart, Lightning, Fire, Chat, Checkmark) with icon size slider + custom image upload
   - Apps tab now hosts per-app sound, icon, and card-background assignment UI with a cleaner stacked layout
@@ -270,7 +282,7 @@
 - Session-only notification archive — opt-in RAM-only archive (Settings > System) keeps up to 1000 notifications for the current session, with explicit archive-copy actions in the tray menu and settings
   - Copy All to Clipboard, "Settings for [app]..." card action, Layout tab consolidation (completed in previous session)
 - **Functionality & UX (Milestone 13 Nice-to-Have)**:
-  - CLI arguments: --pause, --resume, --theme <name>, --send-test, --hide, --show (processed after initialization)
+  - CLI arguments: --pause, --resume, --theme <name>, --send-test, --hide, --show, --show-settings (forwarded to the running instance via single-instance named pipe)
   - Time-based theme switching: auto-apply day/night themes on a configurable schedule (HH:mm, 60-second polling)
   - Dyslexia-friendly font preset: bundled OpenDyslexic font with quick-select buttons in Appearance > Typography
   - Undo/redo for settings: Ctrl+Z/Ctrl+Y with 50-entry history stack, undo/redo buttons in settings header
@@ -353,7 +365,14 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Popup mode shows rounded corners via XAML clipping
 - [ ] Window mode applies DWM corner preference (round/small-round/no-round)
 - [ ] CLI: `--pause` starts app with notifications paused
-- [ ] CLI: `--theme "Windows Light"` applies the named theme on startup
+- [ ] CLI: `--theme "Light"` (or legacy `"Windows Light"`) applies the named theme on startup or forwards it to the running instance
+- [ ] Milestone 20: Enabling Global Hotkeys, saving unrelated settings, then dragging/clicking the overlay still works reliably (no dead WndProc)
+- [ ] Milestone 20: HiDPI (125%–200%) multi-monitor quick-position presets, hover-to-pause, fullscreen backdrop, and settings popup placement land accurately without clipping
+- [ ] Milestone 20: Highlight `Accent Side Only` renders only on the left accent edge, and a Highlight Rule with `Break through Pause & Quiet Hours` enabled appears while paused / in Quiet Hours (while explicit app/keyword mutes still suppress it)
+- [ ] Milestone 20: Collapsible Highlight/Mute/Narration rule cards expand/collapse cleanly without triggering saves, and multiple rules sharing a keyword with different App Filters save cleanly
+- [ ] Milestone 20: `App Filter = X` matches `X` / `X (Twitter)` without matching `Codex` or `Firefox`
+- [ ] Milestone 20: Hover-to-Pause preserves remaining expiry time on mouse leave, and expiring cards smoothly fade and slide out
+- [ ] Milestone 20: Dark/Light/High Contrast CheckBoxes, dynamic ToggleSwitch accent color, Light-mode DWM title bar, Window-mode duplicate chrome removal, and `Alt+key` tab mnemonics all render and work cleanly
 - [ ] CLI: `--send-test` sends a test notification on startup
 - [ ] Theme schedule: enabling schedule switches themes at configured day/night times
 - [ ] Theme schedule: toggle, day/night theme selectors, and time inputs visible in Appearance tab

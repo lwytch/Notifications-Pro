@@ -10,24 +10,25 @@ The packaged MSIX build is the primary runtime because package identity improves
 
 ```text
 App.xaml.cs
-├── SettingsManager            Load/save settings.json, normalize values, reject oversized startup payloads
+├── SettingsManager            Load/save settings.json atomically, normalize/clamp values, reject oversized payloads
 ├── ThemeManager               Manage custom themes plus settings import/export helpers
-├── ProfileManager             Save/load full AppSettings profiles
-├── QueueManager               Visible notification queue, overflow count, filtering, dedup, timers, Session Archive
-│   ├── SoundService           Play default/per-app sounds
-│   ├── IconService            Resolve built-in or managed per-app icons
-│   └── BackgroundImageService Resolve managed local background artwork with bounded render caching
-├── NotificationListener       WinRT capture, accessibility capture, diagnostics, retry, suppression
-├── SpokenNotificationService  Built-in narration pipeline and voice playback tracking
-├── HotkeyManager              Register global shortcuts
-├── SettingsThemeService       Apply runtime settings-window theme resources
-├── OverlayWindow              Overlay shell, interaction, hit-testing, animation, scroll behavior
+├── ProfileManager             Save/load full AppSettings profiles with normalization
+├── QueueManager               Visible notification queue, overflow count, filtering, highlighting (incl. BreakThroughDnd), timers, Session Archive
+│   ├── SoundService           Play trusted Windows registry or managed per-app sounds
+│   ├── IconService            Resolve built-in or managed per-app icons (confined before disk access)
+│   └── BackgroundImageService Resolve managed local background artwork with bounded resolution-aware caching
+├── NotificationListener       WinRT capture, targeted accessibility hooks (SHOW/NAMECHANGE), diagnostics, retry, suppression
+├── SpokenNotificationService  Built-in WinRT + dedicated-STA SAPI narration pipeline and voice playback tracking
+├── HotkeyManager              Register global shortcuts on a dedicated hidden message-only HwndSource
+├── SettingsThemeService       Apply runtime settings-window theme resources (frozen brushes + dynamic focus contrast)
+├── OverlayWindow              Overlay shell, DPI-aware placement/fullscreen/hover bounds, animation, scroll behavior
 │   └── OverlayViewModel       Bind visible queue state plus overlay-facing settings
-└── SettingsWindow             Tabbed settings surface
-    └── SettingsViewModel      Save pipeline, commands, import/export, profile/theme application
+└── SettingsWindow             Tabbed settings surface with Alt+key mnemonics and dynamic DWM titlebar theming
+    └── SettingsViewModel      Save pipeline, Undo/Redo, incremental per-app list sync, import/export, profile/theme ops
 ```
 
-`App.xaml.cs` also owns the tray icon, focus-mode timer, presentation-mode polling, scheduled theme switching, first-run flow, and the bridge wiring between services and windows.
+`App.xaml.cs` also owns single-instance enforcement (`Mutex` + user-scoped named pipe CLI forwarding for `--pause`, `--resume`, `--theme`, `--send-test`, `--hide`, `--show`, `--show-settings`), non-destructive High Contrast runtime rendering, the tray icon, focus-mode timer, presentation-mode polling, scheduled theme switching, first-run flow, and unified shutdown cleanup.
+Shared cross-cutting helpers include `DpiCoordinateHelper` (per-monitor DPI physical-pixel ↔ WPF DIP conversions) and `SafeClipboardHelper` (retry wrapper for locked Windows clipboards).
 
 ## Settings Surface
 
@@ -66,7 +67,7 @@ Accessibility capture is no longer just a passive fallback for odd unpackaged ru
 
 - Retains only currently visible notifications in the main overlay queue
 - Stores overflow as a count only (`+N not shown`)
-- Applies pre-enqueue control flow for pause/focus state, per-app mute, rule-based mute/highlight/narration matching, deduplication, quiet hours, and burst limiting
+- Applies pre-enqueue control flow for pause/focus state and quiet hours (with opt-in `BreakThroughDnd` highlight rule breakthrough), per-app mute, rule-based mute/highlight/narration matching (word-bounded/wildcard app filters), deduplication, and burst limiting
 - Supports persistent notifications, manual durations, and auto-duration based on content length
 
 The main overlay is rendered by `OverlayWindow` and `OverlayViewModel`, which handle:
