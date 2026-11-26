@@ -561,7 +561,7 @@
                                    ToolTip="Theme to apply during daytime hours"/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
-                                  ItemsSource="{Binding AvailableSettingsThemeModes}"
+                                  ItemsSource="{Binding AvailableScheduleThemes}"
                                   SelectedItem="{Binding DayThemeName}"
                                   Margin="0,4,0,4"
                                   ToolTip="Select the theme for daytime"/>
@@ -570,7 +570,7 @@
                                    ToolTip="Theme to apply during nighttime hours"/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
-                                  ItemsSource="{Binding AvailableSettingsThemeModes}"
+                                  ItemsSource="{Binding AvailableScheduleThemes}"
                                   SelectedItem="{Binding NightThemeName}"
                                   Margin="0,4,0,4"
                                   ToolTip="Select the theme for nighttime"/>
@@ -2339,7 +2339,9 @@
                         </Border>
 
                         <TextBlock Text="Target Monitor" Style="{StaticResource SettingLabel}" ToolTip="Choose a monitor, then click Move to reposition the overlay. Position presets also use this monitor."/>
-                        <ComboBox Style="{StaticResource SettingsComboBox}" Margin="0,4,0,6"
+                        <ComboBox Style="{StaticResource SettingsComboBox}"
+                                  ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
+                                  Margin="0,4,0,6"
                                   ItemsSource="{Binding MonitorItems}"
                                   SelectedIndex="{Binding SelectedMonitorIndex}"
                                   ToolTip="Select which monitor the overlay should appear on"/>
@@ -3640,7 +3642,7 @@
                         </Grid>
                         <TextBlock TextWrapping="Wrap" Margin="0,4,0,12"
                                    Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
-                                   Text="The tray menu also has 'Open Privacy → Notifications...' and 'Retry Access Check' for troubleshooting. Even without WinRT access, an accessibility fallback captures notifications automatically."/>
+                                   Text="The tray menu's Notification Access submenu also provides 'Open Privacy → Notifications...', 'Open Windows Do Not Disturb...', and 'Retry Access Check'. Even without WinRT access, an accessibility fallback captures notifications automatically."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="OVERLAY INTERACTION" Style="{StaticResource SectionHeader}"/>
@@ -3667,10 +3669,10 @@
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Text="Context menu: dismiss, copy, mute/configure app, Pause/Resume, Search, Overlay Size (Fixed/Auto/Auto-Adjust Count), Card Size, Position corners, Send Test, Click-Through, Settings"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Drag anywhere" FontWeight="SemiBold"
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Drag a card" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Reposition the overlay on any monitor"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Drag any notification card (or the idle placeholder card) to reposition the overlay on any monitor"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Hover" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="Pauses expiry timers at their remaining time and reveals subtle resize grips"
@@ -3988,7 +3990,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Tray right-click" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Show/hide overlay, DND, always-on-top, click-through, focus mode, clear all, switch profile"
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Notification Access submenu, show/hide overlay, pause/resume, always-on-top, click-through, focus mode, quick mute app, switch theme/profile, clear all, copy session archive, settings"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Ctrl+Z / Ctrl+Y" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
@@ -4044,7 +4046,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Layout" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="4" Grid.Column="1" Text="Monitor selection, quick-position presets, overlay width/height, fullscreen backdrop mode, resize, and snapping"
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="Monitor selection, quick-position presets, overlay width/height, height behavior (Auto-Fit vs Fixed Size), auto-adjust count to fit height, always-on-top, click-through, fullscreen backdrop mode, resize, and snapping"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Sounds" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
@@ -4109,7 +4111,7 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Copy Text, Copy All to Clipboard, and View Archive hand the selected notification text to the Windows clipboard. Notifications Pro does not persist copied text itself, but clipboard history or other clipboard tools may retain it outside the app."/>
+                                       Text="Copy Notification Text, Copy All Visible, and Copy Session Archive to Clipboard hand the selected notification text to the Windows clipboard. Notifications Pro does not persist copied text itself, but clipboard history or other clipboard tools may retain it outside the app."/>
                         </Grid>
 
                         <Grid Margin="12,0,0,4">
@@ -4147,7 +4149,7 @@
                         </Border>
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                   Text="This project is open source and actively maintained on GitHub."/>
+                                   Text="This project is free, open source (GPL v3), and actively maintained on GitHub."/>
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
                             <TextBlock Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Text="Repository: "/>
                             <TextBlock Cursor="Hand" TextDecorations="Underline" FontSize="12"
@@ -4161,6 +4163,86 @@
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                    Text="Check the repository for new updates, to report bugs, or to request new features!"/>
+
+                        <!-- Buy Me a Coffee support card -->
+                        <Border Background="{DynamicResource SurfaceBgBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="8"
+                                Padding="14,12"
+                                Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Coffee cup badge -->
+                                <Border Grid.Column="0"
+                                        Width="36" Height="36"
+                                        CornerRadius="8"
+                                        Background="{DynamicResource SurfaceLightBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        VerticalAlignment="Top"
+                                        Margin="0,2,12,0">
+                                    <Path Width="18" Height="18"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource AccentBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"
+                                          Fill="Transparent"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Data="M17 8h1a4 4 0 1 1 0 8h-1 M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z M6 2v3 M10 2v3 M14 2v3"/>
+                                </Border>
+
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Support Notifications Pro"
+                                               FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               Margin="0,0,0,2"/>
+                                    <TextBlock Text="Built and maintained independently by Liam Wytcherley (lwytch)"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,0,0,8"/>
+
+                                    <!-- Creator statement quote block -->
+                                    <Border BorderBrush="{DynamicResource AccentBrush}"
+                                            BorderThickness="2,0,0,0"
+                                            Padding="10,2,0,2"
+                                            Margin="0,0,0,10">
+                                        <TextBlock TextWrapping="Wrap"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Text="Notifications Pro is completely free, privacy-first, and open source with no ads, tracking, or paywalls. If it makes your day-to-day workflow easier and you'd like to support ongoing updates, you can buy me a coffee below — thank you!"/>
+                                    </Border>
+
+                                    <WrapPanel VerticalAlignment="Center">
+                                        <Button Content="Buy Me a Coffee"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Click="OnOpenBuyMeACoffeeClick"
+                                                Padding="14,6"
+                                                Margin="0,0,10,4"
+                                                ToolTip="Opens https://buymeacoffee.com/lwytch in your default browser"/>
+                                        <TextBlock VerticalAlignment="Center"
+                                                   FontSize="12"
+                                                   Margin="0,0,0,4"
+                                                   Cursor="Hand"
+                                                   TextDecorations="Underline"
+                                                   Foreground="{DynamicResource AccentBrush}">
+                                            <Hyperlink NavigateUri="https://buymeacoffee.com/lwytch"
+                                                       RequestNavigate="OnRequestNavigate">
+                                                buymeacoffee.com/lwytch
+                                            </Hyperlink>
+                                        </TextBlock>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                     </StackPanel>
                 </ScrollViewer>

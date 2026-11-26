@@ -50,6 +50,8 @@ public partial class SettingsWindow : Window
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (DataContext is SettingsViewModel vm)
+            vm.FlushPendingSaveIfNeeded();
         RememberCurrentPosition();
         _settingsManager?.Save();
     }
@@ -354,11 +356,28 @@ public partial class SettingsWindow : Window
         Close();
     }
 
+    private void OnOpenBuyMeACoffeeClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://buymeacoffee.com/lwytch") { UseShellExecute = true });
+        }
+        catch
+        {
+            // Ignore shell launch failures if no browser handler is registered.
+        }
+    }
+
     private void OnRequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            if (e.Uri != null
+                && (string.Equals(e.Uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(e.Uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+            {
+                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            }
             e.Handled = true;
         }
         catch

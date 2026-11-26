@@ -8,7 +8,7 @@
         ResizeMode="CanResize"
         SizeToContent="Height"
         Topmost="{Binding AlwaysOnTop}"
-        Width="{Binding OverlayWidth, Mode=TwoWay}"
+        Width="{Binding EffectiveOverlayWidth, Mode=OneWay}"
         MinHeight="1" MinWidth="220"
         AutomationProperties.Name="Notifications Pro Overlay"
         AutomationProperties.LiveSetting="Assertive">

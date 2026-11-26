@@ -555,9 +555,6 @@ public sealed class SpokenNotificationService : IDisposable
         {
             if (ReferenceEquals(_currentItem, item))
                 _currentItem = null;
-
-            _isSynthesizing = false;
-            TryStartNext();
             return;
         }
 

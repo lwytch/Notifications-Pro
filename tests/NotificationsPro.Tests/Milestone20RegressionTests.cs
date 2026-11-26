@@ -770,4 +770,107 @@ public class Milestone20RegressionTests : IDisposable
         Assert.Equal(-1200, freeNeg.Left);
         Assert.Equal(200, freeNeg.Top);
     }
+
+    [Fact]
+    public void SettingsViewModel_ExternalTogglesAndScheduleThemesAndPerAppCustomWavs_StaySynchronized()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var customWav = Path.Combine(_tempDir, "alert.wav");
+            settingsManager.Settings.PerAppSounds["Slack"] = customWav;
+            settingsManager.Settings.ClickThrough = false;
+            settingsManager.Settings.AlwaysOnTop = true;
+            settingsManager.Settings.MaxVisibleNotifications = 10;
+
+            var queue = new QueueManager(settingsManager);
+            queue.AddNotification("Slack", "Ping", "Check sound list");
+            var vm = new SettingsViewModel(settingsManager, queue);
+
+            // Day/Night Theme Schedule list must exclude "System" and "Custom" modes.
+            Assert.DoesNotContain("System", vm.AvailableScheduleThemes, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Custom", vm.AvailableScheduleThemes, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("Light", vm.AvailableScheduleThemes, StringComparer.OrdinalIgnoreCase);
+
+            // Custom per-app WAV must appear in PerAppSoundOptions so per-app ComboBoxes never render blank.
+            Assert.Contains(vm.PerAppSoundOptions, opt => string.Equals(opt.WavPath, customWav, StringComparison.OrdinalIgnoreCase));
+
+            // Simulate external Tray/Overlay changes (ClickThrough, AlwaysOnTop, MaxVisibleNotifications)
+            var external = settingsManager.Settings.Clone();
+            external.ClickThrough = true;
+            external.AlwaysOnTop = false;
+            external.MaxVisibleNotifications = 25;
+            settingsManager.Apply(external);
+            vm.SyncOverlayMetricsFromSettings(settingsManager.Settings);
+
+            Assert.True(vm.ClickThrough);
+            Assert.False(vm.AlwaysOnTop);
+            Assert.Equal(25, vm.MaxVisibleNotifications);
+
+            // Preview notification must NOT overwrite synced external changes or pollute Undo stack when no edit is pending.
+            Assert.False(vm.CanUndo);
+            vm.PreviewNotificationCommand.Execute(null);
+            Assert.True(settingsManager.Settings.ClickThrough);
+            Assert.False(settingsManager.Settings.AlwaysOnTop);
+            Assert.Equal(25, settingsManager.Settings.MaxVisibleNotifications);
+            Assert.False(vm.CanUndo);
+        });
+    }
+
+    [Fact]
+    public void OverlayViewModel_ObsFixedWindowMode_HidesResizeHandlesAndPreservesNormalOverlayWidth()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            settingsManager.Settings.OverlayWidth = 380;
+            settingsManager.Settings.ObsFixedWindowMode = true;
+            settingsManager.Settings.ObsFixedWidth = 520;
+            settingsManager.Settings.ObsFixedHeight = 640;
+            settingsManager.Settings.OverlayMaxHeight = 300;
+            settingsManager.Settings.AutoFitMonitorHeight = false;
+            settingsManager.Settings.AllowManualResize = true;
+            settingsManager.Settings.ClickThrough = false;
+            settingsManager.Settings.AnimationsEnabled = false;
+            settingsManager.Settings.OverlayLeft = 40;
+            settingsManager.Settings.OverlayTop = 40;
+
+            var queue = new QueueManager(settingsManager);
+            var vm = new OverlayViewModel(queue, settingsManager);
+            Assert.False(vm.ShowResizeHandles);
+            Assert.Equal(Visibility.Collapsed, vm.ResizeHandlesVisibility);
+            Assert.False(vm.IsFixedHeightMode);
+
+            var window = new OverlayWindow(vm, settingsManager) { ShowActivated = false };
+            try
+            {
+                window.Show();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+                    () => { },
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+                window.UpdateLayout();
+
+                // OBS Fixed mode must keep its exact 520x640 size (not crushed to OverlayMaxHeight=300)
+                // and must NOT overwrite the user's normal OverlayWidth=380.
+                Assert.Equal(520, window.Width, 1);
+                Assert.Equal(640, window.Height, 1);
+                Assert.Equal(640, window.MaxHeight, 1);
+                Assert.Equal(380, settingsManager.Settings.OverlayWidth, 1);
+
+                // Disabling OBS Fixed mode must restore the user's normal 380px width cleanly.
+                var off = settingsManager.Settings.Clone();
+                off.ObsFixedWindowMode = false;
+                settingsManager.Apply(off);
+                window.UpdateLayout();
+                Assert.Equal(380, window.Width, 1);
+                Assert.True(vm.ShowResizeHandles);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 }

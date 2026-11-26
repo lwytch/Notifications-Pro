@@ -833,6 +833,7 @@ public partial class SettingsViewModel : BaseViewModel
     public bool LinkOverlayThemeAndUiTheme { get => _linkOverlayThemeAndUiTheme; set { if (SetProperty(ref _linkOverlayThemeAndUiTheme, value)) QueueSave(); } }
 
     public ObservableCollection<string> AvailableSettingsThemeModes { get; } = new();
+    public ObservableCollection<string> AvailableScheduleThemes { get; } = new();
 
     private void SetSettingsWindowColor(ref string backingField, string value, string propertyName)
     {
@@ -1034,6 +1035,25 @@ public partial class SettingsViewModel : BaseViewModel
         }
 
         options.Add("Custom");
+
+        // Keep Theme Schedule choices limited to real selectable overlay themes (exclude System/Custom).
+        var scheduleOptions = new List<string>();
+        foreach (var theme in BuiltInThemes)
+        {
+            if (!scheduleOptions.Contains(theme.Name, StringComparer.OrdinalIgnoreCase))
+                scheduleOptions.Add(theme.Name);
+        }
+        foreach (var theme in CustomThemes)
+        {
+            if (!scheduleOptions.Contains(theme.Name, StringComparer.OrdinalIgnoreCase))
+                scheduleOptions.Add(theme.Name);
+        }
+        if (!AvailableScheduleThemes.SequenceEqual(scheduleOptions, StringComparer.OrdinalIgnoreCase))
+        {
+            AvailableScheduleThemes.Clear();
+            foreach (var scheduleOption in scheduleOptions)
+                AvailableScheduleThemes.Add(scheduleOption);
+        }
 
         if (AvailableSettingsThemeModes.SequenceEqual(options, StringComparer.OrdinalIgnoreCase))
             return;
@@ -1238,7 +1258,7 @@ public partial class SettingsViewModel : BaseViewModel
                 e => e.Keyword,
                 _ => true),
             NarrationRules = BuildNarrationRules(),
-            MutedApps = _settingsManager.Settings.MutedApps,
+            MutedApps = new List<string>(_settingsManager.Settings.MutedApps),
             SpokenMutedApps = new List<string>(_settingsManager.Settings.SpokenMutedApps),
             ShowNotificationIcons = ShowNotificationIcons,
             IconSize = IconSize,
@@ -1991,6 +2011,26 @@ public partial class SettingsViewModel : BaseViewModel
             OnPropertyChanged(nameof(DensityPreset));
         }
 
+        if (_clickThrough != s.ClickThrough)
+        {
+            _clickThrough = s.ClickThrough;
+            OnPropertyChanged(nameof(ClickThrough));
+        }
+
+        if (_alwaysOnTop != s.AlwaysOnTop)
+        {
+            _alwaysOnTop = s.AlwaysOnTop;
+            OnPropertyChanged(nameof(AlwaysOnTop));
+        }
+
+        var clampedMaxVisible = Math.Clamp(s.MaxVisibleNotifications, 1, AppSettings.MaxVisibleNotificationsUpperBound);
+        if (_maxVisibleNotifications != clampedMaxVisible)
+        {
+            _maxVisibleNotifications = clampedMaxVisible;
+            OnPropertyChanged(nameof(MaxVisibleNotifications));
+        }
+
+        RefreshMutedAppEntries();
         _overlayWidthDirty = false;
     }
 
@@ -2163,7 +2203,9 @@ public partial class SettingsViewModel : BaseViewModel
             foreach (var app in s.PresentationApps) PresentationApps.Add(app);
             RefreshMutedAppEntries();
             RefreshSpokenAppEntries();
+            RefreshWindowsSounds();
             RefreshNarrationVoices();
+            RefreshPerAppConfig();
 
             _overlayWidth = Math.Clamp(s.OverlayWidth, OverlayWidthMin, OverlayWidthMax);
             _overlayMaxHeight = Math.Clamp(s.OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax);
@@ -2203,7 +2245,7 @@ public partial class SettingsViewModel : BaseViewModel
         _saveDebounce.Start();
     }
 
-    private void FlushPendingSaveIfNeeded()
+    public void FlushPendingSaveIfNeeded()
     {
         if (!_saveDebounce.IsEnabled)
             return;
@@ -2347,6 +2389,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void Undo()
     {
+        _saveDebounce.Stop();
         if (_undoStack.Count == 0) return;
         _redoStack.Push(_settingsManager.Settings.Clone());
         var previous = _undoStack.Pop();
@@ -2360,6 +2403,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void Redo()
     {
+        _saveDebounce.Stop();
         if (_redoStack.Count == 0) return;
         _undoStack.Push(_settingsManager.Settings.Clone());
         var next = _redoStack.Pop();
@@ -2433,8 +2477,7 @@ public partial class SettingsViewModel : BaseViewModel
     private void SaveProfile()
     {
         if (string.IsNullOrWhiteSpace(NewProfileName)) return;
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
         _profileManager.SaveProfile(NewProfileName, _settingsManager.Settings.Clone());
         NewProfileName = "";
         RefreshProfiles();
@@ -2518,9 +2561,8 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void SendPreviewNotification()
     {
-        // Ensure behavior changes (like max visible count) apply before preview enqueue.
-        _saveDebounce.Stop();
-        SaveSettings();
+        // Flush any pending slider/toggle edits without overwriting external tray/overlay toggles.
+        FlushPendingSaveIfNeeded();
 
         var cycleIndex = _previewIndex % PreviewApps.Length;
         var sequence = _previewIndex + 1;
@@ -2534,8 +2576,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void SendHighlightPreviewNotification(object? parameter)
     {
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var selectedEntry = parameter as KeywordHighlightEntry;
         var pendingKeyword = NewHighlightKeyword?.Trim();
@@ -2598,8 +2639,7 @@ public partial class SettingsViewModel : BaseViewModel
         if (parameter is not string preset || string.IsNullOrWhiteSpace(preset))
             return;
 
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var updated = _settingsManager.Settings.Clone();
         // Use the selected monitor from M9 monitor picker
@@ -2746,7 +2786,11 @@ public partial class SettingsViewModel : BaseViewModel
         if (result != MessageBoxResult.Yes)
             return;
 
+        _saveDebounce.Stop();
+        var hadStartWithWindows = _settingsManager.Settings.StartWithWindows;
         _settingsManager.ResetToDefaults();
+        if (hadStartWithWindows)
+            _ = StartupHelper.DisableStartupAsync();
         LoadFromSettings();
         ApplySettingsTheme();
 
@@ -3057,8 +3101,7 @@ public partial class SettingsViewModel : BaseViewModel
     {
         if (parameter is not ThemePreset theme) return;
 
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var current = _settingsManager.Settings;
         var updated = current.Clone();
@@ -3086,8 +3129,7 @@ public partial class SettingsViewModel : BaseViewModel
         var name = NewThemeName?.Trim();
         if (string.IsNullOrWhiteSpace(name)) return;
 
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var theme = ThemePreset.FromSettings(_settingsManager.Settings, name);
         _themeManager.SaveCustomTheme(theme);
@@ -3130,12 +3172,28 @@ public partial class SettingsViewModel : BaseViewModel
         foreach (var s in Services.SoundService.GetWindowsSounds())
             AvailableWindowsSounds.Add(s);
 
-        // Re-add any custom WAV entries that are in settings but not from registry
+        // Re-add any custom WAV entries that are in settings (default or per-app) but not from registry
         var knownPaths = AvailableWindowsSounds.Select(s => s.WavPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(_defaultSound) && _defaultSound != "None" && !knownPaths.Contains(_defaultSound))
         {
             var name = System.IO.Path.GetFileNameWithoutExtension(_defaultSound);
             AvailableWindowsSounds.Add(new Services.SoundService.WindowsSound(name, _defaultSound));
+            knownPaths.Add(_defaultSound);
+        }
+
+        foreach (var perAppPath in _settingsManager.Settings.PerAppSounds.Values)
+        {
+            if (string.IsNullOrWhiteSpace(perAppPath)
+                || string.Equals(perAppPath, "None", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(perAppPath, "Default", StringComparison.OrdinalIgnoreCase)
+                || knownPaths.Contains(perAppPath))
+            {
+                continue;
+            }
+
+            var name = System.IO.Path.GetFileNameWithoutExtension(perAppPath);
+            AvailableWindowsSounds.Add(new Services.SoundService.WindowsSound(name, perAppPath));
+            knownPaths.Add(perAppPath);
         }
 
         PerAppSoundOptions.Clear();
@@ -3165,8 +3223,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void ExportSettings()
     {
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
@@ -3363,8 +3420,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void TestSound()
     {
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
         Services.SoundService.PlaySound("__test__", _settingsManager.Settings);
     }
 
@@ -3373,8 +3429,7 @@ public partial class SettingsViewModel : BaseViewModel
         if (IsNarrationPreviewInProgress)
             return;
 
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
         IsNarrationPreviewInProgress = true;
 
         try
@@ -3589,8 +3644,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void MoveToSelectedMonitor()
     {
-        _saveDebounce.Stop();
-        SaveSettings();
+        FlushPendingSaveIfNeeded();
 
         var updated = _settingsManager.Settings.Clone();
         updated.MonitorIndex = SelectedMonitorIndex;

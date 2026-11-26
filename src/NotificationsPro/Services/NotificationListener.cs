@@ -51,8 +51,9 @@ public class NotificationListener : IDisposable
     private static readonly TimeSpan ShellHostCacheTtl = TimeSpan.FromSeconds(60);
 
     // Shared state
-    private bool _isRunning;
-    private bool _disposed;
+    private volatile bool _isRunning;
+    private volatile bool _disposed;
+    private int _sessionGeneration;
     private int _pollCount;
     private int _capturedCount;
 
@@ -132,11 +133,18 @@ public class NotificationListener : IDisposable
             return true;
         }
 
+        if (_disposed)
+            return false;
+
+        var generation = Volatile.Read(ref _sessionGeneration);
+
         // Try the WinRT API first
         try
         {
             _listener = UserNotificationListener.Current;
             var accessStatus = await _listener.RequestAccessAsync();
+            if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
+                return false;
 
             if (accessStatus == UserNotificationListenerAccessStatus.Allowed)
             {
@@ -152,8 +160,13 @@ public class NotificationListener : IDisposable
         }
         catch (Exception ex)
         {
+            if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
+                return false;
             StatusMessage = $"WinRT unavailable ({ex.GetType().Name}) — switching to accessibility mode";
         }
+
+        if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
+            return false;
 
         StatusChanged?.Invoke();
 
@@ -185,11 +198,15 @@ public class NotificationListener : IDisposable
 
     private async Task SeedAndStartPollingAsync()
     {
-        if (_listener == null) return;
+        if (_listener == null || _disposed || !_isRunning) return;
+        var generation = Volatile.Read(ref _sessionGeneration);
 
         try
         {
             var notifications = await _listener.GetNotificationsAsync(NotificationKinds.Toast);
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
+
             lock (_seenIdsGate)
             {
                 foreach (var notification in notifications)
@@ -201,10 +218,16 @@ public class NotificationListener : IDisposable
         }
         catch (Exception ex)
         {
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
             SwitchToAccessibility($"WinRT seed failed ({ex.GetType().Name})");
             return;
         }
 
+        if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+            return;
+
+        _pollTimer?.Stop();
         _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _pollTimer.Tick += async (_, _) => await PollForNewNotificationsAsync();
         _pollTimer.Start();
@@ -212,7 +235,9 @@ public class NotificationListener : IDisposable
 
     private void OnNotificationChanged(UserNotificationListener sender, UserNotificationChangedEventArgs args)
     {
+        if (_disposed || !_isRunning) return;
         if (args.ChangeKind != UserNotificationChangedKind.Added) return;
+        var generation = Volatile.Read(ref _sessionGeneration);
 
         var notificationId = args.UserNotificationId;
         lock (_seenIdsGate)
@@ -229,6 +254,9 @@ public class NotificationListener : IDisposable
             var directNotification = sender.GetNotification(notificationId);
             if (directNotification != null)
             {
+                if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                    return;
+
                 bool added;
                 lock (_seenIdsGate)
                 {
@@ -243,6 +271,8 @@ public class NotificationListener : IDisposable
                         var fields = extracted.Value;
                         _dispatcher.InvokeAsync(() =>
                         {
+                            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                                return;
                             _capturedCount++;
                             _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                         });
@@ -256,18 +286,24 @@ public class NotificationListener : IDisposable
             // Fall through to async GetNotificationsAsync fallback below.
         }
 
+        if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+            return;
+
         _dispatcher.InvokeAsync(async () => await ProcessNewNotificationAsync(notificationId));
     }
 
     private async Task PollForNewNotificationsAsync()
     {
-        if (_listener == null || !_isRunning || _isPolling) return;
+        if (_listener == null || _disposed || !_isRunning || _isPolling) return;
+        var generation = Volatile.Read(ref _sessionGeneration);
         _isPolling = true;
 
         try
         {
             _pollCount++;
             var notifications = await _listener.GetNotificationsAsync(NotificationKinds.Toast);
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
 
             foreach (var notification in notifications)
             {
@@ -291,6 +327,8 @@ public class NotificationListener : IDisposable
         }
         catch (Exception ex)
         {
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
             SwitchToAccessibility($"WinRT poll failed ({ex.GetType().Name})");
         }
         finally
@@ -301,7 +339,8 @@ public class NotificationListener : IDisposable
 
     private async Task ProcessNewNotificationAsync(uint notificationId)
     {
-        if (_listener == null) return;
+        if (_listener == null || _disposed || !_isRunning) return;
+        var generation = Volatile.Read(ref _sessionGeneration);
         lock (_seenIdsGate)
         {
             if (_seenIds.Contains(notificationId))
@@ -311,6 +350,8 @@ public class NotificationListener : IDisposable
         try
         {
             var notifications = await _listener.GetNotificationsAsync(NotificationKinds.Toast);
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
             var notification = notifications.FirstOrDefault(n => n.Id == notificationId);
             if (notification != null)
             {
@@ -394,6 +435,21 @@ public class NotificationListener : IDisposable
 
     private void StartAccessibilityCapture(string? statusPrefix = null)
     {
+        if (_disposed)
+            return;
+
+        // Release any previous WinEvent hooks before creating new ones to prevent hook leaks on rapid retries.
+        if (_winEventShowHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventShowHook);
+            _winEventShowHook = IntPtr.Zero;
+        }
+        if (_winEventNameChangeHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventNameChangeHook);
+            _winEventNameChangeHook = IntPtr.Zero;
+        }
+
         _usingAccessibility = true;
         IsAccessGranted = false;
         _isRunning = true;
@@ -459,12 +515,16 @@ public class NotificationListener : IDisposable
 
     private void ExtractToastViaAutomation(IntPtr hwnd)
     {
+        var generation = Volatile.Read(ref _sessionGeneration);
         try
         {
             // Wait for stacked notifications to render. 300 ms gives enough time for a second
             // simultaneous toast (e.g. Reddit + X arriving together) to appear in the same host
             // window so FindNotificationSplitPanes can separate them in one scan.
             Thread.Sleep(300);
+
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
 
             var element = AutomationElement.FromHandle(hwnd);
             if (element == null) return;
@@ -940,9 +1000,11 @@ public class NotificationListener : IDisposable
 
     public void Stop()
     {
+        Interlocked.Increment(ref _sessionGeneration);
         _isRunning = false;
         _pollTimer?.Stop();
         _pollTimer = null;
+        _isPolling = false;
 
         if (_accessibilityStatusTimer != null)
         {

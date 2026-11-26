@@ -328,9 +328,14 @@ public class OverlayViewModel : BaseViewModel
         set
         {
             if (!SetProperty(ref _overlayWidth, value)) return;
+            OnPropertyChanged(nameof(EffectiveOverlayWidth));
             OnPropertyChanged(nameof(EnterOffset));
         }
     }
+
+    public double EffectiveOverlayWidth => ObsFixedWindowMode
+        ? Math.Clamp(ObsFixedWidth, 200, 7680)
+        : OverlayWidth;
 
     private double _overlayMaxHeight = 600;
     public double OverlayMaxHeight { get => _overlayMaxHeight; set => SetProperty(ref _overlayMaxHeight, value); }
@@ -353,7 +358,7 @@ public class OverlayViewModel : BaseViewModel
         }
     }
 
-    public bool IsFixedHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode) && !FullscreenOverlayMode;
+    public bool IsFixedHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode) && !FullscreenOverlayMode && !ObsFixedWindowMode;
 
     private bool _autoFitNotificationCount = true;
     public bool AutoFitNotificationCount
@@ -420,7 +425,7 @@ public class OverlayViewModel : BaseViewModel
         }
     }
 
-    public bool ShowResizeHandles => AllowManualResize && !ClickThrough && !FullscreenOverlayMode;
+    public bool ShowResizeHandles => AllowManualResize && !ClickThrough && !FullscreenOverlayMode && !ObsFixedWindowMode;
     public Visibility ResizeHandlesVisibility => ShowResizeHandles ? Visibility.Visible : Visibility.Collapsed;
 
     // Scrollbar
@@ -664,6 +669,34 @@ public class OverlayViewModel : BaseViewModel
     public Duration ExitFadeDuration => DurationFor(AnimationDurationMs);
 
     // Streaming (M10)
+    private bool _obsFixedWindowMode;
+    public bool ObsFixedWindowMode
+    {
+        get => _obsFixedWindowMode;
+        set
+        {
+            if (!SetProperty(ref _obsFixedWindowMode, value)) return;
+            OnPropertyChanged(nameof(EffectiveOverlayWidth));
+            OnPropertyChanged(nameof(ShowResizeHandles));
+            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+            OnPropertyChanged(nameof(IsFixedHeightMode));
+            OnPropertyChanged(nameof(FixedIdleFrameVisibility));
+            OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+            OnPropertyChanged(nameof(IdleHintText));
+        }
+    }
+
+    private double _obsFixedWidth = 400;
+    public double ObsFixedWidth
+    {
+        get => _obsFixedWidth;
+        set
+        {
+            if (!SetProperty(ref _obsFixedWidth, value)) return;
+            OnPropertyChanged(nameof(EffectiveOverlayWidth));
+        }
+    }
+
     private bool _chromaKeyEnabled;
     public bool ChromaKeyEnabled { get => _chromaKeyEnabled; set => SetProperty(ref _chromaKeyEnabled, value); }
 
@@ -945,6 +978,8 @@ public class OverlayViewModel : BaseViewModel
         TimestampFontWeight = string.IsNullOrWhiteSpace(s.TimestampFontWeight) ? "Normal" : s.TimestampFontWeight;
         TimestampColor = string.IsNullOrWhiteSpace(s.TimestampColor) ? "#C8C8C8" : s.TimestampColor;
         VoiceAccessReadMode = VoiceAccessTextFormatter.NormalizeMode(s.VoiceAccessReadMode);
+        ObsFixedWindowMode = s.ObsFixedWindowMode;
+        ObsFixedWidth = s.ObsFixedWidth;
         ChromaKeyEnabled = s.ChromaKeyEnabled;
         ChromaKeyColor = s.ChromaKeyColor;
         PerAppTintEnabled = s.PerAppTintEnabled;

@@ -266,6 +266,7 @@ public partial class App : Application
                     UpdateMenuLabels();
                     break;
                 case "--resume":
+                    ClearFocusModeTimer();
                     _queueManager?.Resume();
                     UpdateMenuLabels();
                     break;
@@ -376,8 +377,14 @@ public partial class App : Application
 
     private void OnThemeScheduleTimerTick(object? sender, EventArgs e)
     {
-        if (_settingsManager == null || !_settingsManager.Settings.ThemeScheduleEnabled)
+        if (_settingsManager == null)
             return;
+
+        if (!_settingsManager.Settings.ThemeScheduleEnabled)
+        {
+            _lastScheduledTheme = null;
+            return;
+        }
 
         var settings = _settingsManager.Settings;
         if (!TimeSpan.TryParse(settings.DayStartTime, out var dayStart) ||
@@ -588,7 +595,13 @@ public partial class App : Application
     {
         if (_overlayWindow == null || !_overlayWindow.IsLoaded)
         {
-            _overlayWindow = new OverlayWindow(_overlayViewModel!, _settingsManager!);
+            // OverlayWindow.OnClosed cleans up its OverlayViewModel; recreate a fresh ViewModel
+            // whenever a new OverlayWindow instance is created so closed/Alt+F4 overlays recover cleanly.
+            _overlayViewModel?.Cleanup();
+            _overlayViewModel = new OverlayViewModel(_queueManager!, _settingsManager!);
+            if (_highContrastOverrideActive)
+                _overlayViewModel.ApplySettings(GetEffectiveRuntimeSettings());
+            _overlayWindow = new OverlayWindow(_overlayViewModel, _settingsManager!);
         }
         _overlayWindow.Show();
         _settingsManager!.Settings.OverlayVisible = true;
@@ -617,9 +630,14 @@ public partial class App : Application
     private void TogglePause()
     {
         if (_queueManager!.IsPaused)
+        {
+            ClearFocusModeTimer();
             _queueManager.Resume();
+        }
         else
+        {
             _queueManager.Pause();
+        }
 
         UpdateMenuLabels();
     }
@@ -1109,16 +1127,30 @@ public partial class App : Application
         UpdateMenuLabels();
     }
 
-    private void CancelFocusMode()
+    private void ClearFocusModeTimer()
     {
         _focusTimer?.Stop();
         _focusTimer = null;
+        if (_focusModeItem != null)
+            _focusModeItem.Text = "Focus Mode";
+    }
+
+    private void CancelFocusMode()
+    {
+        ClearFocusModeTimer();
         _queueManager?.Resume();
         UpdateMenuLabels();
     }
 
     private void OnFocusTimerTick(object? sender, EventArgs e)
     {
+        if (_queueManager?.IsPaused != true)
+        {
+            ClearFocusModeTimer();
+            UpdateMenuLabels();
+            return;
+        }
+
         var remaining = _focusEndTime - DateTime.Now;
         if (remaining <= TimeSpan.Zero)
         {
@@ -1441,6 +1473,7 @@ public partial class App : Application
             SystemParameters.StaticPropertyChanged -= _highContrastHandler;
             _highContrastHandler = null;
         }
+        _settingsViewModel?.FlushPendingSaveIfNeeded();
         _spokenNotificationService?.Dispose();
         _hotkeyManager?.Dispose();
         _notificationListener?.Dispose();

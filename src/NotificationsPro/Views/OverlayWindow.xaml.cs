@@ -507,9 +507,14 @@ public partial class OverlayWindow : Window
     {
         if (settings.ObsFixedWindowMode)
         {
+            var obsWidth = Math.Clamp(settings.ObsFixedWidth, 200, 7680);
+            var obsHeight = Math.Clamp(settings.ObsFixedHeight, 200, 4320);
+            _isInternalMove = true;
             SizeToContent = SizeToContent.Manual;
-            Width = Math.Clamp(settings.ObsFixedWidth, 200, 7680);
-            Height = Math.Clamp(settings.ObsFixedHeight, 200, 4320);
+            MaxHeight = obsHeight;
+            SetCurrentValue(WidthProperty, obsWidth);
+            Height = obsHeight;
+            _isInternalMove = false;
         }
         else if (OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode))
         {
@@ -521,6 +526,8 @@ public partial class OverlayWindow : Window
 
             _isInternalMove = true;
             SizeToContent = SizeToContent.Manual;
+            if (!settings.FullscreenOverlayMode)
+                SetCurrentValue(WidthProperty, Math.Clamp(settings.OverlayWidth, 220, 7680));
             MaxHeight = screenMax;
             Height = targetHeight;
             _isInternalMove = false;
@@ -529,6 +536,8 @@ public partial class OverlayWindow : Window
         {
             _isInternalMove = true;
             SizeToContent = SizeToContent.Height;
+            if (!settings.FullscreenOverlayMode)
+                SetCurrentValue(WidthProperty, Math.Clamp(settings.OverlayWidth, 220, 7680));
             ClearValue(HeightProperty);
             _isInternalMove = false;
         }
@@ -581,13 +590,20 @@ public partial class OverlayWindow : Window
         if (!settings.AutoFitNotificationCount || settings.FullscreenOverlayMode || settings.ReplaceMode)
             return;
 
+        // Do not trim the underlying notification queue while the user is actively filtering via Search.
+        if (!string.IsNullOrWhiteSpace(vm.SearchText))
+            return;
+
         var visibleItems = vm.Queue.VisibleNotifications;
         if (visibleItems.Count <= 1)
             return;
 
         UpdateLayout();
 
-        var availableHeight = NotificationScrollViewer.ViewportHeight > 1
+        // In Fixed Size / OBS Fixed mode (SizeToContent.Manual), ViewportHeight is the exact fixed frame height.
+        // In Auto-Fit Content mode (SizeToContent.Height), ViewportHeight is only the current shrunken content height,
+        // so we must measure against NotificationScrollViewer.MaxHeight (the allowed height budget).
+        var availableHeight = SizeToContent == SizeToContent.Manual && NotificationScrollViewer.ViewportHeight > 1
             ? NotificationScrollViewer.ViewportHeight
             : NotificationScrollViewer.MaxHeight;
         if (!double.IsFinite(availableHeight) || availableHeight <= 0)
@@ -596,13 +612,17 @@ public partial class OverlayWindow : Window
         if (SearchBarBorder.Visibility == Visibility.Visible && SearchBarBorder.ActualHeight > 0)
             availableHeight = Math.Max(48, availableHeight - (SearchBarBorder.ActualHeight + 4));
 
+        var overflowBadgeAlreadyVisible = OverflowBadge.Visibility == Visibility.Visible && OverflowBadge.ActualHeight > 0;
+        if (overflowBadgeAlreadyVisible)
+            availableHeight = Math.Max(48, availableHeight - (OverflowBadge.ActualHeight + 4));
+
         var renderedHeights = MeasureRenderedCardHeights(visibleItems, settings);
         var rollOldest = OverlayHeightModeHelper.IsRollOldest(settings.FitOverflowMode);
         var fittingCount = OverlayFitCalculator.CalculateFittingCount(
             renderedHeights,
             availableHeight,
             settings.NewestOnTop,
-            reserveOverflowBadgeOnTrim: !rollOldest);
+            reserveOverflowBadgeOnTrim: !rollOldest && !overflowBadgeAlreadyVisible);
 
         if (fittingCount < visibleItems.Count)
         {
@@ -686,7 +706,7 @@ public partial class OverlayWindow : Window
             SizeToContent = SizeToContent.Manual;
             Left = workArea.Left;
             Top = workArea.Top;
-            Width = workArea.Width;
+            SetCurrentValue(WidthProperty, workArea.Width);
             MaxHeight = workArea.Height; // Must be set before Height to remove any prior constraint
             Height = workArea.Height;
             _wasFullscreen = true;
@@ -718,7 +738,7 @@ public partial class OverlayWindow : Window
             Background = System.Windows.Media.Brushes.Transparent;
             // Restore previous size and position
             _isInternalMove = true;
-            Width = _preFullscreenWidth;
+            SetCurrentValue(WidthProperty, _preFullscreenWidth);
             Left = _preFullscreenLeft;
             Top = _preFullscreenTop;
             _isInternalMove = false;
@@ -845,7 +865,7 @@ public partial class OverlayWindow : Window
         if (_settingsManager.Settings.FullscreenOverlayMode)
             return;
 
-        if (ActualWidth > 0)
+        if (!_settingsManager.Settings.ObsFixedWindowMode && ActualWidth > 0)
         {
             _settingsManager.Settings.OverlayWidth = ActualWidth;
             if (!(_settingsManager.Settings.SingleLineMode && _settingsManager.Settings.SingleLineAutoFullWidth))
@@ -1584,6 +1604,7 @@ public partial class OverlayWindow : Window
         var targetOpacity = visible && _settingsManager.Settings.AllowManualResize
             && !_settingsManager.Settings.ClickThrough
             && !_settingsManager.Settings.FullscreenOverlayMode
+            && !_settingsManager.Settings.ObsFixedWindowMode
             ? 1.0
             : 0.0;
 
@@ -1598,7 +1619,8 @@ public partial class OverlayWindow : Window
             return;
         if (!_settingsManager.Settings.AllowManualResize
             || _settingsManager.Settings.ClickThrough
-            || _settingsManager.Settings.FullscreenOverlayMode)
+            || _settingsManager.Settings.FullscreenOverlayMode
+            || _settingsManager.Settings.ObsFixedWindowMode)
             return;
 
         _isDirectResizing = true;
@@ -1684,7 +1706,7 @@ public partial class OverlayWindow : Window
         _dragActiveHeight = newHeight;
 
         _isInternalMove = true;
-        Width = newWidth;
+        SetCurrentValue(WidthProperty, newWidth);
         Left = newLeft;
         if (_directResizeAffectsHeight)
         {
@@ -2021,7 +2043,7 @@ public partial class OverlayWindow : Window
         menu.Items.Add(new Separator());
 
         // 6. Quick Utility Actions
-        var sendTestItem = new MenuItem { Header = "Send Test Notification", InputGestureText = "Ctrl+T" };
+        var sendTestItem = new MenuItem { Header = "Send Test Notification" };
         sendTestItem.Click += (_, _) =>
         {
             if (System.Windows.Application.Current is App app)
@@ -2433,6 +2455,18 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        if (settings.ObsFixedWindowMode)
+        {
+            var obsHeight = Math.Clamp(settings.ObsFixedHeight, 200, 4320);
+            var obsScrollMax = Math.Max(120, obsHeight - OuterContentMargin);
+            if (Math.Abs(MaxHeight - obsHeight) > 0.5)
+                MaxHeight = obsHeight;
+
+            if (Math.Abs(NotificationScrollViewer.MaxHeight - obsScrollMax) > 0.5)
+                NotificationScrollViewer.MaxHeight = obsScrollMax;
+            return;
+        }
+
         var workArea = GetCurrentWorkArea();
         var screenMax = Math.Max(200, workArea.Height - (OverlayMargin * 2));
         var effectiveMax = settings.AutoFitMonitorHeight
@@ -2479,7 +2513,7 @@ public partial class OverlayWindow : Window
             return;
 
         _isInternalMove = true;
-        Width = targetWidth;
+        SetCurrentValue(WidthProperty, targetWidth);
         Left = targetLeft;
         _isInternalMove = false;
 

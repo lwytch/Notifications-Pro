@@ -175,7 +175,7 @@ public class SettingsManager
         settings.MaxAppNameLines = Math.Clamp(settings.MaxAppNameLines, 1, 20);
         settings.MaxTitleLines = Math.Clamp(settings.MaxTitleLines, 1, 20);
         settings.MaxBodyLines = Math.Clamp(settings.MaxBodyLines, 1, 50);
-        settings.SingleLineMaxLines = Math.Clamp(settings.SingleLineMaxLines, 1, 10);
+        settings.SingleLineMaxLines = Math.Clamp(settings.SingleLineMaxLines, 1, 12);
         settings.AnimationDurationMs = ClampFinite(settings.AnimationDurationMs, 0, 3000, 1200);
         settings.DeduplicationWindowSeconds = ClampFinite(settings.DeduplicationWindowSeconds, 0, 60, 2);
         settings.BurstLimitCount = Math.Clamp(settings.BurstLimitCount, 1, 100);
