@@ -148,22 +148,52 @@ public static class DpiCoordinateHelper
 
     public static Rect GetWorkAreaDip(WinForms.Screen screen, Visual? visual = null)
     {
-        var (monitorScaleX, monitorScaleY) = GetMonitorScale(screen);
-        if (visual == null)
-            return ScaleRectToDips(screen.WorkingArea, monitorScaleX, monitorScaleY);
-
-        var (visualScaleX, visualScaleY) = GetVisualScale(visual);
-        return ScaleRectToDips(screen.WorkingArea, visualScaleX, visualScaleY, monitorScaleX, monitorScaleY);
+        var (scaleX, scaleY) = GetVisualScale(visual);
+        return ScaleRectToDips(screen.WorkingArea, scaleX, scaleY);
     }
 
     public static Rect GetBoundsDip(WinForms.Screen screen, Visual? visual = null)
     {
-        var (monitorScaleX, monitorScaleY) = GetMonitorScale(screen);
-        if (visual == null)
-            return ScaleRectToDips(screen.Bounds, monitorScaleX, monitorScaleY);
+        var (scaleX, scaleY) = GetVisualScale(visual);
+        return ScaleRectToDips(screen.Bounds, scaleX, scaleY);
+    }
 
-        var (visualScaleX, visualScaleY) = GetVisualScale(visual);
-        return ScaleRectToDips(screen.Bounds, visualScaleX, visualScaleY, monitorScaleX, monitorScaleY);
+    /// <summary>
+    /// Computes the snapped physical window position during a Win32 WM_MOVING drag across one or more monitors.
+    /// Uses a single consistent visual DPI scale for both the window rect and target monitor work area so
+    /// mixed-DPI and negative-coordinate multi-monitor seams align cleanly without clipping or sticking.
+    /// </summary>
+    public static Drawing.Rectangle SnapPhysicalWindowRectToWorkArea(
+        Drawing.Rectangle windowPhysicalRect,
+        Drawing.Rectangle targetWorkAreaPhysical,
+        double visualScaleX,
+        double visualScaleY,
+        double snapDistanceDip)
+    {
+        if (windowPhysicalRect.Width <= 0 || windowPhysicalRect.Height <= 0)
+            return windowPhysicalRect;
+
+        var safeScaleX = double.IsFinite(visualScaleX) && visualScaleX > 0 ? Math.Max(0.5, visualScaleX) : 1.0;
+        var safeScaleY = double.IsFinite(visualScaleY) && visualScaleY > 0 ? Math.Max(0.5, visualScaleY) : 1.0;
+
+        var windowDip = ScaleRectToDips(windowPhysicalRect, safeScaleX, safeScaleY);
+        var workAreaDip = ScaleRectToDips(targetWorkAreaPhysical, safeScaleX, safeScaleY);
+        var snapped = SnapHelper.SnapToEdges(
+            windowDip.Left,
+            windowDip.Top,
+            windowDip.Width,
+            windowDip.Height,
+            workAreaDip,
+            snapDistanceDip);
+
+        if (Math.Abs(snapped.X - windowDip.Left) <= 0.5 && Math.Abs(snapped.Y - windowDip.Top) <= 0.5)
+            return windowPhysicalRect;
+
+        return new Drawing.Rectangle(
+            SafeRoundToInt(snapped.X * safeScaleX),
+            SafeRoundToInt(snapped.Y * safeScaleY),
+            windowPhysicalRect.Width,
+            windowPhysicalRect.Height);
     }
 
     public static WinForms.Screen GetScreenFromDipPoint(double xDip, double yDip, Visual? visual = null)

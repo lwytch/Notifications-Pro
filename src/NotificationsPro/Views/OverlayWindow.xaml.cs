@@ -246,26 +246,23 @@ public partial class OverlayWindow : Window
             if (physWidth <= 0 || physHeight <= 0)
                 return;
 
+            var windowPhysical = new Drawing.Rectangle(rect.Left, rect.Top, physWidth, physHeight);
+            var targetScreen = WinForms.Screen.FromRectangle(windowPhysical);
             var (scaleX, scaleY) = DpiCoordinateHelper.GetVisualScale(this);
-            var safeScaleX = Math.Max(0.5, scaleX);
-            var safeScaleY = Math.Max(0.5, scaleY);
 
-            var dipLeft = rect.Left / safeScaleX;
-            var dipTop = rect.Top / safeScaleY;
-            var dipWidth = physWidth / safeScaleX;
-            var dipHeight = physHeight / safeScaleY;
+            var snappedPhysical = DpiCoordinateHelper.SnapPhysicalWindowRectToWorkArea(
+                windowPhysical,
+                targetScreen.WorkingArea,
+                scaleX,
+                scaleY,
+                _settingsManager.Settings.SnapDistance);
 
-            var workArea = GetWorkAreaForBounds(dipLeft, dipTop, dipWidth, dipHeight);
-            var snapped = SnapHelper.SnapToEdges(
-                dipLeft, dipTop, dipWidth, dipHeight,
-                workArea, _settingsManager.Settings.SnapDistance);
-
-            if (Math.Abs(snapped.X - dipLeft) > 0.5 || Math.Abs(snapped.Y - dipTop) > 0.5)
+            if (snappedPhysical.Left != rect.Left || snappedPhysical.Top != rect.Top)
             {
-                rect.Left = (int)Math.Round(snapped.X * safeScaleX);
-                rect.Top = (int)Math.Round(snapped.Y * safeScaleY);
-                rect.Right = rect.Left + physWidth;
-                rect.Bottom = rect.Top + physHeight;
+                rect.Left = snappedPhysical.Left;
+                rect.Top = snappedPhysical.Top;
+                rect.Right = snappedPhysical.Left + physWidth;
+                rect.Bottom = snappedPhysical.Top + physHeight;
                 Marshal.StructureToPtr(rect, lParam, fDeleteOld: false);
             }
         }
@@ -288,10 +285,12 @@ public partial class OverlayWindow : Window
 
         if (currentMonitor != _dragStartMonitorIndex)
         {
+            ApplyWindowSizingMode(_settingsManager.Settings);
             ApplyEffectiveMaxHeight(_settingsManager.Settings);
             TryApplySingleLineAutoFullWidth(_settingsManager.Settings);
             ClampToCurrentWorkArea();
             UpdateEdgeAnchors();
+            ScheduleMeasuredFitPass();
             _settingsManager.Settings.OverlayLeft = Left;
             _settingsManager.Settings.OverlayTop = Top;
         }

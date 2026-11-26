@@ -721,4 +721,53 @@ public class Milestone20RegressionTests : IDisposable
             }
         });
     }
+
+    [Fact]
+    public void DpiCoordinateHelper_MultiMonitorCrossSeamMixedDpiAndNegativeCoordinates_AlignAndSnapCleanly()
+    {
+        // Simulated mixed-DPI 2-monitor layout:
+        // Primary 4K @ 150% (visualScale = 1.5): physical (0, 0, 3840, 2100)
+        // Secondary 1080p @ 100% on the right:   physical (3840, 0, 1920, 1040)
+        const double visualScale = 1.5;
+        var primaryPhys = new System.Drawing.Rectangle(0, 0, 3840, 2100);
+        var secondaryRightPhys = new System.Drawing.Rectangle(3840, 0, 1920, 1040);
+
+        // 1. Both monitors converted with the window's visualScale share the exact seam with zero gap/overlap.
+        var primaryDip = DpiCoordinateHelper.ScaleRectToDips(primaryPhys, visualScale, visualScale);
+        var secondaryDip = DpiCoordinateHelper.ScaleRectToDips(secondaryRightPhys, visualScale, visualScale);
+        Assert.Equal(primaryDip.Right, secondaryDip.Left, 3);
+        Assert.Equal(5760, secondaryDip.Right * visualScale, 3);
+
+        // 2. Dragging across the seam onto Monitor 2 detaches cleanly once past snapDistance (16 DIP = 24 phys px).
+        var winW = 570; // 380 DIP * 1.5
+        var winH = 900; // 600 DIP * 1.5
+        var pastSeam = new System.Drawing.Rectangle(3840 + 40, 120, winW, winH);
+        var detached = DpiCoordinateHelper.SnapPhysicalWindowRectToWorkArea(
+            pastSeam, secondaryRightPhys, visualScale, visualScale, snapDistanceDip: 16);
+        Assert.Equal(pastSeam.Left, detached.Left);
+        Assert.Equal(pastSeam.Top, detached.Top);
+
+        // 3. Approaching Monitor 2's right edge snaps cleanly to (5760 + 8*1.5) - winW = 5202 physical px.
+        var nearRightEdge = new System.Drawing.Rectangle(5760 - winW + 2, 120, winW, winH);
+        var snappedRight = DpiCoordinateHelper.SnapPhysicalWindowRectToWorkArea(
+            nearRightEdge, secondaryRightPhys, visualScale, visualScale, snapDistanceDip: 16);
+        Assert.Equal(5760 + 12 - winW, snappedRight.Left);
+        Assert.Equal(winW, snappedRight.Width);
+        Assert.Equal(winH, snappedRight.Height);
+
+        // 4. Negative-coordinate secondary monitor placed to the LEFT of Primary (-1920..0) at 100% scale.
+        var secondaryLeftPhys = new System.Drawing.Rectangle(-1920, 0, 1920, 1040);
+        var nearNegLeftEdge = new System.Drawing.Rectangle(-1915, 100, 380, 500);
+        var snappedNegLeft = DpiCoordinateHelper.SnapPhysicalWindowRectToWorkArea(
+            nearNegLeftEdge, secondaryLeftPhys, visualScaleX: 1.0, visualScaleY: 1.0, snapDistanceDip: 16);
+        Assert.Equal(-1928, snappedNegLeft.Left); // workArea.Left (-1920) - 8
+        Assert.Equal(100, snappedNegLeft.Top);
+
+        // Moving inside the negative-coordinate monitor stays completely free (no clamping to >= 0).
+        var midNegMonitor = new System.Drawing.Rectangle(-1200, 200, 380, 500);
+        var freeNeg = DpiCoordinateHelper.SnapPhysicalWindowRectToWorkArea(
+            midNegMonitor, secondaryLeftPhys, visualScaleX: 1.0, visualScaleY: 1.0, snapDistanceDip: 16);
+        Assert.Equal(-1200, freeNeg.Left);
+        Assert.Equal(200, freeNeg.Top);
+    }
 }
