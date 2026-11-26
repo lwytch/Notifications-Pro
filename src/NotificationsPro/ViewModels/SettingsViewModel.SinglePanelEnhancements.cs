@@ -366,8 +366,10 @@ public partial class SettingsViewModel
                     rule.Animation,
                     rule.BorderMode,
                     rule.OverlayOpacity,
-                    rule.BorderThickness);
-                entry.PropertyChanged += (_, _) => QueueSave();
+                    rule.BorderThickness,
+                    rule.BreakThroughDnd,
+                    isExpanded: false);
+                entry.PropertyChanged += OnRuleEntryPropertyChanged;
                 HighlightKeywordEntries.Add(entry);
             }
 
@@ -380,8 +382,8 @@ public partial class SettingsViewModel
                 ? keywordColor
                 : settings.HighlightColor;
             var isRegex = settings.HighlightKeywordRegexFlags.TryGetValue(keyword, out var flag) && flag;
-            var entry = new KeywordHighlightEntry(keyword, color, isRegex);
-            entry.PropertyChanged += (_, _) => QueueSave();
+            var entry = new KeywordHighlightEntry(keyword, color, isRegex, isExpanded: false);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             HighlightKeywordEntries.Add(entry);
         }
     }
@@ -394,8 +396,8 @@ public partial class SettingsViewModel
         {
             foreach (var rule in settings.MuteRules)
             {
-                var entry = new MuteKeywordEntry(rule.Keyword, rule.IsRegex, rule.Scope, rule.AppFilter);
-                entry.PropertyChanged += (_, _) => QueueSave();
+                var entry = new MuteKeywordEntry(rule.Keyword, rule.IsRegex, rule.Scope, rule.AppFilter, isExpanded: false);
+                entry.PropertyChanged += OnRuleEntryPropertyChanged;
                 MuteKeywordEntries.Add(entry);
             }
 
@@ -405,8 +407,8 @@ public partial class SettingsViewModel
         foreach (var keyword in settings.MuteKeywords)
         {
             var isRegex = settings.MuteKeywordRegexFlags.TryGetValue(keyword, out var flag) && flag;
-            var entry = new MuteKeywordEntry(keyword, isRegex);
-            entry.PropertyChanged += (_, _) => QueueSave();
+            var entry = new MuteKeywordEntry(keyword, isRegex, isExpanded: false);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             MuteKeywordEntries.Add(entry);
         }
     }
@@ -423,8 +425,9 @@ public partial class SettingsViewModel
                 rule.Scope,
                 rule.AppFilter,
                 rule.Action,
-                rule.ReadMode);
-            entry.PropertyChanged += (_, _) => QueueSave();
+                rule.ReadMode,
+                isExpanded: false);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             NarrationRuleEntries.Add(entry);
         }
     }
@@ -447,7 +450,8 @@ public partial class SettingsViewModel
                     ? string.Empty
                     : HighlightBorderModeHelper.Normalize(entry.BorderMode),
                 OverlayOpacity = entry.UseCustomOverlayOpacity ? Math.Clamp(entry.OverlayOpacity, 0.05, 0.80) : null,
-                BorderThickness = entry.UseCustomBorderThickness ? Math.Clamp(entry.BorderThickness, 0.5, 8.0) : null
+                BorderThickness = entry.UseCustomBorderThickness ? Math.Clamp(entry.BorderThickness, 0.5, 8.0) : null,
+                BreakThroughDnd = entry.BreakThroughDnd
             })
             .ToList();
     }
@@ -488,10 +492,13 @@ public partial class SettingsViewModel
         if (string.IsNullOrWhiteSpace(keyword))
             return;
 
-        if (!NarrationRuleEntries.Any(entry => string.Equals(entry.Keyword, keyword, StringComparison.OrdinalIgnoreCase)))
+        if (!NarrationRuleEntries.Any(entry =>
+            string.Equals(entry.Keyword, keyword, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.Scope, NotificationMatchScopeHelper.TitleAndBody, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(entry.AppFilter)))
         {
-            var entry = new NarrationRuleEntry(keyword);
-            entry.PropertyChanged += (_, _) => QueueSave();
+            var entry = new NarrationRuleEntry(keyword, isExpanded: true);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             NarrationRuleEntries.Add(entry);
             QueueSave();
         }
@@ -558,25 +565,14 @@ public partial class SettingsViewModel
 
         BackgroundImageService.EnsureBackgroundsDirExists();
         var destinationDirectory = BackgroundImageService.GetCustomBackgroundsDir();
-        var fileName = Path.GetFileName(dialog.FileName);
-        var destinationPath = Path.Combine(destinationDirectory, fileName);
-
-        try
-        {
-            File.Copy(dialog.FileName, destinationPath, overwrite: true);
-            return destinationPath;
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show(
-                SafeErrorDialogHelper.BuildErrorMessage(
-                    "Could not copy the selected background image",
-                    ex,
-                    "Check that the source image is still available and try again"),
-                "Background Image",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Error);
-            return null;
-        }
+        return TryImportManagedAssetFile(
+            dialog.FileName,
+            destinationDirectory,
+            maxBytes: 15 * 1024 * 1024,
+            assetLabel: "background image",
+            dialogCaption: "Background Image",
+            out var importedPath)
+            ? importedPath
+            : null;
     }
 }

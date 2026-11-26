@@ -17,6 +17,7 @@ namespace NotificationsPro.Services;
 public sealed class SpokenNotificationService : IDisposable
 {
     private const string SystemSpeechVoicePrefix = "sapi:";
+    private const int SystemSpeechAsyncFlag = 1;
     private const int SystemSpeechPurgeBeforeSpeakFlag = 2;
 
     private readonly QueueManager _queueManager;
@@ -29,10 +30,9 @@ public sealed class SpokenNotificationService : IDisposable
     private int _playbackGeneration;
     private bool _isSynthesizing;
     private NotificationItem? _currentItem;
-    private object? _currentSystemSpeechVoice;
+    private CancellationTokenSource? _currentSystemSpeechCts;
     private SpeechSynthesisStream? _currentStream;
     private MediaSource? _currentSource;
-    private bool _wasSpeechEnabled;
     private bool _disposed;
 
     public SpokenNotificationService(QueueManager queueManager, SettingsManager settingsManager, Dispatcher dispatcher)
@@ -50,7 +50,6 @@ public sealed class SpokenNotificationService : IDisposable
         _queueManager.NotificationDisplayed += OnNotificationDisplayed;
         ((INotifyCollectionChanged)_queueManager.VisibleNotifications).CollectionChanged += OnVisibleNotificationsChanged;
         _settingsManager.SettingsChanged += OnSettingsChanged;
-        _wasSpeechEnabled = ShouldUseSpeech();
     }
 
     public static IReadOnlyList<NarrationVoiceOption> GetInstalledVoices()
@@ -130,7 +129,9 @@ public sealed class SpokenNotificationService : IDisposable
         player.Source = source;
         player.Play();
 
-        await playbackCompletion.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        var rate = Math.Clamp(settings.ReadNotificationsAloudRate, 0.5, 6.0);
+        var timeoutSeconds = Math.Clamp(20.0 / rate, 20.0, 45.0);
+        await playbackCompletion.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
     }
 
     private void OnNotificationDisplayed(NotificationItem item)
@@ -182,11 +183,9 @@ public sealed class SpokenNotificationService : IDisposable
             if (_disposed)
                 return;
 
-            var speechEnabled = ShouldUseSpeech();
-            if (!speechEnabled)
+            if (!ShouldUseSpeech())
             {
                 StopCurrentPlayback(clearPending: true);
-                _wasSpeechEnabled = false;
                 return;
             }
 
@@ -200,8 +199,6 @@ public sealed class SpokenNotificationService : IDisposable
 
             if (_currentItem == null && !_isSynthesizing)
                 TryStartNext();
-
-            _wasSpeechEnabled = true;
         });
     }
 
@@ -406,10 +403,10 @@ public sealed class SpokenNotificationService : IDisposable
     {
         _playbackGeneration++;
 
-        if (_currentSystemSpeechVoice != null)
+        if (_currentSystemSpeechCts != null)
         {
-            try { ((dynamic)_currentSystemSpeechVoice).Speak(string.Empty, SystemSpeechPurgeBeforeSpeakFlag); } catch { }
-            _currentSystemSpeechVoice = null;
+            try { _currentSystemSpeechCts.Cancel(); } catch { }
+            _currentSystemSpeechCts = null;
         }
 
         try { _mediaPlayer.Pause(); } catch { }
@@ -439,26 +436,43 @@ public sealed class SpokenNotificationService : IDisposable
         if (voiceObject == null)
             return voices;
 
+        object? tokensObject = null;
         try
         {
             dynamic voice = voiceObject;
-            dynamic tokens = voice.GetVoices();
+            tokensObject = voice.GetVoices();
+            if (tokensObject == null)
+                return voices;
+
+            dynamic tokens = tokensObject;
             var count = (int)tokens.Count;
             for (var index = 0; index < count; index++)
             {
-                dynamic token = tokens.Item(index);
-                var tokenId = SafeString(token.Id);
-                if (string.IsNullOrWhiteSpace(tokenId))
-                    continue;
+                object? tokenObject = null;
+                try
+                {
+                    tokenObject = tokens.Item(index);
+                    if (tokenObject == null)
+                        continue;
 
-                var displayLabel = SafeString(token.GetDescription());
-                if (string.IsNullOrWhiteSpace(displayLabel))
-                    displayLabel = tokenId;
+                    dynamic token = tokenObject;
+                    var tokenId = SafeString(token.Id);
+                    if (string.IsNullOrWhiteSpace(tokenId))
+                        continue;
 
-                voices.Add(new NarrationVoiceOption(
-                    BuildSystemSpeechVoiceId(tokenId),
-                    displayLabel,
-                    string.Empty));
+                    var displayLabel = SafeString(token.GetDescription());
+                    if (string.IsNullOrWhiteSpace(displayLabel))
+                        displayLabel = tokenId;
+
+                    voices.Add(new NarrationVoiceOption(
+                        BuildSystemSpeechVoiceId(tokenId),
+                        displayLabel,
+                        string.Empty));
+                }
+                finally
+                {
+                    ReleaseComObjectSafe(tokenObject);
+                }
             }
         }
         catch
@@ -467,7 +481,8 @@ public sealed class SpokenNotificationService : IDisposable
         }
         finally
         {
-            ReleaseSystemSpeechVoice(voiceObject);
+            ReleaseComObjectSafe(tokensObject);
+            ReleaseComObjectSafe(voiceObject);
         }
 
         return voices;
@@ -512,47 +527,30 @@ public sealed class SpokenNotificationService : IDisposable
         if (!IsSystemSpeechVoiceId(settings.ReadNotificationsAloudVoiceId))
             return false;
 
-        var voiceObject = CreateSystemSpeechVoice();
-        if (voiceObject == null)
-            return false;
+        var cts = new CancellationTokenSource();
+        _currentSystemSpeechCts = cts;
+        var voiceId = settings.ReadNotificationsAloudVoiceId;
+        var rate = settings.ReadNotificationsAloudRate;
+        var volume = settings.ReadNotificationsAloudVolume;
 
-        if (!TryConfigureSystemSpeechVoice(voiceObject, settings))
-        {
-            ReleaseSystemSpeechVoice(voiceObject);
-            return false;
-        }
-
-        _currentSystemSpeechVoice = voiceObject;
-
-        _ = Task.Run(() =>
-        {
-            try
+        _ = SpeakOnDedicatedStaThreadAsync(voiceId, rate, volume, spokenText, cts.Token)
+            .ContinueWith(task =>
             {
-                ((dynamic)voiceObject).Speak(spokenText, 0);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }).ContinueWith(task =>
-        {
-            _dispatcher.InvokeAsync(() =>
-            {
-                HandleSystemSpeechCompletion(item, generation, voiceObject, task.Status == TaskStatus.RanToCompletion && task.Result);
-            });
-        }, TaskScheduler.Default);
+                var succeeded = task.Status == TaskStatus.RanToCompletion && task.Result;
+                _dispatcher.InvokeAsync(() =>
+                {
+                    if (ReferenceEquals(_currentSystemSpeechCts, cts))
+                        _currentSystemSpeechCts = null;
+                    cts.Dispose();
+                    HandleSystemSpeechCompletion(item, generation, succeeded);
+                });
+            }, TaskScheduler.Default);
 
         return true;
     }
 
-    private void HandleSystemSpeechCompletion(NotificationItem item, int generation, object voiceObject, bool completedSuccessfully)
+    private void HandleSystemSpeechCompletion(NotificationItem item, int generation, bool completedSuccessfully)
     {
-        if (ReferenceEquals(_currentSystemSpeechVoice, voiceObject))
-            _currentSystemSpeechVoice = null;
-
-        ReleaseSystemSpeechVoice(voiceObject);
-
         if (_disposed || generation != _playbackGeneration)
         {
             if (ReferenceEquals(_currentItem, item))
@@ -572,24 +570,77 @@ public sealed class SpokenNotificationService : IDisposable
 
     private static async Task PlaySystemSpeechPreviewAsync(AppSettings settings, string previewText)
     {
-        var voiceObject = CreateSystemSpeechVoice();
-        if (voiceObject == null)
-            throw new InvalidOperationException("Desktop speech voices are not available on this machine.");
+        var rate = Math.Clamp(settings.ReadNotificationsAloudRate, 0.5, 6.0);
+        var timeoutSeconds = Math.Clamp(20.0 / rate, 20.0, 45.0);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+        var succeeded = await SpeakOnDedicatedStaThreadAsync(
+            settings.ReadNotificationsAloudVoiceId,
+            settings.ReadNotificationsAloudRate,
+            settings.ReadNotificationsAloudVolume,
+            previewText,
+            cts.Token);
 
-        if (!TryConfigureSystemSpeechVoice(voiceObject, settings))
-        {
-            ReleaseSystemSpeechVoice(voiceObject);
-            throw new InvalidOperationException("The selected desktop voice is no longer available.");
-        }
+        if (!succeeded && !cts.IsCancellationRequested)
+            throw new InvalidOperationException("The selected desktop speech voice is unavailable on this machine.");
+    }
 
-        try
+    private static Task<bool> SpeakOnDedicatedStaThreadAsync(
+        string voiceId,
+        double rate,
+        double volume,
+        string spokenText,
+        CancellationToken cancellationToken)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var staThread = new Thread(() =>
         {
-            await Task.Run(() => ((dynamic)voiceObject).Speak(previewText, 0));
-        }
-        finally
+            object? voiceObject = null;
+            try
+            {
+                voiceObject = CreateSystemSpeechVoice();
+                if (voiceObject == null || !TryConfigureSystemSpeechVoice(voiceObject, voiceId, rate, volume))
+                {
+                    tcs.TrySetResult(false);
+                    return;
+                }
+
+                dynamic voice = voiceObject;
+                voice.Speak(spokenText, SystemSpeechAsyncFlag);
+
+                while (true)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        try { voice.Speak(string.Empty, SystemSpeechPurgeBeforeSpeakFlag); } catch { }
+                        tcs.TrySetResult(false);
+                        return;
+                    }
+
+                    if ((bool)voice.WaitUntilDone(100))
+                    {
+                        tcs.TrySetResult(true);
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+                tcs.TrySetResult(false);
+            }
+            finally
+            {
+                ReleaseComObjectSafe(voiceObject);
+            }
+        })
         {
-            ReleaseSystemSpeechVoice(voiceObject);
-        }
+            IsBackground = true,
+            Name = "NotificationsPro-SapiSpeech"
+        };
+
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        return tcs.Task;
     }
 
     private static object? CreateSystemSpeechVoice()
@@ -605,30 +656,54 @@ public sealed class SpokenNotificationService : IDisposable
         }
     }
 
-    private static bool TryConfigureSystemSpeechVoice(object voiceObject, AppSettings settings)
+    private static bool TryConfigureSystemSpeechVoice(object voiceObject, string? voiceId, double rate, double volume)
     {
+        object? tokensObject = null;
         try
         {
             dynamic voice = voiceObject;
-            var storedVoiceId = settings.ReadNotificationsAloudVoiceId?.Trim() ?? string.Empty;
+            var storedVoiceId = voiceId?.Trim() ?? string.Empty;
+            if (!IsSystemSpeechVoiceId(storedVoiceId))
+                return false;
+
             var tokenId = storedVoiceId[SystemSpeechVoicePrefix.Length..];
-            dynamic tokens = voice.GetVoices();
+            tokensObject = voice.GetVoices();
+            if (tokensObject == null)
+                return false;
+
+            dynamic tokens = tokensObject;
             var count = (int)tokens.Count;
             for (var index = 0; index < count; index++)
             {
-                dynamic token = tokens.Item(index);
-                if (!string.Equals(SafeString(token.Id), tokenId, StringComparison.OrdinalIgnoreCase))
-                    continue;
+                object? tokenObject = null;
+                try
+                {
+                    tokenObject = tokens.Item(index);
+                    if (tokenObject == null)
+                        continue;
 
-                voice.Voice = token;
-                voice.Rate = MapSystemSpeechRate(settings.ReadNotificationsAloudRate);
-                voice.Volume = (int)Math.Round(Math.Clamp(settings.ReadNotificationsAloudVolume, 0.0, 1.0) * 100.0);
-                return true;
+                    dynamic token = tokenObject;
+                    if (!string.Equals(SafeString(token.Id), tokenId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    voice.Voice = token;
+                    voice.Rate = MapSystemSpeechRate(rate);
+                    voice.Volume = (int)Math.Round(Math.Clamp(volume, 0.0, 1.0) * 100.0);
+                    return true;
+                }
+                finally
+                {
+                    ReleaseComObjectSafe(tokenObject);
+                }
             }
         }
         catch
         {
             return false;
+        }
+        finally
+        {
+            ReleaseComObjectSafe(tokensObject);
         }
 
         return false;
@@ -653,15 +728,15 @@ public sealed class SpokenNotificationService : IDisposable
     private static string SafeString(object? value)
         => value?.ToString()?.Trim() ?? string.Empty;
 
-    private static void ReleaseSystemSpeechVoice(object? voiceObject)
+    private static void ReleaseComObjectSafe(object? comObject)
     {
-        if (voiceObject == null)
+        if (comObject == null)
             return;
 
         try
         {
-            if (Marshal.IsComObject(voiceObject))
-                Marshal.FinalReleaseComObject(voiceObject);
+            if (Marshal.IsComObject(comObject))
+                Marshal.FinalReleaseComObject(comObject);
         }
         catch
         {

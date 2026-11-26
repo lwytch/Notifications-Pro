@@ -16,10 +16,21 @@ namespace NotificationsPro.Services;
 /// </summary>
 public class QueueManager : BaseViewModel
 {
+    private sealed class ExpiryTimerState
+    {
+        public DispatcherTimer? ActiveTimer { get; set; }
+        public DispatcherTimer? RemoveTimer { get; set; }
+        public TimeSpan Remaining { get; set; }
+        public DateTime StartedAtUtc { get; set; }
+        public bool IsPaused { get; set; }
+        public bool IsExpiring { get; set; }
+    }
+
     private readonly SettingsManager _settingsManager;
     private readonly ObservableCollection<NotificationItem> _visibleNotifications = new();
-    private readonly Dictionary<NotificationItem, DispatcherTimer> _expiryTimers = new();
+    private readonly Dictionary<NotificationItem, ExpiryTimerState> _expiryTimers = new();
     private readonly List<DateTime> _recentNotificationTimes = new();
+    private bool _timersPaused;
 
     /// <summary>
     /// App names seen this session (RAM only, never persisted). Used by Settings UI for mute toggles.
@@ -74,9 +85,6 @@ public class QueueManager : BaseViewModel
 
     public void AddNotification(string appName, string title, string body)
     {
-        if (_settingsManager.Settings.NotificationsPaused)
-            return;
-
         appName = appName?.Trim() ?? string.Empty;
         title = title?.Trim() ?? string.Empty;
         body = body?.Trim() ?? string.Empty;
@@ -85,12 +93,18 @@ public class QueueManager : BaseViewModel
         if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body))
             return;
 
-        // Check quiet hours
-        if (IsInQuietHours())
-            return;
+        var settings = _settingsManager.Settings;
+
+        // Check Pause / Focus Mode and Quiet Hours, allowing opt-in BreakThroughDnd highlight rules through.
+        if (settings.NotificationsPaused || IsInQuietHours())
+        {
+            var breakThroughRule = NotificationRuleMatcher.FindBreakThroughHighlightRule(
+                settings.HighlightRules, appName, title, body);
+            if (breakThroughRule == null)
+                return;
+        }
 
         // Check per-app mute
-        var settings = _settingsManager.Settings;
         if (!string.IsNullOrWhiteSpace(appName) &&
             settings.MutedApps.Contains(appName, StringComparer.OrdinalIgnoreCase))
             return;
@@ -116,7 +130,7 @@ public class QueueManager : BaseViewModel
         }
 
         // Track for burst rate (clean up stale entries to prevent unbounded growth)
-        var burstWindow = TimeSpan.FromSeconds(Math.Max(10, _settingsManager.Settings.BurstLimitWindowSeconds));
+        var burstWindow = TimeSpan.FromSeconds(Math.Max(10, settings.BurstLimitWindowSeconds));
         var burstCutoff = DateTime.Now - burstWindow;
         _recentNotificationTimes.RemoveAll(t => t < burstCutoff);
         _recentNotificationTimes.Add(DateTime.Now);
@@ -150,20 +164,25 @@ public class QueueManager : BaseViewModel
             return;
 
         var settings = _settingsManager.Settings;
-        var item = new NotificationItem(appName, title, body);
-        item.IsLocalPreview = true;
+        var item = new NotificationItem(appName, title, body)
+        {
+            IsLocalPreview = true,
+            PreviewHighlightColorOverride = string.IsNullOrWhiteSpace(highlightColor) ? null : highlightColor.Trim(),
+            PreviewHighlightAnimationOverride = string.IsNullOrWhiteSpace(highlightAnimation) ? null : HighlightAnimationHelper.Normalize(highlightAnimation),
+            PreviewHighlightOverlayOpacityOverride = highlightOverlayOpacity,
+            PreviewHighlightBorderModeOverride = string.IsNullOrWhiteSpace(highlightBorderMode) ? null : HighlightBorderModeHelper.Normalize(highlightBorderMode),
+            PreviewHighlightBorderThicknessOverride = highlightBorderThickness
+        };
         ApplyVisualSettings(item, settings);
         item.IsHighlighted = isHighlighted;
         if (isHighlighted)
         {
-            item.HighlightColor = string.IsNullOrWhiteSpace(highlightColor) ? settings.HighlightColor : highlightColor.Trim();
-            item.HighlightAnimation = string.IsNullOrWhiteSpace(highlightAnimation)
-                ? settings.HighlightAnimation
-                : HighlightAnimationHelper.Normalize(highlightAnimation);
-            item.HighlightOverlayOpacity = highlightOverlayOpacity ?? settings.HighlightOverlayOpacity;
+            item.HighlightColor = item.PreviewHighlightColorOverride ?? settings.HighlightColor;
+            item.HighlightAnimation = item.PreviewHighlightAnimationOverride ?? settings.HighlightAnimation;
+            item.HighlightOverlayOpacity = item.PreviewHighlightOverlayOpacityOverride ?? settings.HighlightOverlayOpacity;
             item.HighlightCardBorderThickness = BuildHighlightCardBorderThickness(
-                string.IsNullOrWhiteSpace(highlightBorderMode) ? settings.HighlightBorderMode : HighlightBorderModeHelper.Normalize(highlightBorderMode),
-                highlightBorderThickness ?? settings.HighlightBorderThickness);
+                item.PreviewHighlightBorderModeOverride ?? settings.HighlightBorderMode,
+                item.PreviewHighlightBorderThicknessOverride ?? settings.HighlightBorderThickness);
         }
         else
         {
@@ -187,6 +206,21 @@ public class QueueManager : BaseViewModel
         return Math.Max(newlines, wrapEstimate);
     }
 
+    internal TimeSpan? GetRemainingExpiryForTesting(NotificationItem item)
+    {
+        if (!_expiryTimers.TryGetValue(item, out var state))
+            return null;
+
+        if (state.IsExpiring)
+            return TimeSpan.Zero;
+
+        if (state.IsPaused)
+            return state.Remaining;
+
+        var elapsed = DateTime.UtcNow - state.StartedAtUtc;
+        return state.Remaining > elapsed ? state.Remaining - elapsed : TimeSpan.Zero;
+    }
+
     private void StartExpiryTimer(NotificationItem item)
     {
         var settings = _settingsManager.Settings;
@@ -196,7 +230,7 @@ public class QueueManager : BaseViewModel
             return;
 
         // Calculate effective duration
-        double durationSeconds = settings.NotificationDuration;
+        double durationSeconds = Math.Max(0.25, settings.NotificationDuration);
         if (settings.AutoDurationEnabled)
         {
             var lines = EstimateLineCount(item.Body);
@@ -205,14 +239,39 @@ public class QueueManager : BaseViewModel
         }
 
         var duration = TimeSpan.FromSeconds(durationSeconds);
-        var animDuration = settings.AnimationsEnabled
-            ? TimeSpan.FromMilliseconds(settings.AnimationDurationMs)
-            : TimeSpan.Zero;
+        var state = new ExpiryTimerState
+        {
+            Remaining = duration,
+            StartedAtUtc = DateTime.UtcNow,
+            IsPaused = _timersPaused
+        };
 
-        var timer = new DispatcherTimer { Interval = duration };
+        _expiryTimers[item] = state;
+
+        if (!_timersPaused)
+            ArmExpiryTimer(item, state, duration);
+    }
+
+    private void ArmExpiryTimer(NotificationItem item, ExpiryTimerState state, TimeSpan interval)
+    {
+        state.ActiveTimer?.Stop();
+
+        var effectiveInterval = interval > TimeSpan.FromMilliseconds(50)
+            ? interval
+            : TimeSpan.FromMilliseconds(50);
+
+        var timer = new DispatcherTimer { Interval = effectiveInterval };
         timer.Tick += (_, _) =>
         {
             timer.Stop();
+            state.ActiveTimer = null;
+            state.IsExpiring = true;
+            state.Remaining = TimeSpan.Zero;
+
+            var settings = _settingsManager.Settings;
+            var animDuration = settings.AnimationsEnabled
+                ? TimeSpan.FromMilliseconds(Math.Max(0, settings.AnimationDurationMs))
+                : TimeSpan.Zero;
 
             if (animDuration <= TimeSpan.Zero)
             {
@@ -228,50 +287,86 @@ public class QueueManager : BaseViewModel
             removeTimer.Tick += (_, _) =>
             {
                 removeTimer.Stop();
+                state.RemoveTimer = null;
                 RemoveNotification(item);
             };
+            state.RemoveTimer = removeTimer;
             removeTimer.Start();
         };
 
-        _expiryTimers[item] = timer;
+        state.ActiveTimer = timer;
+        state.StartedAtUtc = DateTime.UtcNow;
         timer.Start();
+    }
+
+    private void CancelTimers(NotificationItem item)
+    {
+        if (!_expiryTimers.TryGetValue(item, out var state))
+            return;
+
+        state.ActiveTimer?.Stop();
+        state.ActiveTimer = null;
+        state.RemoveTimer?.Stop();
+        state.RemoveTimer = null;
+        _expiryTimers.Remove(item);
     }
 
     private void RemoveNotification(NotificationItem item)
     {
+        CancelTimers(item);
         _visibleNotifications.Remove(item);
-        _expiryTimers.Remove(item);
         ResetOverflowSummaryIfQueueCleared();
     }
 
     public void DismissNotification(NotificationItem item)
     {
-        if (_expiryTimers.TryGetValue(item, out var timer))
-        {
-            timer.Stop();
-            _expiryTimers.Remove(item);
-        }
-
+        CancelTimers(item);
         _visibleNotifications.Remove(item);
         ResetOverflowSummaryIfQueueCleared();
     }
 
     public void PauseAllTimers()
     {
-        foreach (var timer in _expiryTimers.Values)
-            timer.Stop();
+        _timersPaused = true;
+        var now = DateTime.UtcNow;
+
+        foreach (var state in _expiryTimers.Values)
+        {
+            if (state.IsExpiring || state.IsPaused)
+                continue;
+
+            state.ActiveTimer?.Stop();
+            var elapsed = now - state.StartedAtUtc;
+            state.Remaining = state.Remaining > elapsed
+                ? state.Remaining - elapsed
+                : TimeSpan.FromMilliseconds(50);
+            state.IsPaused = true;
+        }
     }
 
     public void ResumeAllTimers()
     {
-        foreach (var timer in _expiryTimers.Values)
-            timer.Start();
+        _timersPaused = false;
+
+        foreach (var kvp in _expiryTimers.ToList())
+        {
+            var item = kvp.Key;
+            var state = kvp.Value;
+            if (state.IsExpiring || !state.IsPaused)
+                continue;
+
+            state.IsPaused = false;
+            ArmExpiryTimer(item, state, state.Remaining);
+        }
     }
 
     public void ClearAll()
     {
-        foreach (var timer in _expiryTimers.Values)
-            timer.Stop();
+        foreach (var state in _expiryTimers.Values)
+        {
+            state.ActiveTimer?.Stop();
+            state.RemoveTimer?.Stop();
+        }
         _expiryTimers.Clear();
         _visibleNotifications.Clear();
         OverflowCount = 0;
@@ -349,6 +444,9 @@ public class QueueManager : BaseViewModel
 
     private static void ApplyNarrationRule(NotificationItem item, AppSettings settings)
     {
+        item.ReadAloudEnabledOverride = null;
+        item.ReadAloudModeOverride = string.Empty;
+
         var rule = NotificationRuleMatcher.FindMatchingNarrationRule(
             settings.NarrationRules,
             item.AppName,
@@ -428,7 +526,8 @@ public class QueueManager : BaseViewModel
     private void OnSettingsChanged()
     {
         ReorderByConfiguredDirection();
-        ReapplyVisibleNotificationHighlights();
+        ReapplyVisibleNotificationsFromSettings();
+        SyncExpiryTimersWithPersistenceSetting();
 
         var maxVisible = Math.Clamp(_settingsManager.Settings.MaxVisibleNotifications, 1, AppSettings.MaxVisibleNotificationsUpperBound);
         while (_visibleNotifications.Count > maxVisible)
@@ -437,16 +536,32 @@ public class QueueManager : BaseViewModel
                 ? _visibleNotifications.Count - 1
                 : 0;
             var oldest = _visibleNotifications[oldestIndex];
-            if (_expiryTimers.TryGetValue(oldest, out var timer))
-            {
-                timer.Stop();
-                _expiryTimers.Remove(oldest);
-            }
-
+            CancelTimers(oldest);
             _visibleNotifications.RemoveAt(oldestIndex);
         }
 
         ResetOverflowSummaryIfQueueCleared();
+    }
+
+    private void SyncExpiryTimersWithPersistenceSetting()
+    {
+        if (_settingsManager.Settings.PersistentNotifications)
+        {
+            foreach (var kvp in _expiryTimers.ToList())
+            {
+                if (kvp.Value.IsExpiring)
+                    continue;
+
+                CancelTimers(kvp.Key);
+            }
+            return;
+        }
+
+        foreach (var item in _visibleNotifications)
+        {
+            if (!item.IsExpiring && !_expiryTimers.ContainsKey(item))
+                StartExpiryTimer(item);
+        }
     }
 
     private void ReorderByConfiguredDirection()
@@ -491,12 +606,7 @@ public class QueueManager : BaseViewModel
         {
             foreach (var old in _visibleNotifications.ToList())
             {
-                if (_expiryTimers.TryGetValue(old, out var existingTimer))
-                {
-                    existingTimer.Stop();
-                    _expiryTimers.Remove(old);
-                }
-
+                CancelTimers(old);
                 _visibleNotifications.Remove(old);
             }
 
@@ -562,7 +672,32 @@ public class QueueManager : BaseViewModel
     private void ApplyHighlightState(NotificationItem item, AppSettings settings)
     {
         if (item.IsLocalPreview && item.IsHighlighted)
+        {
+            var matchedPreviewRule = NotificationRuleMatcher.FindMatchingHighlightRule(settings.HighlightRules, item.AppName, item.Title, item.Body);
+            if (matchedPreviewRule != null)
+            {
+                ApplyResolvedHighlightState(
+                    item,
+                    settings,
+                    string.IsNullOrWhiteSpace(matchedPreviewRule.Color) ? (item.PreviewHighlightColorOverride ?? settings.HighlightColor) : matchedPreviewRule.Color,
+                    string.IsNullOrWhiteSpace(matchedPreviewRule.Animation) ? (item.PreviewHighlightAnimationOverride ?? settings.HighlightAnimation) : matchedPreviewRule.Animation,
+                    matchedPreviewRule.OverlayOpacity ?? item.PreviewHighlightOverlayOpacityOverride ?? settings.HighlightOverlayOpacity,
+                    string.IsNullOrWhiteSpace(matchedPreviewRule.BorderMode) ? (item.PreviewHighlightBorderModeOverride ?? settings.HighlightBorderMode) : matchedPreviewRule.BorderMode,
+                    matchedPreviewRule.BorderThickness ?? item.PreviewHighlightBorderThicknessOverride ?? settings.HighlightBorderThickness);
+            }
+            else
+            {
+                ApplyResolvedHighlightState(
+                    item,
+                    settings,
+                    item.PreviewHighlightColorOverride ?? settings.HighlightColor,
+                    item.PreviewHighlightAnimationOverride ?? settings.HighlightAnimation,
+                    item.PreviewHighlightOverlayOpacityOverride ?? settings.HighlightOverlayOpacity,
+                    item.PreviewHighlightBorderModeOverride ?? settings.HighlightBorderMode,
+                    item.PreviewHighlightBorderThicknessOverride ?? settings.HighlightBorderThickness);
+            }
             return;
+        }
 
         var matchedRule = NotificationRuleMatcher.FindMatchingHighlightRule(settings.HighlightRules, item.AppName, item.Title, item.Body);
         if (matchedRule != null)
@@ -606,11 +741,15 @@ public class QueueManager : BaseViewModel
         item.HighlightCardBorderThickness = BuildHighlightCardBorderThickness(settings.HighlightBorderMode, settings.HighlightBorderThickness);
     }
 
-    private void ReapplyVisibleNotificationHighlights()
+    private void ReapplyVisibleNotificationsFromSettings()
     {
         var settings = _settingsManager.Settings;
         foreach (var notification in _visibleNotifications)
+        {
+            ApplyVisualSettings(notification, settings);
+            ApplyNarrationRule(notification, settings);
             ApplyHighlightState(notification, settings);
+        }
     }
 
     private void RemoveOldestVisibleNotification()
@@ -622,12 +761,7 @@ public class QueueManager : BaseViewModel
             ? _visibleNotifications.Count - 1
             : 0;
         var oldest = _visibleNotifications[oldestIndex];
-        if (_expiryTimers.TryGetValue(oldest, out var timer))
-        {
-            timer.Stop();
-            _expiryTimers.Remove(oldest);
-        }
-
+        CancelTimers(oldest);
         _visibleNotifications.RemoveAt(oldestIndex);
     }
 
@@ -654,7 +788,7 @@ public class QueueManager : BaseViewModel
         return normalizedMode switch
         {
             HighlightBorderModeHelper.NoBorder => new Thickness(0),
-            HighlightBorderModeHelper.AccentSideOnly => new Thickness(0, normalizedThickness, normalizedThickness, normalizedThickness),
+            HighlightBorderModeHelper.AccentSideOnly => new Thickness(normalizedThickness, 0, 0, 0),
             _ => new Thickness(normalizedThickness)
         };
     }

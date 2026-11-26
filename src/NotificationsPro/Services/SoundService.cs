@@ -95,11 +95,6 @@ public static class SoundService
     {
         try
         {
-            using var labelKey = Registry.CurrentUser.OpenSubKey(
-                $@"AppEvents\EventLabels\{eventName}", writable: false)
-                ?? Registry.LocalMachine.OpenSubKey(
-                $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\{eventName}", writable: false);
-
             // EventLabels stores the display name as the default value
             using var labelsRoot = Registry.CurrentUser.OpenSubKey(
                 $@"AppEvents\EventLabels\{eventName}", writable: false);
@@ -140,17 +135,18 @@ public static class SoundService
         PlayWav(wavPath);
     }
 
-    /// <summary>Plays a WAV file by path. "None" or empty string = no sound.</summary>
+    /// <summary>Plays a trusted Windows registry sound or managed custom WAV file. "None" or empty = no sound.</summary>
     public static void PlayWav(string? wavPath)
     {
-        if (string.IsNullOrWhiteSpace(wavPath) || wavPath == "None") return;
+        var normalized = AppSettingsAssetPathHelper.NormalizeSoundReference(wavPath);
+        if (string.IsNullOrWhiteSpace(normalized) || string.Equals(normalized, "None", StringComparison.OrdinalIgnoreCase))
+            return;
 
-        var expanded = Environment.ExpandEnvironmentVariables(wavPath);
         try
         {
-            if (File.Exists(expanded))
+            if (File.Exists(normalized))
             {
-                using var player = new SoundPlayer(expanded);
+                using var player = new SoundPlayer(normalized);
                 player.Play();
             }
         }

@@ -20,7 +20,7 @@ namespace NotificationsPro.Services;
 /// Privacy: only notification IDs (system uint) or transient automation elements are
 /// accessed. No notification content is stored beyond QueueManager's in-memory queue.
 /// </summary>
-public class NotificationListener
+public class NotificationListener : IDisposable
 {
     private readonly QueueManager _queueManager;
     private readonly Dispatcher _dispatcher;
@@ -29,12 +29,14 @@ public class NotificationListener
 
     // WinRT API
     private UserNotificationListener? _listener;
+    private readonly object _seenIdsGate = new();
     private readonly HashSet<uint> _seenIds = new();
     private DispatcherTimer? _pollTimer;
     private bool _isPolling;
 
     // Accessibility fallback
-    private IntPtr _winEventHook;
+    private IntPtr _winEventShowHook;
+    private IntPtr _winEventNameChangeHook;
     private WinEventDelegate? _winEventDelegate; // prevent GC collection
     private DispatcherTimer? _accessibilityStatusTimer;
     private readonly object _accessibilityGate = new();
@@ -43,10 +45,6 @@ public class NotificationListener
     private int _accessibilityEventCount;
     private int _accessibilityCandidateCount;
 
-    // WinRT auto-retry
-    private DispatcherTimer? _winrtRetryTimer;
-    private int _winrtRetryCount;
-
     // Shell host process ID cache (lock-free — only accessed from dispatcher thread)
     // Avoids expensive Process.GetProcessById on every accessibility event
     private readonly Dictionary<uint, (bool IsShellHost, DateTime CachedAt)> _shellHostCache = new();
@@ -54,6 +52,7 @@ public class NotificationListener
 
     // Shared state
     private bool _isRunning;
+    private bool _disposed;
     private int _pollCount;
     private int _capturedCount;
 
@@ -191,8 +190,11 @@ public class NotificationListener
         try
         {
             var notifications = await _listener.GetNotificationsAsync(NotificationKinds.Toast);
-            foreach (var notification in notifications)
-                _seenIds.Add(notification.Id);
+            lock (_seenIdsGate)
+            {
+                foreach (var notification in notifications)
+                    _seenIds.Add(notification.Id);
+            }
 
             StatusMessage = $"Seeded {notifications.Count} — polling started";
             StatusChanged?.Invoke();
@@ -211,7 +213,50 @@ public class NotificationListener
     private void OnNotificationChanged(UserNotificationListener sender, UserNotificationChangedEventArgs args)
     {
         if (args.ChangeKind != UserNotificationChangedKind.Added) return;
-        _dispatcher.InvokeAsync(async () => await ProcessNewNotificationAsync(args.UserNotificationId));
+
+        var notificationId = args.UserNotificationId;
+        lock (_seenIdsGate)
+        {
+            if (_seenIds.Contains(notificationId))
+                return;
+        }
+
+        // Fast path: fetch the single notification synchronously on the WinRT callback thread
+        // and remove it immediately when SuppressToastPopups is enabled, minimizing any flash
+        // compared to dispatching to the UI thread and enumerating all notifications.
+        try
+        {
+            var directNotification = sender.GetNotification(notificationId);
+            if (directNotification != null)
+            {
+                bool added;
+                lock (_seenIdsGate)
+                {
+                    added = _seenIds.Add(notificationId);
+                }
+
+                if (added)
+                {
+                    var extracted = TryExtractAndSuppressWinRT(directNotification, sender);
+                    if (extracted.HasValue)
+                    {
+                        var fields = extracted.Value;
+                        _dispatcher.InvokeAsync(() =>
+                        {
+                            _capturedCount++;
+                            _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
+                        });
+                    }
+                }
+                return;
+            }
+        }
+        catch
+        {
+            // Fall through to async GetNotificationsAsync fallback below.
+        }
+
+        _dispatcher.InvokeAsync(async () => await ProcessNewNotificationAsync(notificationId));
     }
 
     private async Task PollForNewNotificationsAsync()
@@ -226,9 +271,14 @@ public class NotificationListener
 
             foreach (var notification in notifications)
             {
-                if (!_seenIds.Contains(notification.Id))
+                bool isNew;
+                lock (_seenIdsGate)
                 {
-                    _seenIds.Add(notification.Id);
+                    isNew = _seenIds.Add(notification.Id);
+                }
+
+                if (isNew)
+                {
                     _capturedCount++;
                     ExtractAndForwardWinRT(notification);
                 }
@@ -237,8 +287,7 @@ public class NotificationListener
             StatusMessage = $"WinRT — {_capturedCount} captured, {notifications.Count} in system (poll #{_pollCount})";
             StatusChanged?.Invoke();
 
-            if (_seenIds.Count > 5000)
-                TrimSeenIds();
+            TrimSeenIdsIfNeeded();
         }
         catch (Exception ex)
         {
@@ -252,9 +301,12 @@ public class NotificationListener
 
     private async Task ProcessNewNotificationAsync(uint notificationId)
     {
-        if (_seenIds.Contains(notificationId)) return;
-        _seenIds.Add(notificationId);
         if (_listener == null) return;
+        lock (_seenIdsGate)
+        {
+            if (_seenIds.Contains(notificationId))
+                return;
+        }
 
         try
         {
@@ -262,20 +314,31 @@ public class NotificationListener
             var notification = notifications.FirstOrDefault(n => n.Id == notificationId);
             if (notification != null)
             {
-                _capturedCount++;
-                ExtractAndForwardWinRT(notification);
+                bool added;
+                lock (_seenIdsGate)
+                {
+                    added = _seenIds.Add(notificationId);
+                }
+
+                if (added)
+                {
+                    _capturedCount++;
+                    ExtractAndForwardWinRT(notification);
+                }
             }
         }
         catch { }
     }
 
-    private void ExtractAndForwardWinRT(UserNotification notification)
+    private (string AppName, string Title, string Body)? TryExtractAndSuppressWinRT(
+        UserNotification notification,
+        UserNotificationListener? listener)
     {
         try
         {
             var toastBinding = notification.Notification.Visual.GetBinding(
                 KnownNotificationBindings.ToastGeneric);
-            if (toastBinding == null) return;
+            if (toastBinding == null) return null;
 
             var textElements = toastBinding.GetTextElements();
             var texts = textElements
@@ -287,28 +350,42 @@ public class NotificationListener
             var appName = NormalizeText(notification.AppInfo?.DisplayInfo?.DisplayName ?? string.Empty);
             var fields = BuildNotificationFields(texts, appName, assumeLeadingAppNameWhenUnknown: false);
             if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
-                return;
+                return null;
 
-            // Suppress the Windows toast popup before forwarding to the overlay so the system
-            // toast has less chance to flash first. The notification payload has already been
-            // captured into memory at this point, so forwarding can still succeed even if
-            // Windows removes the toast immediately.
-            if (_settingsManager.Settings.SuppressToastPopups && _listener != null)
+            // Suppress the Windows toast popup immediately once text is in RAM so the system
+            // banner has the smallest possible chance to flash on screen.
+            if (_settingsManager.Settings.SuppressToastPopups && listener != null)
             {
-                try { _listener.RemoveNotification(notification.Id); } catch { }
+                try { listener.RemoveNotification(notification.Id); } catch { }
             }
 
-            _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
+            return fields;
         }
-        catch { }
+        catch
+        {
+            return null;
+        }
     }
 
-    private void TrimSeenIds()
+    private void ExtractAndForwardWinRT(UserNotification notification)
     {
-        if (_seenIds.Count <= 1000) return;
-        var kept = _seenIds.OrderByDescending(id => id).Take(1000).ToHashSet();
-        _seenIds.Clear();
-        foreach (var id in kept) _seenIds.Add(id);
+        var extracted = TryExtractAndSuppressWinRT(notification, _listener);
+        if (extracted.HasValue)
+        {
+            var fields = extracted.Value;
+            _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
+        }
+    }
+
+    private void TrimSeenIdsIfNeeded()
+    {
+        lock (_seenIdsGate)
+        {
+            if (_seenIds.Count <= 5000) return;
+            var kept = _seenIds.OrderByDescending(id => id).Take(1000).ToHashSet();
+            _seenIds.Clear();
+            foreach (var id in kept) _seenIds.Add(id);
+        }
     }
 
     // ========================
@@ -321,16 +398,22 @@ public class NotificationListener
         IsAccessGranted = false;
         _isRunning = true;
 
-        // SetWinEventHook must be called on a thread with a message loop.
-        // The WPF dispatcher thread qualifies.
+        // Register separate hooks for SHOW and NAMECHANGE instead of the entire 0x8002..0x800C range,
+        // avoiding EVENT_OBJECT_LOCATIONCHANGE / VALUECHANGE / FOCUS floods on the UI thread.
         _winEventDelegate = OnWinEvent;
-        _winEventHook = SetWinEventHook(
-            EVENT_OBJECT_SHOW, EVENT_OBJECT_NAMECHANGE,
+        const uint hookFlags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+        _winEventShowHook = SetWinEventHook(
+            EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW,
             IntPtr.Zero, _winEventDelegate,
-            0, 0, // all processes, all threads
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+            0, 0,
+            hookFlags);
+        _winEventNameChangeHook = SetWinEventHook(
+            EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE,
+            IntPtr.Zero, _winEventDelegate,
+            0, 0,
+            hookFlags);
 
-        if (_winEventHook != IntPtr.Zero)
+        if (_winEventShowHook != IntPtr.Zero || _winEventNameChangeHook != IntPtr.Zero)
         {
             StartAccessibilityStatusTimer();
             UpdateAccessibilityStatus(string.IsNullOrWhiteSpace(statusPrefix)
@@ -350,14 +433,15 @@ public class NotificationListener
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
     {
         if (!_isRunning || hwnd == IntPtr.Zero) return;
+        if (eventType != EVENT_OBJECT_SHOW && eventType != EVENT_OBJECT_NAMECHANGE) return;
         Interlocked.Increment(ref _accessibilityEventCount);
+
+        // Toast hosting windows live under ShellExperienceHost / StartMenuExperienceHost / ShellHost.
+        if (!IsShellHostWindow(hwnd)) return;
 
         var classNameBuilder = new StringBuilder(256);
         if (GetClassName(hwnd, classNameBuilder, classNameBuilder.Capacity) > 0)
             _lastAccessibilityClassName = classNameBuilder.ToString();
-
-        // Toast hosting windows live under ShellExperienceHost / StartMenuExperienceHost.
-        if (!IsShellHostWindow(hwnd)) return;
 
         // Keep a size-based filter to avoid scanning large host windows.
         if (!GetWindowRect(hwnd, out var rect)) return;
@@ -511,6 +595,12 @@ public class NotificationListener
         if (fieldsToDispatch.Count == 0)
             return;
 
+        // Best-effort dismissal in accessibility mode when Suppress Toast Popups is enabled:
+        // Windows has already drawn the toast before UI Automation can read it, so invoking its
+        // Dismiss/Close button immediately after extraction shortens duplicate visibility.
+        if (_settingsManager.Settings.SuppressToastPopups)
+            TryDismissAccessibilityToast(element);
+
         _dispatcher.InvokeAsync(() =>
         {
             foreach (var fields in fieldsToDispatch)
@@ -523,6 +613,38 @@ public class NotificationListener
             }
             UpdateAccessibilityStatus();
         });
+    }
+
+    private static void TryDismissAccessibilityToast(AutomationElement element)
+    {
+        try
+        {
+            var buttonCondition = new PropertyCondition(
+                AutomationElement.ControlTypeProperty, ControlType.Button);
+            var buttons = element.FindAll(TreeScope.Descendants, buttonCondition);
+            foreach (AutomationElement button in buttons)
+            {
+                var name = NormalizeText(button.Current.Name);
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                if (name.Equals("Dismiss", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Close", StringComparison.OrdinalIgnoreCase)
+                    || name.Contains("Dismiss", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (button.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern)
+                        && pattern is InvokePattern invoke)
+                    {
+                        invoke.Invoke();
+                        return;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore stale/unsupported UIA elements — dismissal is best-effort only.
+        }
     }
 
     internal static List<(string AppName, string Title, string Body)> SplitCombinedBrowserToasts(IReadOnlyList<string> texts)
@@ -626,7 +748,8 @@ public class NotificationListener
         {
             using var process = Process.GetProcessById((int)processId);
             isShellHost = process.ProcessName.Equals("ShellExperienceHost", StringComparison.OrdinalIgnoreCase)
-                || process.ProcessName.Equals("StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase);
+                || process.ProcessName.Equals("StartMenuExperienceHost", StringComparison.OrdinalIgnoreCase)
+                || process.ProcessName.Equals("ShellHost", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
@@ -792,7 +915,8 @@ public class NotificationListener
         if (_listener != null)
             _listener.NotificationChanged -= OnNotificationChanged;
 
-        _seenIds.Clear();
+        lock (_seenIdsGate)
+            _seenIds.Clear();
         _isRunning = false;
         _usingAccessibility = false;
         IsAccessGranted = false;
@@ -801,54 +925,11 @@ public class NotificationListener
         StartAccessibilityCapture(reason);
     }
 
-    private void StartWinRTRetryTimer()
-    {
-        _winrtRetryTimer?.Stop();
-        _winrtRetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
-        _winrtRetryTimer.Tick += async (_, _) => await TryWinRTUpgradeAsync();
-        _winrtRetryTimer.Start();
-    }
-
-    private async Task TryWinRTUpgradeAsync()
-    {
-        _winrtRetryCount++;
-        try
-        {
-            var listener = UserNotificationListener.Current;
-            var accessStatus = await listener.RequestAccessAsync();
-
-            if (accessStatus == UserNotificationListenerAccessStatus.Allowed)
-            {
-                // WinRT is now available — switch from accessibility
-                _winrtRetryTimer?.Stop();
-                _winrtRetryTimer = null;
-
-                // Stop accessibility capture
-                if (_winEventHook != IntPtr.Zero)
-                {
-                    UnhookWinEvent(_winEventHook);
-                    _winEventHook = IntPtr.Zero;
-                }
-                _accessibilityStatusTimer?.Stop();
-                _usingAccessibility = false;
-
-                // Start WinRT
-                _listener = listener;
-                IsAccessGranted = true;
-                _isRunning = false; // Reset so StartWinRTListening proceeds
-                StatusMessage = "Upgraded to WinRT listener (access granted on retry)";
-                StatusChanged?.Invoke();
-                StartWinRTListening();
-            }
-        }
-        catch
-        {
-            // Still unavailable — keep retrying
-        }
-    }
-
     public async Task RetryAccessAsync()
     {
+        if (_disposed)
+            return;
+
         Stop();
         _pollCount = 0;
         _capturedCount = 0;
@@ -862,8 +943,6 @@ public class NotificationListener
         _isRunning = false;
         _pollTimer?.Stop();
         _pollTimer = null;
-        _winrtRetryTimer?.Stop();
-        _winrtRetryTimer = null;
 
         if (_accessibilityStatusTimer != null)
         {
@@ -875,18 +954,35 @@ public class NotificationListener
         if (_listener != null)
             _listener.NotificationChanged -= OnNotificationChanged;
 
-        if (_winEventHook != IntPtr.Zero)
+        if (_winEventShowHook != IntPtr.Zero)
         {
-            UnhookWinEvent(_winEventHook);
-            _winEventHook = IntPtr.Zero;
+            UnhookWinEvent(_winEventShowHook);
+            _winEventShowHook = IntPtr.Zero;
         }
 
-        _seenIds.Clear();
+        if (_winEventNameChangeHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventNameChangeHook);
+            _winEventNameChangeHook = IntPtr.Zero;
+        }
+
+        lock (_seenIdsGate)
+            _seenIds.Clear();
         _shellHostCache.Clear();
         lock (_accessibilityGate)
         {
             _recentAccessibilityCandidates.Clear();
         }
         _usingAccessibility = false;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _settingsManager.SettingsChanged -= OnSettingsChanged;
+        Stop();
     }
 }

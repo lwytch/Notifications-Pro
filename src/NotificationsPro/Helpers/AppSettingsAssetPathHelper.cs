@@ -11,18 +11,16 @@ public static class AppSettingsAssetPathHelper
         NormalizeForRuntime(snapshot);
 
         snapshot.DefaultSound = ToPortableSoundReference(snapshot.DefaultSound);
-        snapshot.PerAppSounds = snapshot.PerAppSounds
-            .Select(entry => new KeyValuePair<string, string>(entry.Key, ToPortableSoundReference(entry.Value)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !IsDefaultSound(entry.Value))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        snapshot.PerAppSounds = BuildCaseInsensitiveMap(
+            snapshot.PerAppSounds,
+            ToPortableSoundReference,
+            value => !IsDefaultSound(value));
 
         snapshot.DefaultIconPreset = ToPortableIconReference(snapshot.DefaultIconPreset);
-        snapshot.PerAppIcons = snapshot.PerAppIcons
-            .Select(entry => new KeyValuePair<string, string>(entry.Key, ToPortableIconReference(entry.Value)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key)
-                && !string.IsNullOrWhiteSpace(entry.Value)
-                && !string.Equals(entry.Value, "None", StringComparison.OrdinalIgnoreCase))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        snapshot.PerAppIcons = BuildCaseInsensitiveMap(
+            snapshot.PerAppIcons,
+            ToPortableIconReference,
+            value => !string.IsNullOrWhiteSpace(value) && !string.Equals(value, "None", StringComparison.OrdinalIgnoreCase));
 
         snapshot.CardBackgroundImagePath = ManagedAssetPathHelper.ToPortableManagedPathOrEmpty(
             snapshot.CardBackgroundImagePath,
@@ -30,14 +28,10 @@ public static class AppSettingsAssetPathHelper
         snapshot.FullscreenOverlayImagePath = ManagedAssetPathHelper.ToPortableManagedPathOrEmpty(
             snapshot.FullscreenOverlayImagePath,
             ManagedAssetPathHelper.BackgroundsFolderName);
-        snapshot.PerAppBackgroundImages = snapshot.PerAppBackgroundImages
-            .Select(entry => new KeyValuePair<string, string>(
-                entry.Key,
-                ManagedAssetPathHelper.ToPortableManagedPathOrEmpty(
-                    entry.Value,
-                    ManagedAssetPathHelper.BackgroundsFolderName)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        snapshot.PerAppBackgroundImages = BuildCaseInsensitiveMap(
+            snapshot.PerAppBackgroundImages,
+            value => ManagedAssetPathHelper.ToPortableManagedPathOrEmpty(value, ManagedAssetPathHelper.BackgroundsFolderName),
+            value => !string.IsNullOrWhiteSpace(value));
 
         return snapshot;
     }
@@ -45,18 +39,16 @@ public static class AppSettingsAssetPathHelper
     public static void NormalizeForRuntime(AppSettings settings)
     {
         settings.DefaultSound = NormalizeSoundReference(settings.DefaultSound);
-        settings.PerAppSounds = settings.PerAppSounds
-            .Select(entry => new KeyValuePair<string, string>(entry.Key, NormalizeSoundReference(entry.Value)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !IsDefaultSound(entry.Value))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        settings.PerAppSounds = BuildCaseInsensitiveMap(
+            settings.PerAppSounds,
+            NormalizeSoundReference,
+            value => !IsDefaultSound(value));
 
         settings.DefaultIconPreset = NormalizeIconReference(settings.DefaultIconPreset);
-        settings.PerAppIcons = settings.PerAppIcons
-            .Select(entry => new KeyValuePair<string, string>(entry.Key, NormalizeIconReference(entry.Value)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key)
-                && !string.IsNullOrWhiteSpace(entry.Value)
-                && !string.Equals(entry.Value, "None", StringComparison.OrdinalIgnoreCase))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        settings.PerAppIcons = BuildCaseInsensitiveMap(
+            settings.PerAppIcons,
+            NormalizeIconReference,
+            value => !string.IsNullOrWhiteSpace(value) && !string.Equals(value, "None", StringComparison.OrdinalIgnoreCase));
 
         settings.CardBackgroundImagePath = ManagedAssetPathHelper.ResolveManagedPathOrEmpty(
             settings.CardBackgroundImagePath,
@@ -64,17 +56,42 @@ public static class AppSettingsAssetPathHelper
         settings.FullscreenOverlayImagePath = ManagedAssetPathHelper.ResolveManagedPathOrEmpty(
             settings.FullscreenOverlayImagePath,
             ManagedAssetPathHelper.BackgroundsFolderName);
-        settings.PerAppBackgroundImages = settings.PerAppBackgroundImages
-            .Select(entry => new KeyValuePair<string, string>(
-                entry.Key,
-                ManagedAssetPathHelper.ResolveManagedPathOrEmpty(
-                    entry.Value,
-                    ManagedAssetPathHelper.BackgroundsFolderName)))
-            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key) && !string.IsNullOrWhiteSpace(entry.Value))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
+        settings.PerAppBackgroundImages = BuildCaseInsensitiveMap(
+            settings.PerAppBackgroundImages,
+            value => ManagedAssetPathHelper.ResolveManagedPathOrEmpty(value, ManagedAssetPathHelper.BackgroundsFolderName),
+            value => !string.IsNullOrWhiteSpace(value));
     }
 
-    private static string NormalizeSoundReference(string? value)
+    /// <summary>
+    /// Safely normalizes dictionary entries into a case-insensitive dictionary without throwing
+    /// on null dictionaries or case-only duplicate keys in hand-edited/imported JSON.
+    /// </summary>
+    private static Dictionary<string, string> BuildCaseInsensitiveMap(
+        IDictionary<string, string>? source,
+        Func<string?, string> transform,
+        Func<string, bool> keepValue)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (source == null)
+            return result;
+
+        foreach (var entry in source)
+        {
+            var key = entry.Key?.Trim();
+            if (string.IsNullOrWhiteSpace(key))
+                continue;
+
+            var value = transform(entry.Value);
+            if (!keepValue(value))
+                continue;
+
+            result[key] = value;
+        }
+
+        return result;
+    }
+
+    internal static string NormalizeSoundReference(string? value)
     {
         var trimmed = value?.Trim() ?? string.Empty;
         if (IsDefaultSound(trimmed))

@@ -53,6 +53,17 @@ public static class NotificationRuleMatcher
             Matches(appName, title, body, rule.Keyword, rule.IsRegex, rule.Scope, rule.AppFilter));
     }
 
+    public static HighlightRuleDefinition? FindBreakThroughHighlightRule(
+        IEnumerable<HighlightRuleDefinition> rules,
+        string appName,
+        string title,
+        string body)
+    {
+        return rules.FirstOrDefault(rule =>
+            rule.BreakThroughDnd
+            && Matches(appName, title, body, rule.Keyword, rule.IsRegex, rule.Scope, rule.AppFilter));
+    }
+
     public static NarrationRuleDefinition? FindMatchingNarrationRule(
         IEnumerable<NarrationRuleDefinition> rules,
         string appName,
@@ -83,7 +94,29 @@ public static class NotificationRuleMatcher
         if (string.IsNullOrWhiteSpace(normalizedAppName))
             return false;
 
-        return normalizedAppName.IndexOf(normalizedFilter, StringComparison.OrdinalIgnoreCase) >= 0;
+        if (string.Equals(normalizedAppName, normalizedFilter, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (normalizedFilter.Contains('*', StringComparison.Ordinal))
+        {
+            var wildcardPattern = "^" + Regex.Escape(normalizedFilter).Replace(@"\*", ".*", StringComparison.Ordinal) + "$";
+            try
+            {
+                return Regex.IsMatch(normalizedAppName, wildcardPattern, RegexOptions.IgnoreCase, RegexTimeout);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        // Word-bounded match prevents short filters like "X" from falsely matching "Codex", "Firefox", or "Xbox",
+        // while still matching multi-word names such as "Teams" -> "Microsoft Teams" or "X" -> "X (Twitter)".
+        return IsPatternMatch(normalizedAppName, normalizedFilter, isRegex: false);
     }
 
     private static bool IsPatternMatch(string sourceText, string keyword, bool isRegex)

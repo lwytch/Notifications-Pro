@@ -21,7 +21,8 @@ public sealed class BackgroundImageService
         double brightness,
         double saturationAmount,
         double contrastAmount,
-        bool blackAndWhite)
+        bool blackAndWhite,
+        int decodePixelWidth = 768)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return null;
@@ -32,11 +33,12 @@ public sealed class BackgroundImageService
         if (string.IsNullOrWhiteSpace(normalizedPath))
             return null;
 
-        var cacheKey = $"{normalizedPath}|{hueDegrees:F0}|{brightness:F2}|{saturationAmount:F2}|{contrastAmount:F2}|{blackAndWhite}";
+        var safeDecodeWidth = Math.Clamp(decodePixelWidth, 64, 3840);
+        var cacheKey = $"{normalizedPath}|{safeDecodeWidth}|{hueDegrees:F0}|{brightness:F2}|{saturationAmount:F2}|{contrastAmount:F2}|{blackAndWhite}";
         if (_imageCache.TryGetValue(cacheKey, out var cached))
             return cached;
 
-        var image = LoadAndTransform(normalizedPath, hueDegrees, brightness, saturationAmount, contrastAmount, blackAndWhite);
+        var image = LoadAndTransform(normalizedPath, hueDegrees, brightness, saturationAmount, contrastAmount, blackAndWhite, safeDecodeWidth);
         if (image != null && _imageCache.TryAdd(cacheKey, image))
         {
             _cacheOrder.Enqueue(cacheKey);
@@ -67,7 +69,8 @@ public sealed class BackgroundImageService
         double brightness,
         double saturationAmount,
         double contrastAmount,
-        bool blackAndWhite)
+        bool blackAndWhite,
+        int decodePixelWidth)
     {
         try
         {
@@ -79,7 +82,7 @@ public sealed class BackgroundImageService
             bitmap.BeginInit();
             bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 768;
+            bitmap.DecodePixelWidth = decodePixelWidth;
             bitmap.EndInit();
             bitmap.Freeze();
 

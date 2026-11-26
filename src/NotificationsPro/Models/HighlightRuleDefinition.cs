@@ -13,6 +13,7 @@ public class HighlightRuleDefinition
     public string BorderMode { get; set; } = string.Empty;
     public double? OverlayOpacity { get; set; }
     public double? BorderThickness { get; set; }
+    public bool BreakThroughDnd { get; set; }
 
     public HighlightRuleDefinition Clone()
     {
@@ -26,7 +27,8 @@ public class HighlightRuleDefinition
             Animation = string.IsNullOrWhiteSpace(Animation) ? string.Empty : HighlightAnimationHelper.Normalize(Animation),
             BorderMode = string.IsNullOrWhiteSpace(BorderMode) ? string.Empty : HighlightBorderModeHelper.Normalize(BorderMode),
             OverlayOpacity = OverlayOpacity.HasValue ? Math.Clamp(OverlayOpacity.Value, 0.05, 0.80) : null,
-            BorderThickness = BorderThickness.HasValue ? Math.Clamp(BorderThickness.Value, 0.5, 8.0) : null
+            BorderThickness = BorderThickness.HasValue ? Math.Clamp(BorderThickness.Value, 0.5, 8.0) : null,
+            BreakThroughDnd = BreakThroughDnd
         };
     }
 }

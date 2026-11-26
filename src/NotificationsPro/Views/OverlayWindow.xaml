@@ -9,8 +9,7 @@
         SizeToContent="Height"
         Topmost="{Binding AlwaysOnTop}"
         Width="{Binding OverlayWidth, Mode=TwoWay}"
-        MaxHeight="{Binding OverlayMaxHeight}"
-        MinHeight="1" MinWidth="200"
+        MinHeight="1" MinWidth="220"
         AutomationProperties.Name="Notifications Pro Overlay"
         AutomationProperties.LiveSetting="Assertive">
 
@@ -459,13 +458,15 @@
                     <DataTrigger.EnterActions>
                         <BeginStoryboard>
                             <Storyboard>
-                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                <DoubleAnimation Storyboard.TargetName="Card"
+                                                 Storyboard.TargetProperty="Opacity"
                                                  To="0" Duration="0:0:0.3">
                                     <DoubleAnimation.EasingFunction>
                                         <CubicEase EasingMode="EaseIn"/>
                                     </DoubleAnimation.EasingFunction>
                                 </DoubleAnimation>
-                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                <DoubleAnimation Storyboard.TargetName="Card"
+                                                 Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)"
                                                  To="50" Duration="0:0:0.3">
                                     <DoubleAnimation.EasingFunction>
                                         <CubicEase EasingMode="EaseIn"/>
@@ -479,7 +480,8 @@
         </DataTemplate>
     </Window.Resources>
 
-    <!-- Main content: tiny alpha preserves drag hit-testing without a visible panel -->
+    <!-- Main content: outer root holds hover resize chrome outside OuterContentMargin so scrollbar stays unobstructed -->
+    <Grid>
     <Grid Margin="{Binding OuterContentMargin}">
         <Grid.Style>
             <Style TargetType="Grid">
@@ -496,8 +498,7 @@
                       HorizontalScrollBarVisibility="Disabled"
                       CanContentScroll="False"
                       PanningMode="None"
-                      ScrollChanged="OnNotificationScrollChanged"
-                      MaxHeight="{Binding OverlayMaxHeight}">
+                      ScrollChanged="OnNotificationScrollChanged">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar">
                     <Setter Property="Width" Value="{Binding DataContext.OverlayScrollbarWidth, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
@@ -576,13 +577,24 @@
                             <Binding Path="BackgroundOpacity"/>
                         </MultiBinding>
                     </Border.Background>
-                    <TextBlock Text="Waiting for notifications..."
-                               FontFamily="{Binding FontFamily}"
-                               FontSize="{Binding FontSize}"
-                               Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
-                               Opacity="0.6"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock Text="Waiting for notifications..."
+                                   FontFamily="{Binding FontFamily}"
+                                   FontSize="{Binding FontSize}"
+                                   Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                   Opacity="0.7"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"/>
+                        <TextBlock Text="Drag to move · Drag edges to resize · Ctrl+Scroll to resize cards"
+                                   FontFamily="{Binding FontFamily}"
+                                   FontSize="11"
+                                   Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                   Opacity="0.5"
+                                   Margin="0,4,0,0"
+                                   TextWrapping="Wrap"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"/>
+                    </StackPanel>
                 </Border>
 
                 <!-- Notification items -->
@@ -679,8 +691,10 @@
                                                         <Setter TargetName="GroupContainer" Property="Padding" Value="0"/>
                                                         <Setter TargetName="NeutralHeaderSurface" Property="Visibility" Value="Collapsed"/>
                                                         <Setter TargetName="AccentHeaderSurface" Property="Visibility" Value="Visible"/>
-                                                        <Setter TargetName="GroupHeaderText" Property="Foreground" Value="White"/>
-                                                        <Setter TargetName="GroupHeaderCount" Property="Foreground" Value="White"/>
+                                                        <Setter TargetName="GroupHeaderText" Property="Foreground"
+                                                                Value="{Binding DataContext.HeaderChipForeground, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"/>
+                                                        <Setter TargetName="GroupHeaderCount" Property="Foreground"
+                                                                Value="{Binding DataContext.HeaderChipForeground, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"/>
                                                     </DataTrigger>
 
                                                     <DataTrigger Binding="{Binding DataContext.AppGroupingStyle, RelativeSource={RelativeSource AncestorType=Window}}" Value="Minimal Label">
@@ -723,5 +737,123 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+    </Grid>
+
+        <!-- Translucent guide shown only while actively dragging a vertical/corner resize grip -->
+        <Grid x:Name="ResizeGuideBorder"
+              Visibility="Collapsed"
+              IsHitTestVisible="False">
+            <Border CornerRadius="{Binding CornerRadius}"
+                    Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                    Opacity="0.12"/>
+            <Border CornerRadius="{Binding CornerRadius}"
+                    BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                    BorderThickness="1.5"/>
+        </Grid>
+
+        <!-- Subtle hover resize frame & edge/corner grips (fades in on hover when AllowManualResize is on) -->
+        <Grid x:Name="ResizeChromeLayer"
+              Opacity="0"
+              Visibility="{Binding ResizeHandlesVisibility}">
+            <Grid.Resources>
+                <Style x:Key="OverlayResizeThumbStyle" TargetType="Thumb">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent"/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+
+            <!-- Subtle hover outline -->
+            <Border IsHitTestVisible="False"
+                    CornerRadius="{Binding CornerRadius}"
+                    BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                    BorderThickness="1"
+                    Opacity="0.38"/>
+
+            <!-- Subtle visual edge pills (non-interactive; Thumbs below capture drag) -->
+            <Border IsHitTestVisible="False" Width="3" Height="28" CornerRadius="1.5"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" Opacity="0.72"
+                    Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Border IsHitTestVisible="False" Width="3" Height="28" CornerRadius="1.5"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,1,0" Opacity="0.72"
+                    Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Border IsHitTestVisible="False" Width="32" Height="3" CornerRadius="1.5"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,1,0,0" Opacity="0.72"
+                    Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Border IsHitTestVisible="False" Width="32" Height="3" CornerRadius="1.5"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" Opacity="0.72"
+                    Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+
+            <!-- Subtle corner dots -->
+            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" Opacity="0.78"
+                     Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2" Opacity="0.78"
+                     Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2" Opacity="0.78"
+                     Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2" Opacity="0.78"
+                     Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
+
+            <!-- Interactive edge resize thumbs (5px outer rim keeps scrollbar unobstructed) -->
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="L"
+                   HorizontalAlignment="Left" Width="5" Margin="0,12,0,12" Cursor="SizeWE"
+                   ToolTip="Drag to resize overlay width"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="R"
+                   HorizontalAlignment="Right" Width="5" Margin="0,12,0,12" Cursor="SizeWE"
+                   ToolTip="Drag to resize overlay width"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="T"
+                   VerticalAlignment="Top" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
+                   ToolTip="Drag to resize max overlay height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="B"
+                   VerticalAlignment="Bottom" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
+                   ToolTip="Drag to resize max overlay height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+
+            <!-- Interactive corner resize thumbs -->
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TL"
+                   HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNWSE"
+                   ToolTip="Drag corner to resize overlay width and max height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TR"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNESW"
+                   ToolTip="Drag corner to resize overlay width and max height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BL"
+                   HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNESW"
+                   ToolTip="Drag corner to resize overlay width and max height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+            <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BR"
+                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNWSE"
+                   ToolTip="Drag corner to resize overlay width and max height"
+                   DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
+        </Grid>
+
+        <!-- Transient HUD pill for live resize / Ctrl+Scroll card zoom feedback -->
+        <Border x:Name="OverlayHudPill"
+                Visibility="Collapsed"
+                IsHitTestVisible="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,12"
+                Padding="10,5"
+                CornerRadius="8"
+                Background="#E6141414"
+                BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                BorderThickness="1">
+            <TextBlock x:Name="OverlayHudText"
+                       FontFamily="Segoe UI"
+                       FontSize="11.5"
+                       FontWeight="SemiBold"
+                       Foreground="#FFF3F3F3"/>
+        </Border>
     </Grid>
 </Window>

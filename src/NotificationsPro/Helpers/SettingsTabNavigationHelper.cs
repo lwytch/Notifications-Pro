@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text;
 using System.Windows.Controls;
 
 namespace NotificationsPro.Helpers;
@@ -10,12 +11,18 @@ public static class SettingsTabNavigationHelper
         if (tabItems == null || string.IsNullOrWhiteSpace(tabHeader))
             return -1;
 
+        var normalizedTarget = UnescapeAccessText(tabHeader.Trim());
+
         for (var i = 0; i < tabItems.Count; i++)
         {
-            if (tabItems[i] is TabItem tab
-                && string.Equals(GetHeaderText(tab.Header), tabHeader, StringComparison.OrdinalIgnoreCase))
+            if (tabItems[i] is TabItem tab)
             {
-                return i;
+                var headerText = GetHeaderText(tab.Header);
+                if (string.Equals(headerText, tabHeader, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(headerText, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
             }
         }
 
@@ -31,6 +38,9 @@ public static class SettingsTabNavigationHelper
 
             case string text:
                 return text;
+
+            case AccessText accessText:
+                return UnescapeAccessText(accessText.Text);
 
             case TextBlock textBlock:
                 return textBlock.Text;
@@ -49,5 +59,30 @@ public static class SettingsTabNavigationHelper
         }
 
         return null;
+    }
+
+    internal static string UnescapeAccessText(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return string.Empty;
+
+        var sb = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '_')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '_')
+                {
+                    sb.Append('_');
+                    i++;
+                }
+
+                continue;
+            }
+
+            sb.Append(text[i]);
+        }
+
+        return sb.ToString();
     }
 }

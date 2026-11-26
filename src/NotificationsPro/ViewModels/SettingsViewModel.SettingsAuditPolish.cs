@@ -129,6 +129,8 @@ public partial class SettingsViewModel
         if (parameter is not PerAppConfigEntry entry)
             return;
 
+        FlushPendingSaveIfNeeded();
+
         var updated = _settingsManager.Settings.Clone();
         updated.PerAppSounds.Remove(entry.AppName);
         updated.PerAppIcons.Remove(entry.AppName);
@@ -138,6 +140,7 @@ public partial class SettingsViewModel
 
         entry.ApplyDefaults();
         RefreshPerAppConfig();
+        RefreshSpokenAppEntries();
     }
 
     private void RunCaptureDiagnostic()
@@ -155,10 +158,13 @@ public partial class SettingsViewModel
             $"Overflow count: {_queueManager.OverflowCount}"
         };
 
-        System.Windows.Clipboard.SetText(string.Join(Environment.NewLine, lines));
+        var copied = Helpers.SafeClipboardHelper.TrySetText(string.Join(Environment.NewLine, lines));
+        var footer = copied
+            ? "Copied to clipboard."
+            : "Note: Could not copy to clipboard because another app is currently using it.";
 
         System.Windows.MessageBox.Show(
-            string.Join(Environment.NewLine + Environment.NewLine, lines),
+            string.Join(Environment.NewLine + Environment.NewLine, lines) + Environment.NewLine + Environment.NewLine + footer,
             "Capture Diagnostic",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

@@ -47,15 +47,22 @@ public class ProfileManager
         if (string.IsNullOrWhiteSpace(name))
             return;
 
-        Directory.CreateDirectory(_profilesDir);
-        var filename = SanitizeFileName(name) + ".json";
-        var path = Path.Combine(_profilesDir, filename);
-        var snapshot = settings.Clone();
-        if (!snapshot.SettingsSchemaVersion.HasValue || snapshot.SettingsSchemaVersion.Value < SettingsManager.CurrentSettingsSchemaVersion)
-            snapshot.SettingsSchemaVersion = SettingsManager.CurrentSettingsSchemaVersion;
-        snapshot = AppSettingsAssetPathHelper.CreatePortableSnapshot(snapshot);
-        var json = JsonSerializer.Serialize(snapshot, JsonOptions);
-        File.WriteAllText(path, json);
+        try
+        {
+            Directory.CreateDirectory(_profilesDir);
+            var filename = ThemeManager.SanitizeFileName(name) + ".json";
+            var path = Path.Combine(_profilesDir, filename);
+            var snapshot = settings.Clone();
+            if (!snapshot.SettingsSchemaVersion.HasValue || snapshot.SettingsSchemaVersion.Value < SettingsManager.CurrentSettingsSchemaVersion)
+                snapshot.SettingsSchemaVersion = SettingsManager.CurrentSettingsSchemaVersion;
+            snapshot = AppSettingsAssetPathHelper.CreatePortableSnapshot(snapshot);
+            var json = JsonSerializer.Serialize(snapshot, JsonOptions);
+            File.WriteAllText(path, json);
+        }
+        catch
+        {
+            // Ignore filesystem write errors for profiles
+        }
     }
 
     public AppSettings? LoadProfile(string name)
@@ -63,7 +70,7 @@ public class ProfileManager
         if (string.IsNullOrWhiteSpace(name) || !Directory.Exists(_profilesDir))
             return null;
 
-        var filename = SanitizeFileName(name) + ".json";
+        var filename = ThemeManager.SanitizeFileName(name) + ".json";
         var path = Path.Combine(_profilesDir, filename);
         if (!File.Exists(path))
             return null;
@@ -75,9 +82,15 @@ public class ProfileManager
                 return null;
 
             var json = File.ReadAllText(path);
+            var hasCardBackgroundMode = SettingsManager.JsonPropertyExists(json, nameof(AppSettings.CardBackgroundMode));
+            var hasNotificationAnimationStyle = SettingsManager.JsonPropertyExists(json, nameof(AppSettings.NotificationAnimationStyle));
+            var hasAutoFitMonitorHeight = SettingsManager.JsonPropertyExists(json, nameof(AppSettings.AutoFitMonitorHeight));
             var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
             if (loaded != null)
+            {
+                SettingsManager.NormalizeLoadedSettings(loaded, hasCardBackgroundMode, hasNotificationAnimationStyle, hasAutoFitMonitorHeight);
                 AppSettingsAssetPathHelper.NormalizeForRuntime(loaded);
+            }
 
             return loaded;
         }
@@ -92,15 +105,16 @@ public class ProfileManager
         if (string.IsNullOrWhiteSpace(name) || !Directory.Exists(_profilesDir))
             return;
 
-        var filename = SanitizeFileName(name) + ".json";
-        var path = Path.Combine(_profilesDir, filename);
-        if (File.Exists(path))
-            File.Delete(path);
-    }
-
-    private static string SanitizeFileName(string name)
-    {
-        var invalid = Path.GetInvalidFileNameChars();
-        return string.Concat(name.Select(c => invalid.Contains(c) ? '_' : c));
+        try
+        {
+            var filename = ThemeManager.SanitizeFileName(name) + ".json";
+            var path = Path.Combine(_profilesDir, filename);
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Ignore filesystem delete errors
+        }
     }
 }

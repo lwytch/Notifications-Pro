@@ -20,7 +20,14 @@ public class NotificationItem : INotifyPropertyChanged
     public bool IsExpiring
     {
         get => _isExpiring;
-        set { _isExpiring = value; OnPropertyChanged(); }
+        set
+        {
+            if (_isExpiring == value)
+                return;
+
+            _isExpiring = value;
+            OnPropertyChanged();
+        }
     }
 
     public string RelativeTimeText
@@ -109,20 +116,174 @@ public class NotificationItem : INotifyPropertyChanged
         }
     }
 
-    public string BackgroundImageMode { get; set; } = Helpers.CardBackgroundModeHelper.Solid;
-    public string BackgroundImagePath { get; set; } = string.Empty;
-    public double BackgroundImageOpacity { get; set; } = 0.45;
-    public double BackgroundImageHueDegrees { get; set; }
-    public double BackgroundImageBrightness { get; set; } = 1.0;
-    public double BackgroundImageSaturation { get; set; } = 1.0;
-    public double BackgroundImageContrast { get; set; } = 1.0;
-    public bool BackgroundImageBlackAndWhite { get; set; }
-    public string BackgroundImageFitMode { get; set; } = "Fill Card";
-    public string BackgroundImagePlacement { get; set; } = "Inside Padding";
-    public string BackgroundImageVerticalFocus { get; set; } = Helpers.ImageVerticalFocusHelper.Center;
+    private string _backgroundImageMode = Helpers.CardBackgroundModeHelper.Solid;
+    public string BackgroundImageMode
+    {
+        get => _backgroundImageMode;
+        set
+        {
+            var normalized = value ?? Helpers.CardBackgroundModeHelper.Solid;
+            if (string.Equals(_backgroundImageMode, normalized, StringComparison.Ordinal))
+                return;
+
+            _backgroundImageMode = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _backgroundImagePath = string.Empty;
+    public string BackgroundImagePath
+    {
+        get => _backgroundImagePath;
+        set
+        {
+            var normalized = value ?? string.Empty;
+            if (string.Equals(_backgroundImagePath, normalized, StringComparison.Ordinal))
+                return;
+
+            _backgroundImagePath = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    private double _backgroundImageOpacity = 0.45;
+    public double BackgroundImageOpacity
+    {
+        get => _backgroundImageOpacity;
+        set
+        {
+            if (Math.Abs(_backgroundImageOpacity - value) < 0.0001)
+                return;
+
+            _backgroundImageOpacity = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private double _backgroundImageHueDegrees;
+    public double BackgroundImageHueDegrees
+    {
+        get => _backgroundImageHueDegrees;
+        set
+        {
+            if (Math.Abs(_backgroundImageHueDegrees - value) < 0.0001)
+                return;
+
+            _backgroundImageHueDegrees = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private double _backgroundImageBrightness = 1.0;
+    public double BackgroundImageBrightness
+    {
+        get => _backgroundImageBrightness;
+        set
+        {
+            if (Math.Abs(_backgroundImageBrightness - value) < 0.0001)
+                return;
+
+            _backgroundImageBrightness = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private double _backgroundImageSaturation = 1.0;
+    public double BackgroundImageSaturation
+    {
+        get => _backgroundImageSaturation;
+        set
+        {
+            if (Math.Abs(_backgroundImageSaturation - value) < 0.0001)
+                return;
+
+            _backgroundImageSaturation = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private double _backgroundImageContrast = 1.0;
+    public double BackgroundImageContrast
+    {
+        get => _backgroundImageContrast;
+        set
+        {
+            if (Math.Abs(_backgroundImageContrast - value) < 0.0001)
+                return;
+
+            _backgroundImageContrast = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private bool _backgroundImageBlackAndWhite;
+    public bool BackgroundImageBlackAndWhite
+    {
+        get => _backgroundImageBlackAndWhite;
+        set
+        {
+            if (_backgroundImageBlackAndWhite == value)
+                return;
+
+            _backgroundImageBlackAndWhite = value;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _backgroundImageFitMode = "Fill Card";
+    public string BackgroundImageFitMode
+    {
+        get => _backgroundImageFitMode;
+        set
+        {
+            var normalized = value ?? "Fill Card";
+            if (string.Equals(_backgroundImageFitMode, normalized, StringComparison.Ordinal))
+                return;
+
+            _backgroundImageFitMode = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _backgroundImagePlacement = "Inside Padding";
+    public string BackgroundImagePlacement
+    {
+        get => _backgroundImagePlacement;
+        set
+        {
+            var normalized = value ?? "Inside Padding";
+            if (string.Equals(_backgroundImagePlacement, normalized, StringComparison.Ordinal))
+                return;
+
+            _backgroundImagePlacement = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    private string _backgroundImageVerticalFocus = Helpers.ImageVerticalFocusHelper.Center;
+    public string BackgroundImageVerticalFocus
+    {
+        get => _backgroundImageVerticalFocus;
+        set
+        {
+            var normalized = value ?? Helpers.ImageVerticalFocusHelper.Center;
+            if (string.Equals(_backgroundImageVerticalFocus, normalized, StringComparison.Ordinal))
+                return;
+
+            _backgroundImageVerticalFocus = normalized;
+            OnPropertyChanged();
+        }
+    }
+
     public bool? ReadAloudEnabledOverride { get; set; }
     public string ReadAloudModeOverride { get; set; } = string.Empty;
     public bool IsLocalPreview { get; set; }
+
+    internal string? PreviewHighlightColorOverride { get; set; }
+    internal string? PreviewHighlightAnimationOverride { get; set; }
+    internal double? PreviewHighlightOverlayOpacityOverride { get; set; }
+    internal string? PreviewHighlightBorderModeOverride { get; set; }
+    internal double? PreviewHighlightBorderThicknessOverride { get; set; }
 
     public void NotifyTimestampChanged() => OnPropertyChanged(nameof(RelativeTimeText));
 

@@ -445,7 +445,8 @@ public class ThemeTests : IDisposable
             Animation = HighlightAnimationHelper.Shake,
             BorderMode = HighlightBorderModeHelper.AccentSideOnly,
             OverlayOpacity = 0.52,
-            BorderThickness = 3.5
+            BorderThickness = 3.5,
+            BreakThroughDnd = true
         });
         original.MuteRules.Add(new MuteRuleDefinition { Keyword = "spoiler", Scope = NotificationMatchScopeHelper.BodyOnly });
         original.NarrationRules.Add(new NarrationRuleDefinition { Keyword = "@openai", Scope = NotificationMatchScopeHelper.BodyOnly, ReadMode = SpokenNotificationTextFormatter.ModeTitleOnly });
@@ -523,6 +524,7 @@ public class ThemeTests : IDisposable
         Assert.Equal(HighlightBorderModeHelper.AccentSideOnly, imported.HighlightRules[0].BorderMode);
         Assert.Equal(0.52, imported.HighlightRules[0].OverlayOpacity);
         Assert.Equal(3.5, imported.HighlightRules[0].BorderThickness);
+        Assert.True(imported.HighlightRules[0].BreakThroughDnd);
     }
 
     [Fact]

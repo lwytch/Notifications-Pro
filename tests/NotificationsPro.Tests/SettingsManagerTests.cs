@@ -326,9 +326,10 @@ public class SettingsManagerTests : IDisposable
         Assert.False(settings.BurstLimitEnabled);
         Assert.Equal(10, settings.BurstLimitCount);
         Assert.Equal(5, settings.BurstLimitWindowSeconds);
-        Assert.Equal(340, settings.OverlayWidth);
-        Assert.Equal(340, settings.LastManualOverlayWidth);
+        Assert.Equal(380, settings.OverlayWidth);
+        Assert.Equal(380, settings.LastManualOverlayWidth);
         Assert.Equal(480, settings.OverlayMaxHeight);
+        Assert.True(settings.AutoFitMonitorHeight);
         Assert.True(settings.AllowManualResize);
         Assert.True(settings.SnapToEdges);
         Assert.Equal(20, settings.SnapDistance);
@@ -479,7 +480,7 @@ public class SettingsManagerTests : IDisposable
     }
 
     [Fact]
-    public void Load_RepairsLegacyStartupSignatureEvenWhenSchemaAlreadyCurrent()
+    public void Load_CurrentSchemaWithLegacyStartupSignature_PreservesIntentionalUserChoices()
     {
         var settingsPath = Path.Combine(_tempDir, "settings.json");
         File.WriteAllText(settingsPath,
@@ -496,9 +497,9 @@ public class SettingsManagerTests : IDisposable
         sm.Load();
 
         Assert.Equal(SettingsManager.CurrentSettingsSchemaVersion, sm.Settings.SettingsSchemaVersion);
-        Assert.Equal(AppSettings.DefaultMaxVisibleNotifications, sm.Settings.MaxVisibleNotifications);
-        Assert.Equal(1200, sm.Settings.AnimationDurationMs);
-        Assert.True(sm.Settings.OverlayMaxHeight > 480);
+        Assert.Equal(3, sm.Settings.MaxVisibleNotifications);
+        Assert.Equal(0, sm.Settings.AnimationDurationMs);
+        Assert.Equal(480, sm.Settings.OverlayMaxHeight);
     }
 
     [Fact]

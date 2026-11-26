@@ -412,7 +412,7 @@ public class QueueManagerTests
         Assert.Equal("#FF6600", item.HighlightColor);
         Assert.Equal(HighlightAnimationHelper.Flash, item.HighlightAnimation);
         Assert.Equal(0.6, item.HighlightOverlayOpacity);
-        Assert.Equal(new Thickness(0, 2.5, 2.5, 2.5), item.HighlightCardBorderThickness);
+        Assert.Equal(new Thickness(2.5, 0, 0, 0), item.HighlightCardBorderThickness);
     }
 
     [Fact]
@@ -449,7 +449,7 @@ public class QueueManagerTests
             Assert.Equal("#33AA55", item.HighlightColor);
             Assert.Equal(HighlightAnimationHelper.Pulse, item.HighlightAnimation);
             Assert.Equal(0.55, item.HighlightOverlayOpacity);
-            Assert.Equal(new Thickness(0, 3, 3, 3), item.HighlightCardBorderThickness);
+            Assert.Equal(new Thickness(3, 0, 0, 0), item.HighlightCardBorderThickness);
         }
         finally
         {

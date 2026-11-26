@@ -51,4 +51,45 @@ public class SettingsTabNavigationHelperTests
             Assert.Equal(-1, index);
         });
     }
+
+    [Fact]
+    public void FindTabIndexByHeader_MatchesAccessTextMnemonicHeaders()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            IList tabItems = new List<object>
+            {
+                new TabItem
+                {
+                    Header = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children = { new AccessText { Text = "_Appearance" } }
+                    }
+                },
+                new TabItem
+                {
+                    Header = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children = { new AccessText { Text = "Settings _Window" } }
+                    }
+                },
+                new TabItem
+                {
+                    Header = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Children = { new AccessText { Text = "A_ccessibility" } }
+                    }
+                }
+            };
+
+            Assert.Equal(0, SettingsTabNavigationHelper.FindTabIndexByHeader(tabItems, "Appearance"));
+            Assert.Equal(1, SettingsTabNavigationHelper.FindTabIndexByHeader(tabItems, "Settings Window"));
+            Assert.Equal(2, SettingsTabNavigationHelper.FindTabIndexByHeader(tabItems, "Accessibility"));
+            var settingsWindowTab = Assert.IsType<TabItem>(tabItems[1]);
+            Assert.Equal("Settings Window", SettingsTabNavigationHelper.GetHeaderText(settingsWindowTab.Header));
+        });
+    }
 }

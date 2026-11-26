@@ -1,11 +1,12 @@
 using System.Runtime.InteropServices;
-using System.Windows.Input;
 using System.Windows.Interop;
 
 namespace NotificationsPro.Services;
 
 /// <summary>
 /// Registers system-wide global hotkeys via Win32 RegisterHotKey.
+/// Supports either a dedicated hidden message-only HWND (owned by HotkeyManager)
+/// or attaching a hook to an existing window handle without disposing the borrowed HwndSource.
 /// </summary>
 public class HotkeyManager : IDisposable
 {
@@ -14,6 +15,8 @@ public class HotkeyManager : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private static readonly IntPtr HwndMessage = new(-3);
 
     private const int WM_HOTKEY = 0x0312;
     private const uint MOD_ALT = 0x0001;
@@ -27,6 +30,7 @@ public class HotkeyManager : IDisposable
 
     private IntPtr _hwnd;
     private HwndSource? _hwndSource;
+    private bool _ownsHwndSource;
     private bool _registered;
 
     public event Action? ToggleOverlayRequested;
@@ -35,19 +39,52 @@ public class HotkeyManager : IDisposable
 
     public string? RegistrationError { get; private set; }
 
+    /// <summary>
+    /// Registers global hotkeys using a dedicated hidden message-only window so hotkeys
+    /// remain active even while the overlay window is hidden or unloaded.
+    /// </summary>
+    public void Register(string hotkeyToggle, string hotkeyDismiss, string hotkeyDnd)
+    {
+        Register(IntPtr.Zero, hotkeyToggle, hotkeyDismiss, hotkeyDnd);
+    }
+
     public void Register(IntPtr hwnd, string hotkeyToggle, string hotkeyDismiss, string hotkeyDnd)
     {
         Unregister();
-        _hwnd = hwnd;
 
-        _hwndSource = HwndSource.FromHwnd(hwnd);
+        if (hwnd == IntPtr.Zero)
+        {
+            var parameters = new HwndSourceParameters("NotificationsProHotkeyHost")
+            {
+                Width = 0,
+                Height = 0,
+                WindowStyle = 0,
+                ParentWindow = HwndMessage
+            };
+            _hwndSource = new HwndSource(parameters);
+            _hwnd = _hwndSource.Handle;
+            _ownsHwndSource = true;
+        }
+        else
+        {
+            _hwnd = hwnd;
+            _hwndSource = HwndSource.FromHwnd(hwnd);
+            _ownsHwndSource = false;
+        }
+
+        if (_hwnd == IntPtr.Zero)
+        {
+            RegistrationError = "Hotkey issue: could not initialize hotkey message window";
+            return;
+        }
+
         _hwndSource?.AddHook(WndProc);
 
         var errors = new List<string>();
 
         if (TryParseHotkey(hotkeyToggle, out var mod1, out var vk1))
         {
-            if (!RegisterHotKey(hwnd, HOTKEY_TOGGLE_OVERLAY, mod1 | MOD_NOREPEAT, vk1))
+            if (!RegisterHotKey(_hwnd, HOTKEY_TOGGLE_OVERLAY, mod1 | MOD_NOREPEAT, vk1))
                 errors.Add($"Toggle Overlay: already in use or unavailable ({hotkeyToggle})");
         }
         else
@@ -55,7 +92,7 @@ public class HotkeyManager : IDisposable
 
         if (TryParseHotkey(hotkeyDismiss, out var mod2, out var vk2))
         {
-            if (!RegisterHotKey(hwnd, HOTKEY_DISMISS_ALL, mod2 | MOD_NOREPEAT, vk2))
+            if (!RegisterHotKey(_hwnd, HOTKEY_DISMISS_ALL, mod2 | MOD_NOREPEAT, vk2))
                 errors.Add($"Dismiss All: already in use or unavailable ({hotkeyDismiss})");
         }
         else
@@ -63,7 +100,7 @@ public class HotkeyManager : IDisposable
 
         if (TryParseHotkey(hotkeyDnd, out var mod3, out var vk3))
         {
-            if (!RegisterHotKey(hwnd, HOTKEY_TOGGLE_DND, mod3 | MOD_NOREPEAT, vk3))
+            if (!RegisterHotKey(_hwnd, HOTKEY_TOGGLE_DND, mod3 | MOD_NOREPEAT, vk3))
                 errors.Add($"Toggle DND: already in use or unavailable ({hotkeyDnd})");
         }
         else
@@ -78,15 +115,25 @@ public class HotkeyManager : IDisposable
 
     public void Unregister()
     {
-        if (!_registered || _hwnd == IntPtr.Zero) return;
+        if (_registered && _hwnd != IntPtr.Zero)
+        {
+            UnregisterHotKey(_hwnd, HOTKEY_TOGGLE_OVERLAY);
+            UnregisterHotKey(_hwnd, HOTKEY_DISMISS_ALL);
+            UnregisterHotKey(_hwnd, HOTKEY_TOGGLE_DND);
+        }
 
-        UnregisterHotKey(_hwnd, HOTKEY_TOGGLE_OVERLAY);
-        UnregisterHotKey(_hwnd, HOTKEY_DISMISS_ALL);
-        UnregisterHotKey(_hwnd, HOTKEY_TOGGLE_DND);
+        if (_hwndSource != null)
+        {
+            _hwndSource.RemoveHook(WndProc);
+            // Only dispose an HwndSource we created ourselves — never dispose a borrowed
+            // Window HwndSource returned by HwndSource.FromHwnd(), which would tear down that window.
+            if (_ownsHwndSource)
+                _hwndSource.Dispose();
+            _hwndSource = null;
+        }
 
-        _hwndSource?.RemoveHook(WndProc);
-        _hwndSource?.Dispose();
-        _hwndSource = null;
+        _ownsHwndSource = false;
+        _hwnd = IntPtr.Zero;
         _registered = false;
     }
 

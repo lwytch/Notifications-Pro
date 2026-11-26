@@ -18,6 +18,7 @@ public class MuteKeywordEntry : INotifyPropertyChanged
 
             _keyword = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -25,7 +26,13 @@ public class MuteKeywordEntry : INotifyPropertyChanged
     public bool IsRegex
     {
         get => _isRegex;
-        set { _isRegex = value; OnPropertyChanged(); }
+        set
+        {
+            if (_isRegex == value) return;
+            _isRegex = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
+        }
     }
 
     private string _scope = NotificationMatchScopeHelper.TitleAndBody;
@@ -34,8 +41,11 @@ public class MuteKeywordEntry : INotifyPropertyChanged
         get => _scope;
         set
         {
-            _scope = NotificationMatchScopeHelper.Normalize(value);
+            var normalized = NotificationMatchScopeHelper.Normalize(value);
+            if (string.Equals(_scope, normalized, StringComparison.Ordinal)) return;
+            _scope = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -45,8 +55,38 @@ public class MuteKeywordEntry : INotifyPropertyChanged
         get => _appFilter;
         set
         {
-            _appFilter = value?.Trim() ?? string.Empty;
+            var normalized = value?.Trim() ?? string.Empty;
+            if (string.Equals(_appFilter, normalized, StringComparison.Ordinal)) return;
+            _appFilter = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
+        }
+    }
+
+    private bool _isExpanded;
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+                return;
+
+            _isExpanded = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SummaryText
+    {
+        get
+        {
+            var parts = new List<string> { Scope };
+            if (!string.IsNullOrWhiteSpace(AppFilter))
+                parts.Add($"App: {AppFilter}");
+            if (IsRegex)
+                parts.Add("Regex");
+            return string.Join(" · ", parts);
         }
     }
 
@@ -54,12 +94,14 @@ public class MuteKeywordEntry : INotifyPropertyChanged
         string keyword,
         bool isRegex = false,
         string? scope = null,
-        string? appFilter = null)
+        string? appFilter = null,
+        bool isExpanded = false)
     {
         _keyword = keyword?.Trim() ?? string.Empty;
         _isRegex = isRegex;
         _scope = NotificationMatchScopeHelper.Normalize(scope);
         _appFilter = appFilter?.Trim() ?? string.Empty;
+        _isExpanded = isExpanded;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

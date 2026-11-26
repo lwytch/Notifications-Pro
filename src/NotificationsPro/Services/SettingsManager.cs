@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using NotificationsPro.Helpers;
 using NotificationsPro.Models;
-using WinForms = System.Windows.Forms;
 
 namespace NotificationsPro.Services;
 
@@ -59,10 +58,11 @@ public class SettingsManager
                     var json = File.ReadAllText(_settingsPath);
                     var hasCardBackgroundMode = JsonPropertyExists(json, nameof(AppSettings.CardBackgroundMode));
                     var hasNotificationAnimationStyle = JsonPropertyExists(json, nameof(AppSettings.NotificationAnimationStyle));
+                    var hasAutoFitMonitorHeight = JsonPropertyExists(json, nameof(AppSettings.AutoFitMonitorHeight));
                     var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
                     if (loaded != null)
                     {
-                        NormalizeLoadedSettings(loaded, hasCardBackgroundMode, hasNotificationAnimationStyle);
+                        NormalizeLoadedSettings(loaded, hasCardBackgroundMode, hasNotificationAnimationStyle, hasAutoFitMonitorHeight);
                         AppSettingsAssetPathHelper.NormalizeForRuntime(loaded);
                         Settings = loaded;
                     }
@@ -76,13 +76,14 @@ public class SettingsManager
             Settings = new AppSettings();
         }
 
-        var primaryScreenHeight = WinForms.Screen.PrimaryScreen?.WorkingArea.Height;
+        var primaryScreenHeight = DpiCoordinateHelper.GetPrimaryWorkAreaHeightDip();
         if (StartupSettingsMigrationHelper.Apply(Settings, primaryScreenHeight, HadExistingSettingsFile))
             Save();
     }
 
     public void Save()
     {
+        string? tempPath = null;
         try
         {
             Directory.CreateDirectory(_settingsDir);
@@ -90,11 +91,24 @@ public class SettingsManager
                 Settings.SettingsSchemaVersion = CurrentSettingsSchemaVersion;
             var snapshot = AppSettingsAssetPathHelper.CreatePortableSnapshot(Settings);
             var json = JsonSerializer.Serialize(snapshot, JsonOptions);
-            File.WriteAllText(_settingsPath, json);
+
+            // Atomic write: write temp file in the same directory then replace settings.json
+            // so a crash or concurrent save cannot leave a truncated/corrupt settings file.
+            tempPath = Path.Combine(_settingsDir, $"settings.{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, _settingsPath, overwrite: true);
+            tempPath = null;
         }
         catch
         {
             // Fail silently — settings are UI preferences only.
+        }
+        finally
+        {
+            if (tempPath != null)
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
         }
     }
 
@@ -109,12 +123,23 @@ public class SettingsManager
 
     public void ResetToDefaults()
     {
-        Settings = new AppSettings();
+        var defaults = new AppSettings();
+        var primaryScreenHeight = DpiCoordinateHelper.GetPrimaryWorkAreaHeightDip();
+        if (primaryScreenHeight.HasValue && primaryScreenHeight.Value > 0)
+        {
+            defaults.OverlayMaxHeight = Math.Clamp(Math.Round(primaryScreenHeight.Value), 200, 4320);
+        }
+        defaults.SettingsSchemaVersion = CurrentSettingsSchemaVersion;
+        Settings = defaults;
         Save();
         SettingsChanged?.Invoke();
     }
 
-    private static void NormalizeLoadedSettings(AppSettings settings, bool hasCardBackgroundMode, bool hasNotificationAnimationStyle)
+    internal static void NormalizeLoadedSettings(
+        AppSettings settings,
+        bool hasCardBackgroundMode,
+        bool hasNotificationAnimationStyle,
+        bool hasAutoFitMonitorHeight = true)
     {
         settings.MutedApps ??= new List<string>();
         settings.HighlightKeywords ??= new List<string>();
@@ -130,6 +155,62 @@ public class SettingsManager
         settings.PerAppSounds ??= new Dictionary<string, string>();
         settings.PerAppBackgroundImages ??= new Dictionary<string, string>();
         settings.PresentationApps ??= new List<string>();
+
+        // Clamp core numeric ranges to guard against corrupt or malicious JSON payloads.
+        settings.FontSize = ClampFinite(settings.FontSize, 6, 72, 14);
+        settings.TitleFontSize = ClampFinite(settings.TitleFontSize, 6, 72, 16);
+        settings.AppNameFontSize = ClampFinite(settings.AppNameFontSize, 6, 72, 14);
+        settings.TimestampFontSize = ClampFinite(settings.TimestampFontSize, 8, 32, 11);
+        settings.LineSpacing = ClampFinite(settings.LineSpacing, 0.8, 3.0, 1.5);
+        settings.BackgroundOpacity = ClampFinite(settings.BackgroundOpacity, 0.05, 1.0, 0.94);
+        settings.CornerRadius = ClampFinite(settings.CornerRadius, 0, 100, 20);
+        settings.Padding = ClampFinite(settings.Padding, 0, 64, 16);
+        settings.CardGap = ClampFinite(settings.CardGap, 0, 48, 8);
+        settings.OuterMargin = ClampFinite(settings.OuterMargin, 0, 48, 4);
+        settings.AccentThickness = ClampFinite(settings.AccentThickness, 0, 16, 3);
+        settings.BorderThickness = ClampFinite(settings.BorderThickness, 0, 12, 1);
+
+        settings.NotificationDuration = ClampFinite(settings.NotificationDuration, 1, 300, 5);
+        settings.MaxVisibleNotifications = Math.Clamp(settings.MaxVisibleNotifications, 1, AppSettings.MaxVisibleNotificationsUpperBound);
+        settings.MaxAppNameLines = Math.Clamp(settings.MaxAppNameLines, 1, 20);
+        settings.MaxTitleLines = Math.Clamp(settings.MaxTitleLines, 1, 20);
+        settings.MaxBodyLines = Math.Clamp(settings.MaxBodyLines, 1, 50);
+        settings.SingleLineMaxLines = Math.Clamp(settings.SingleLineMaxLines, 1, 10);
+        settings.AnimationDurationMs = ClampFinite(settings.AnimationDurationMs, 0, 3000, 1200);
+        settings.DeduplicationWindowSeconds = ClampFinite(settings.DeduplicationWindowSeconds, 0, 60, 2);
+        settings.BurstLimitCount = Math.Clamp(settings.BurstLimitCount, 1, 100);
+        settings.BurstLimitWindowSeconds = ClampFinite(settings.BurstLimitWindowSeconds, 1, 60, 5);
+        settings.AutoDurationBaseSeconds = ClampFinite(settings.AutoDurationBaseSeconds, 1, 120, 5.0);
+        settings.AutoDurationSecondsPerLine = ClampFinite(settings.AutoDurationSecondsPerLine, 0, 30, 2.0);
+        settings.IconSize = ClampFinite(settings.IconSize, 16, 48, 24);
+        settings.ReadNotificationsAloudRate = ClampFinite(settings.ReadNotificationsAloudRate, 0.5, 6.0, 1.0);
+        settings.ReadNotificationsAloudVolume = ClampFinite(settings.ReadNotificationsAloudVolume, 0.0, 1.0, 1.0);
+        settings.OverlayWidth = ClampFinite(settings.OverlayWidth, 220, 7680, 380);
+        settings.LastManualOverlayWidth = ClampFinite(settings.LastManualOverlayWidth, 220, 7680, settings.OverlayWidth);
+        settings.OverlayMaxHeight = ClampFinite(settings.OverlayMaxHeight, 200, 4320, 480);
+        if (!hasAutoFitMonitorHeight && Math.Abs(settings.OverlayMaxHeight - 480) > 0.5)
+            settings.AutoFitMonitorHeight = false;
+        settings.SnapDistance = ClampFinite(settings.SnapDistance, 0, 100, 20);
+        settings.OverlayScrollbarWidth = ClampFinite(settings.OverlayScrollbarWidth, 4, 20, 8);
+        settings.OverlayScrollbarOpacity = ClampFinite(settings.OverlayScrollbarOpacity, 0.1, 1.0, 1.0);
+        settings.FullscreenOverlayOpacity = ClampFinite(settings.FullscreenOverlayOpacity, 0.1, 1.0, 0.5);
+        settings.ObsFixedWidth = ClampFinite(settings.ObsFixedWidth, 200, 7680, 400);
+        settings.ObsFixedHeight = ClampFinite(settings.ObsFixedHeight, 200, 4320, 600);
+        settings.PerAppTintOpacity = ClampFinite(settings.PerAppTintOpacity, 0.0, 1.0, 0.15);
+        settings.SettingsWindowOpacity = ClampFinite(settings.SettingsWindowOpacity, 0.1, 1.0, 0.95);
+        settings.SettingsSurfaceOpacity = ClampFinite(settings.SettingsSurfaceOpacity, 0.0, 1.0, 1.0);
+        settings.SettingsElementOpacity = ClampFinite(settings.SettingsElementOpacity, 0.05, 1.0, 1.0);
+        settings.SettingsWindowCornerRadius = ClampFinite(settings.SettingsWindowCornerRadius, 0, 48, 20);
+        settings.SessionArchiveMaxItems = Math.Clamp(settings.SessionArchiveMaxItems, 10, 1000);
+
+        if (string.IsNullOrWhiteSpace(settings.DayThemeName)
+            || string.Equals(settings.DayThemeName.Trim(), "Windows Light", StringComparison.OrdinalIgnoreCase))
+        {
+            settings.DayThemeName = "Light";
+        }
+        if (string.IsNullOrWhiteSpace(settings.NightThemeName))
+            settings.NightThemeName = "Windows Dark";
+
         settings.ReadNotificationsAloudTriggerMode = NarrationTriggerModeHelper.Normalize(settings.ReadNotificationsAloudTriggerMode);
         settings.NotificationAnimationStyle = NotificationAnimationStyleHelper.Normalize(
             hasNotificationAnimationStyle
@@ -137,15 +218,10 @@ public class SettingsManager
                 : NotificationAnimationStyleHelper.FromLegacyFadeOnly(settings.FadeOnlyAnimation));
         settings.FadeOnlyAnimation = NotificationAnimationStyleHelper.IsLegacyFadeOnly(settings.NotificationAnimationStyle);
         settings.AnimationEasing = AnimationEasingHelper.Normalize(settings.AnimationEasing);
-        settings.HighlightOverlayOpacity = double.IsNaN(settings.HighlightOverlayOpacity)
-            ? 0.25
-            : Math.Clamp(settings.HighlightOverlayOpacity, 0.05, 0.80);
+        settings.HighlightOverlayOpacity = ClampFinite(settings.HighlightOverlayOpacity, 0.05, 0.80, 0.25);
         settings.HighlightAnimation = HighlightAnimationHelper.Normalize(settings.HighlightAnimation);
         settings.HighlightBorderMode = HighlightBorderModeHelper.Normalize(settings.HighlightBorderMode);
-        settings.HighlightBorderThickness = double.IsNaN(settings.HighlightBorderThickness)
-            ? 1
-            : Math.Clamp(settings.HighlightBorderThickness, 0.5, 8.0);
-        settings.MaxVisibleNotifications = Math.Clamp(settings.MaxVisibleNotifications, 1, AppSettings.MaxVisibleNotificationsUpperBound);
+        settings.HighlightBorderThickness = ClampFinite(settings.HighlightBorderThickness, 0.5, 8.0, 1);
         settings.OverlayScrollbarTrackColor = string.IsNullOrWhiteSpace(settings.OverlayScrollbarTrackColor)
             ? "#141414"
             : settings.OverlayScrollbarTrackColor;
@@ -155,49 +231,25 @@ public class SettingsManager
         settings.OverlayScrollbarThumbHoverColor = string.IsNullOrWhiteSpace(settings.OverlayScrollbarThumbHoverColor)
             ? "#0078D4"
             : settings.OverlayScrollbarThumbHoverColor;
-        settings.OverlayScrollbarPadding = double.IsNaN(settings.OverlayScrollbarPadding)
-            ? 1.5
-            : Math.Clamp(settings.OverlayScrollbarPadding, 0.0, 6.0);
-        settings.OverlayScrollbarContentGap = double.IsNaN(settings.OverlayScrollbarContentGap)
-            ? 10.0
-            : Math.Clamp(settings.OverlayScrollbarContentGap, 0.0, 24.0);
-        settings.OverlayScrollbarCornerRadius = double.IsNaN(settings.OverlayScrollbarCornerRadius)
-            ? 6.0
-            : Math.Clamp(settings.OverlayScrollbarCornerRadius, 0.0, 12.0);
+        settings.OverlayScrollbarPadding = ClampFinite(settings.OverlayScrollbarPadding, 0.0, 6.0, 1.5);
+        settings.OverlayScrollbarContentGap = ClampFinite(settings.OverlayScrollbarContentGap, 0.0, 24.0, 10.0);
+        settings.OverlayScrollbarCornerRadius = ClampFinite(settings.OverlayScrollbarCornerRadius, 0.0, 12.0, 6.0);
         settings.CardBackgroundMode = CardBackgroundModeHelper.Normalize(
             !hasCardBackgroundMode && !string.IsNullOrWhiteSpace(settings.CardBackgroundImagePath)
                 ? CardBackgroundModeHelper.Image
                 : settings.CardBackgroundMode);
-        settings.CardBackgroundImageOpacity = double.IsNaN(settings.CardBackgroundImageOpacity)
-            ? 0.45
-            : Math.Clamp(settings.CardBackgroundImageOpacity, 0.0, 1.0);
-        settings.CardBackgroundImageHueDegrees = double.IsNaN(settings.CardBackgroundImageHueDegrees)
-            ? 0.0
-            : Math.Clamp(settings.CardBackgroundImageHueDegrees, -180, 180);
-        settings.CardBackgroundImageBrightness = double.IsNaN(settings.CardBackgroundImageBrightness)
-            ? 1.0
-            : Math.Clamp(settings.CardBackgroundImageBrightness, 0.2, 2.0);
-        settings.CardBackgroundImageSaturation = double.IsNaN(settings.CardBackgroundImageSaturation)
-            ? 1.0
-            : Math.Clamp(settings.CardBackgroundImageSaturation, 0.0, 2.0);
-        settings.CardBackgroundImageContrast = double.IsNaN(settings.CardBackgroundImageContrast)
-            ? 1.0
-            : Math.Clamp(settings.CardBackgroundImageContrast, 0.2, 2.0);
+        settings.CardBackgroundImageOpacity = ClampFinite(settings.CardBackgroundImageOpacity, 0.0, 1.0, 0.45);
+        settings.CardBackgroundImageHueDegrees = ClampFinite(settings.CardBackgroundImageHueDegrees, -180, 180, 0.0);
+        settings.CardBackgroundImageBrightness = ClampFinite(settings.CardBackgroundImageBrightness, 0.2, 2.0, 1.0);
+        settings.CardBackgroundImageSaturation = ClampFinite(settings.CardBackgroundImageSaturation, 0.0, 2.0, 1.0);
+        settings.CardBackgroundImageContrast = ClampFinite(settings.CardBackgroundImageContrast, 0.2, 2.0, 1.0);
         settings.CardBackgroundImageFitMode = CardBackgroundImageFitModeHelper.Normalize(settings.CardBackgroundImageFitMode);
         settings.CardBackgroundImagePlacement = CardBackgroundImagePlacementHelper.Normalize(settings.CardBackgroundImagePlacement);
         settings.CardBackgroundImageVerticalFocus = ImageVerticalFocusHelper.Normalize(settings.CardBackgroundImageVerticalFocus);
-        settings.FullscreenOverlayImageHueDegrees = double.IsNaN(settings.FullscreenOverlayImageHueDegrees)
-            ? 0.0
-            : Math.Clamp(settings.FullscreenOverlayImageHueDegrees, -180, 180);
-        settings.FullscreenOverlayImageBrightness = double.IsNaN(settings.FullscreenOverlayImageBrightness)
-            ? 1.0
-            : Math.Clamp(settings.FullscreenOverlayImageBrightness, 0.2, 2.0);
-        settings.FullscreenOverlayImageSaturation = double.IsNaN(settings.FullscreenOverlayImageSaturation)
-            ? 1.0
-            : Math.Clamp(settings.FullscreenOverlayImageSaturation, 0.0, 2.0);
-        settings.FullscreenOverlayImageContrast = double.IsNaN(settings.FullscreenOverlayImageContrast)
-            ? 1.0
-            : Math.Clamp(settings.FullscreenOverlayImageContrast, 0.2, 2.0);
+        settings.FullscreenOverlayImageHueDegrees = ClampFinite(settings.FullscreenOverlayImageHueDegrees, -180, 180, 0.0);
+        settings.FullscreenOverlayImageBrightness = ClampFinite(settings.FullscreenOverlayImageBrightness, 0.2, 2.0, 1.0);
+        settings.FullscreenOverlayImageSaturation = ClampFinite(settings.FullscreenOverlayImageSaturation, 0.0, 2.0, 1.0);
+        settings.FullscreenOverlayImageContrast = ClampFinite(settings.FullscreenOverlayImageContrast, 0.2, 2.0, 1.0);
         settings.FullscreenOverlayImageFitMode = CardBackgroundImageFitModeHelper.Normalize(settings.FullscreenOverlayImageFitMode);
         settings.FullscreenOverlayImageVerticalFocus = ImageVerticalFocusHelper.Normalize(settings.FullscreenOverlayImageVerticalFocus);
         foreach (var rule in settings.HighlightRules)
@@ -211,16 +263,21 @@ public class SettingsManager
                 ? string.Empty
                 : HighlightBorderModeHelper.Normalize(rule.BorderMode);
             rule.OverlayOpacity = rule.OverlayOpacity.HasValue
-                ? Math.Clamp(rule.OverlayOpacity.Value, 0.05, 0.80)
+                ? ClampFinite(rule.OverlayOpacity.Value, 0.05, 0.80, 0.25)
                 : null;
             rule.BorderThickness = rule.BorderThickness.HasValue
-                ? Math.Clamp(rule.BorderThickness.Value, 0.5, 8.0)
+                ? ClampFinite(rule.BorderThickness.Value, 0.5, 8.0, 1.0)
                 : null;
         }
         settings.SettingsThemeMode = SettingsThemeService.ResolveThemeModeForLoadedSettings(settings);
     }
 
-    private static bool JsonPropertyExists(string json, string propertyName)
+    private static double ClampFinite(double value, double min, double max, double fallback)
+    {
+        return double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+    }
+
+    internal static bool JsonPropertyExists(string json, string propertyName)
     {
         try
         {

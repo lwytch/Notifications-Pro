@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using Application = System.Windows.Application;
@@ -17,6 +21,11 @@ namespace NotificationsPro;
 
 public partial class App : Application
 {
+    private const string SingleInstanceMutexName = "Local\\NotificationsPro_SingleInstance";
+    private const string CliPipeName = "NotificationsPro_CliPipe_v1";
+
+    private Mutex? _singleInstanceMutex;
+    private CancellationTokenSource? _cliPipeCts;
     private WinForms.NotifyIcon? _trayIcon;
     private OverlayWindow? _overlayWindow;
     private SettingsWindow? _settingsWindow;
@@ -27,13 +36,18 @@ public partial class App : Application
 
     private NotificationListener? _notificationListener;
     private HotkeyManager? _hotkeyManager;
+    private string _lastHotkeySignature = string.Empty;
     private SpokenNotificationService? _spokenNotificationService;
+    private (bool IsPaused, int BadgeBucket)? _lastTrayIconState;
+    private bool _highContrastOverrideActive;
+    private bool _cleanedUp;
 
     private WinForms.ToolStripMenuItem? _showHideItem;
     private WinForms.ToolStripMenuItem? _pauseResumeItem;
     private WinForms.ToolStripMenuItem? _clickThroughItem;
     private WinForms.ToolStripMenuItem? _alwaysOnTopItem;
     private WinForms.ToolStripMenuItem? _statusItem;
+    private WinForms.ToolStripMenuItem? _accessDetailItem;
     private WinForms.ToolStripMenuItem? _grantAccessItem;
     private WinForms.ToolStripMenuItem? _focusModeItem;
     private WinForms.ToolStripMenuItem? _quickMuteItem;
@@ -78,22 +92,32 @@ public partial class App : Application
         Right
     }
 
-    private static bool HasPackageIdentity()
-    {
-        try
-        {
-            _ = Package.Current.Id.FullName;
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private static bool HasPackageIdentity() => PackageIdentityHelper.HasPackageIdentity();
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Enforce single instance and forward CLI arguments to the running tray instance.
+        bool createdNew;
+        try
+        {
+            _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out createdNew);
+        }
+        catch
+        {
+            createdNew = true;
+        }
+
+        if (!createdNew)
+        {
+            var forwardedArgs = e.Args.Length > 0 ? e.Args : new[] { "--show-settings" };
+            TryForwardCliArgumentsToRunningInstance(forwardedArgs);
+            _singleInstanceMutex?.Dispose();
+            _singleInstanceMutex = null;
+            Shutdown();
+            return;
+        }
 
         // Global exception handlers — show error details instead of silently closing
         DispatcherUnhandledException += (_, args) =>
@@ -110,18 +134,32 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex)
-                System.Windows.MessageBox.Show(
-                    SafeErrorDialogHelper.BuildErrorMessage(
+            {
+                try
+                {
+                    var message = SafeErrorDialogHelper.BuildErrorMessage(
                         "Notifications Pro hit an unexpected error",
                         ex,
-                        "Restart the app before using it again"),
-                    "Notifications Pro Fatal Error",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
+                        "Restart the app before using it again");
+                    if (Dispatcher.CheckAccess())
+                    {
+                        System.Windows.MessageBox.Show(message, "Notifications Pro Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                    else
+                    {
+                        Dispatcher.BeginInvoke(() =>
+                            System.Windows.MessageBox.Show(message, "Notifications Pro Fatal Error", MessageBoxButton.OK, MessageBoxImage.Error));
+                    }
+                }
+                catch { }
+            }
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
             args.SetObserved();
         };
+
+        StartCliPipeServer();
 
         // Only unpackaged desktop runs need an explicit AUMID. In the MSIX build
         // Windows already provides package identity, and overriding it creates a
@@ -162,16 +200,17 @@ public partial class App : Application
         SetupTrayIcon();
 
         // Apply settings window theme preset/custom palette.
-        Services.SettingsThemeService.ApplySettingsTheme(_settingsManager.Settings);
+        Services.SettingsThemeService.ApplySettingsTheme(GetEffectiveRuntimeSettings());
         _settingsManager.SettingsChanged += () =>
-            Services.SettingsThemeService.ApplySettingsTheme(_settingsManager.Settings);
+            Services.SettingsThemeService.ApplySettingsTheme(GetEffectiveRuntimeSettings());
         _settingsManager.SettingsChanged += RefreshOpenSettingsWindowFromCurrentSettings;
 
-        // Apply High Contrast theme if active and respected
+        // Apply High Contrast theme if active and respected (runtime override without clobbering saved theme)
         ApplyHighContrastIfNeeded();
-        _highContrastHandler = (_, e) =>
+        _settingsManager.SettingsChanged += ApplyHighContrastIfNeeded;
+        _highContrastHandler = (_, args) =>
         {
-            if (e.PropertyName == nameof(SystemParameters.HighContrast))
+            if (args.PropertyName == nameof(SystemParameters.HighContrast))
                 Dispatcher.Invoke(ApplyHighContrastIfNeeded);
         };
         SystemParameters.StaticPropertyChanged += _highContrastHandler;
@@ -179,7 +218,8 @@ public partial class App : Application
         if (_settingsManager.Settings.OverlayVisible)
             ShowOverlay();
 
-        // Register global hotkeys when overlay window has an HWND
+        // Register global hotkeys using a dedicated hidden message window so hotkeys work
+        // even while the overlay is hidden, and only re-register when hotkey settings change.
         _settingsManager.SettingsChanged += RefreshHotkeys;
         RefreshHotkeys();
 
@@ -241,17 +281,95 @@ public partial class App : Application
                 case "--show":
                     ShowOverlay();
                     break;
+                case "--show-settings":
+                    ShowSettings();
+                    break;
             }
         }
     }
 
+    private static void TryForwardCliArgumentsToRunningInstance(string[] args)
+    {
+        try
+        {
+            using var client = new NamedPipeClientStream(".", CliPipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            client.Connect(1500);
+            using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: false);
+            foreach (var arg in args)
+            {
+                if (!string.IsNullOrWhiteSpace(arg))
+                    writer.WriteLine(arg.Replace("\r", string.Empty).Replace("\n", string.Empty));
+            }
+            writer.Flush();
+        }
+        catch
+        {
+            // Running instance may be exiting; ignore cleanly.
+        }
+    }
+
+    private void StartCliPipeServer()
+    {
+        _cliPipeCts?.Cancel();
+        _cliPipeCts = new CancellationTokenSource();
+        var token = _cliPipeCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await using var server = new NamedPipeServerStream(
+                        CliPipeName,
+                        PipeDirection.In,
+                        1,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    await server.WaitForConnectionAsync(token);
+
+                    using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                    var received = new List<string>();
+                    while (received.Count < 16)
+                    {
+                        var line = await reader.ReadLineAsync(token);
+                        if (line == null)
+                            break;
+                        if (!string.IsNullOrWhiteSpace(line))
+                            received.Add(line.Trim());
+                    }
+
+                    if (received.Count > 0)
+                    {
+                        var argsToApply = received.ToArray();
+                        _ = Dispatcher.InvokeAsync(() => ProcessCliArguments(argsToApply));
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch
+                {
+                    try { await Task.Delay(250, token); } catch { break; }
+                }
+            }
+        }, token);
+    }
+
     private void ApplyThemeByName(string themeName)
     {
+        var normalizedName = string.Equals(themeName?.Trim(), "Windows Light", StringComparison.OrdinalIgnoreCase)
+            ? "Light"
+            : themeName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedName))
+            return;
+
         var theme = ThemePreset.BuiltInThemes
-            .FirstOrDefault(t => t.Name.Equals(themeName, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(t => t.Name.Equals(normalizedName, StringComparison.OrdinalIgnoreCase));
         if (theme == null && _themeManager != null)
             theme = _themeManager.LoadCustomThemes()
-                .FirstOrDefault(t => t.Name.Equals(themeName, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(t => t.Name.Equals(normalizedName, StringComparison.OrdinalIgnoreCase));
         if (theme != null)
             ApplyThemeFromTray(theme);
     }
@@ -281,59 +399,80 @@ public partial class App : Application
 
     private async void SyncStartupTaskState()
     {
-        if (_settingsManager == null) return;
-        var shouldStart = _settingsManager.Settings.StartWithWindows;
-        var isRegistered = await StartupHelper.IsStartupEnabledAsync();
+        try
+        {
+            if (_settingsManager == null) return;
+            var shouldStart = _settingsManager.Settings.StartWithWindows;
+            var isRegistered = await StartupHelper.IsStartupEnabledAsync();
 
-        if (shouldStart && !isRegistered)
-            await StartupHelper.EnableStartupAsync();
-        else if (!shouldStart && isRegistered)
-            await StartupHelper.DisableStartupAsync();
+            if (shouldStart && !isRegistered)
+                await StartupHelper.EnableStartupAsync();
+            else if (!shouldStart && isRegistered)
+                await StartupHelper.DisableStartupAsync();
+        }
+        catch
+        {
+            // Non-critical startup task sync failure (e.g. unpackaged dev runs).
+        }
+    }
+
+    private AppSettings GetEffectiveRuntimeSettings()
+    {
+        var current = _settingsManager!.Settings;
+        if (!_highContrastOverrideActive)
+            return current;
+
+        var hcTheme = ThemePreset.BuiltInThemes.FirstOrDefault(t => t.Name == "High Contrast");
+        if (hcTheme == null)
+            return current;
+
+        var effective = current.Clone();
+        hcTheme.ApplyOverlayTo(effective);
+        if (effective.LinkOverlayThemeAndUiTheme)
+        {
+            hcTheme.ApplySettingsWindowTo(effective);
+            effective.SettingsThemeMode = hcTheme.Name;
+        }
+        else
+        {
+            CopySettingsUiTheme(current, effective);
+        }
+        return effective;
     }
 
     private void ApplyHighContrastIfNeeded()
     {
         if (_settingsManager == null) return;
-        if (!_settingsManager.Settings.RespectHighContrast) return;
-        if (!SystemParameters.HighContrast) return;
 
-        // Auto-apply the High Contrast built-in theme
-        var hcTheme = ThemePreset.BuiltInThemes
-            .FirstOrDefault(t => t.Name == "High Contrast");
-        if (hcTheme == null) return;
+        var shouldUseHighContrast = _settingsManager.Settings.RespectHighContrast && SystemParameters.HighContrast;
+        var changed = shouldUseHighContrast != _highContrastOverrideActive;
+        _highContrastOverrideActive = shouldUseHighContrast;
+        if (!changed && !_highContrastOverrideActive)
+            return;
 
-        var current = _settingsManager.Settings;
-        var updated = current.Clone();
-        hcTheme.ApplyOverlayTo(updated);
-        if (updated.LinkOverlayThemeAndUiTheme)
-        {
-            hcTheme.ApplySettingsWindowTo(updated);
-            updated.SettingsThemeMode = hcTheme.Name;
-        }
-        else
-        {
-            CopySettingsUiTheme(current, updated);
-        }
-        _settingsManager.Apply(updated);
+        var effective = GetEffectiveRuntimeSettings();
+        _overlayViewModel?.ApplySettings(effective);
+        Services.SettingsThemeService.ApplySettingsTheme(effective);
     }
 
     private void RefreshHotkeys()
     {
+        if (_settingsManager == null)
+            return;
+
+        var s = _settingsManager.Settings;
+        var signature = s.GlobalHotkeysEnabled
+            ? $"1|{s.HotkeyToggleOverlay}|{s.HotkeyDismissAll}|{s.HotkeyToggleDnd}"
+            : "0";
+
+        if (string.Equals(signature, _lastHotkeySignature, StringComparison.Ordinal))
+            return;
+
+        _lastHotkeySignature = signature;
         _hotkeyManager?.Dispose();
         _hotkeyManager = null;
 
-        if (_settingsManager == null || !_settingsManager.Settings.GlobalHotkeysEnabled)
-        {
-            UpdateSettingsDiagnostics();
-            return;
-        }
-
-        // Need an HWND from the overlay window
-        var hwnd = _overlayWindow != null && _overlayWindow.IsLoaded
-            ? new System.Windows.Interop.WindowInteropHelper(_overlayWindow).Handle
-            : IntPtr.Zero;
-
-        if (hwnd == IntPtr.Zero)
+        if (!s.GlobalHotkeysEnabled)
         {
             UpdateSettingsDiagnostics();
             return;
@@ -344,8 +483,7 @@ public partial class App : Application
         _hotkeyManager.DismissAllRequested += () => Dispatcher.Invoke(() => _queueManager?.ClearAll());
         _hotkeyManager.ToggleDndRequested += () => Dispatcher.Invoke(TogglePause);
 
-        var s = _settingsManager.Settings;
-        _hotkeyManager.Register(hwnd, s.HotkeyToggleOverlay, s.HotkeyDismissAll, s.HotkeyToggleDnd);
+        _hotkeyManager.Register(s.HotkeyToggleOverlay, s.HotkeyDismissAll, s.HotkeyToggleDnd);
         UpdateSettingsDiagnostics();
     }
 
@@ -363,20 +501,38 @@ public partial class App : Application
         contextMenu.ForeColor = Drawing.Color.FromArgb(243, 243, 243);
         contextMenu.Renderer = new DarkMenuRenderer();
 
-        _statusItem = new WinForms.ToolStripMenuItem("Initializing...") { Enabled = false };
-        _grantAccessItem = new WinForms.ToolStripMenuItem("Open Privacy > Notifications...", null, (_, _) => OpenNotificationSettings())
+        _statusItem = new WinForms.ToolStripMenuItem("Capture: Checking...") { Enabled = false };
+        _accessDetailItem = new WinForms.ToolStripMenuItem("Status: Initializing...") { Enabled = false };
+        _grantAccessItem = new WinForms.ToolStripMenuItem("Open Privacy → Notifications...", null, (_, _) => OpenNotificationSettings())
         {
             Visible = true
         };
+        var openWindowsDndItem = new WinForms.ToolStripMenuItem("Open Windows Do Not Disturb...", null, (_, _) => OpenWindowsNotificationsSettings());
         var retryAccessItem = new WinForms.ToolStripMenuItem("Retry Access Check", null, async (_, _) =>
         {
-            if (_notificationListener != null)
-                await _notificationListener.RetryAccessAsync();
+            try
+            {
+                if (_notificationListener != null)
+                    await _notificationListener.RetryAccessAsync();
+            }
+            catch
+            {
+                // Status message already surfaces failures safely.
+            }
         });
+        var openSystemSettingsItem = new WinForms.ToolStripMenuItem("Open System Settings...", null, (_, _) => ShowSettingsOnTab("System"));
+
+        var notificationAccessMenu = new WinForms.ToolStripMenuItem("Notification Access");
+        notificationAccessMenu.DropDownItems.Add(_accessDetailItem);
+        notificationAccessMenu.DropDownItems.Add(new WinForms.ToolStripSeparator());
+        notificationAccessMenu.DropDownItems.Add(_grantAccessItem);
+        notificationAccessMenu.DropDownItems.Add(openWindowsDndItem);
+        notificationAccessMenu.DropDownItems.Add(retryAccessItem);
+        notificationAccessMenu.DropDownItems.Add(new WinForms.ToolStripSeparator());
+        notificationAccessMenu.DropDownItems.Add(openSystemSettingsItem);
 
         contextMenu.Items.Add(_statusItem);
-        contextMenu.Items.Add(_grantAccessItem);
-        contextMenu.Items.Add(retryAccessItem);
+        contextMenu.Items.Add(notificationAccessMenu);
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
         contextMenu.Items.Add(_showHideItem);
         contextMenu.Items.Add(_pauseResumeItem);
@@ -539,6 +695,13 @@ public partial class App : Application
 
         var isPaused = _queueManager?.IsPaused == true;
         var visibleCount = _queueManager?.VisibleNotifications.Count ?? 0;
+        var badgeBucket = isPaused ? -1 : Math.Min(visibleCount, 10);
+        var nextState = (isPaused, badgeBucket);
+
+        if (_lastTrayIconState.HasValue && _lastTrayIconState.Value == nextState)
+            return;
+
+        _lastTrayIconState = nextState;
 
         Drawing.Icon newIcon;
         if (isPaused)
@@ -551,6 +714,19 @@ public partial class App : Application
         var oldIcon = _trayIcon.Icon;
         _trayIcon.Icon = newIcon;
         oldIcon?.Dispose();
+    }
+
+    public void ShowSettingsWindow()
+    {
+        ShowSettings();
+    }
+
+    private void ShowSettingsOnTab(string tabHeader)
+    {
+        EnsureSettingsWindow();
+        _settingsWindow!.Show();
+        _settingsWindow.Activate();
+        _settingsWindow.NavigateToTab(tabHeader);
     }
 
     private void ShowSettings()
@@ -656,10 +832,15 @@ public partial class App : Application
 
     private void RefreshOpenSettingsWindowFromCurrentSettings()
     {
-        if (_suppressSettingsWindowAutoRefresh || _settingsWindow == null || _settingsManager == null)
+        if (_suppressSettingsWindowAutoRefresh || _settingsManager == null)
             return;
 
         var settings = _settingsManager.Settings;
+        _settingsViewModel?.SyncOverlayMetricsFromSettings(settings);
+
+        if (_settingsWindow == null)
+            return;
+
         if (_settingsWindow.IsLoaded)
         {
             var desiredPopup = string.Equals(settings.SettingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
@@ -789,18 +970,14 @@ public partial class App : Application
         WinForms.Screen screen;
         if (SettingsWindowPlacementHelper.HasStoredPosition(preferredLeft, preferredTop))
         {
-            var point = new Drawing.Point(
-                (int)Math.Round(preferredLeft!.Value),
-                (int)Math.Round(preferredTop!.Value));
-            screen = WinForms.Screen.FromPoint(point);
+            screen = DpiCoordinateHelper.GetScreenFromDipPoint(preferredLeft!.Value, preferredTop!.Value);
         }
         else
         {
             screen = WinForms.Screen.PrimaryScreen ?? screens[0];
         }
 
-        var workArea = screen.WorkingArea;
-        return new Rect(workArea.Left, workArea.Top, workArea.Width, workArea.Height);
+        return DpiCoordinateHelper.GetWorkAreaDip(screen);
     }
 
     private void OnSettingsWindowDeactivated(object? sender, EventArgs e)
@@ -818,7 +995,21 @@ public partial class App : Application
         {
             if (_statusItem != null && _notificationListener != null)
             {
-                _statusItem.Text = _notificationListener.StatusMessage;
+                var mode = _notificationListener.ListenerMode;
+                _statusItem.Text = mode switch
+                {
+                    "WinRT" => "● Capture: Direct WinRT",
+                    "Accessibility" => "◐ Capture: Accessibility Fallback",
+                    _ => "… Capture: Checking Access"
+                };
+            }
+
+            if (_accessDetailItem != null && _notificationListener != null)
+            {
+                var detail = _notificationListener.StatusMessage;
+                if (detail.Length > 72)
+                    detail = detail[..69] + "...";
+                _accessDetailItem.Text = detail;
             }
 
             if (_grantAccessItem != null)
@@ -881,6 +1072,15 @@ public partial class App : Application
         catch { }
     }
 
+    private void OpenWindowsNotificationsSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true });
+        }
+        catch { }
+    }
+
     private void StartFocusMode(int minutes)
     {
         if (_queueManager == null) return;
@@ -918,16 +1118,30 @@ public partial class App : Application
     private void OnPresentationTimerTick(object? sender, EventArgs e)
     {
         if (_settingsManager == null || _queueManager == null) return;
-        if (!_settingsManager.Settings.PresentationModeEnabled) return;
+        if (!_settingsManager.Settings.PresentationModeEnabled)
+        {
+            if (_presentationDndActive)
+            {
+                _presentationDndActive = false;
+                if (_queueManager.IsPaused && _focusTimer == null)
+                {
+                    _queueManager.Resume();
+                    UpdateMenuLabels();
+                }
+            }
+            return;
+        }
 
         var isFullscreen = FullscreenHelper.IsPresentationAppFullscreen(
             _settingsManager.Settings.PresentationApps);
 
         if (isFullscreen && !_presentationDndActive)
         {
-            _presentationDndActive = true;
+            // Only let presentation mode own pause/resume if notifications were not
+            // already paused manually or via Focus Mode.
             if (!_queueManager.IsPaused)
             {
+                _presentationDndActive = true;
                 _queueManager.Pause();
                 UpdateMenuLabels();
             }
@@ -935,7 +1149,7 @@ public partial class App : Application
         else if (!isFullscreen && _presentationDndActive)
         {
             _presentationDndActive = false;
-            if (_queueManager.IsPaused)
+            if (_queueManager.IsPaused && _focusTimer == null)
             {
                 _queueManager.Resume();
                 UpdateMenuLabels();
@@ -1083,6 +1297,11 @@ public partial class App : Application
     public void ShowSettingsForApp(string appName)
     {
         ShowSettings();
+        if (_settingsViewModel != null && !string.IsNullOrWhiteSpace(appName))
+        {
+            _settingsViewModel.ShowOnlyModifiedAppOverrides = false;
+            _settingsViewModel.AppOverridesFilterText = appName.Trim();
+        }
         if (_settingsWindow != null)
         {
             _settingsWindow.NavigateToTab("Apps");
@@ -1114,7 +1333,13 @@ public partial class App : Application
                 return $"[{timeStr}] {string.Join(" — ", parts)}";
             });
         var text = string.Join("\n", lines);
-        System.Windows.Clipboard.SetText(text);
+        if (!SafeClipboardHelper.TrySetText(text))
+        {
+            System.Windows.MessageBox.Show(
+                "Could not copy the Session Archive because another app is currently holding the Windows clipboard. Please try again in a moment.",
+                "Session Archive", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         System.Windows.MessageBox.Show(
             $"{archive.Count} archived notification(s) copied to clipboard.\n\nNotifications Pro keeps the archive in RAM only and clears it when the app closes. Copying it here also hands the text to the Windows clipboard, which clipboard history or other clipboard tools may retain.",
             "Session Archive", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1183,17 +1408,38 @@ public partial class App : Application
         }
     }
 
-    private void QuitApp()
+    private void CleanupRuntimeResources()
     {
+        if (_cleanedUp)
+            return;
+
+        _cleanedUp = true;
+        _cliPipeCts?.Cancel();
+        _cliPipeCts?.Dispose();
+        _cliPipeCts = null;
+
         _presentationTimer?.Stop();
         _focusTimer?.Stop();
+        _themeScheduleTimer?.Stop();
         if (_highContrastHandler != null)
+        {
             SystemParameters.StaticPropertyChanged -= _highContrastHandler;
+            _highContrastHandler = null;
+        }
         _spokenNotificationService?.Dispose();
         _hotkeyManager?.Dispose();
-        _notificationListener?.Stop();
+        _notificationListener?.Dispose();
+        _queueManager?.ClearAll();
         _settingsManager?.Save();
         _trayIcon?.Dispose();
+        try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+        _singleInstanceMutex?.Dispose();
+        _singleInstanceMutex = null;
+    }
+
+    private void QuitApp()
+    {
+        CleanupRuntimeResources();
         _overlayWindow?.Close();
         _settingsWindow?.Close();
         Shutdown();
@@ -1201,8 +1447,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _spokenNotificationService?.Dispose();
-        _trayIcon?.Dispose();
+        CleanupRuntimeResources();
         base.OnExit(e);
     }
 }

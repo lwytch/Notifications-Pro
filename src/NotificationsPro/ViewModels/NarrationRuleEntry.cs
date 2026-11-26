@@ -18,6 +18,7 @@ public class NarrationRuleEntry : INotifyPropertyChanged
 
             _keyword = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -25,7 +26,13 @@ public class NarrationRuleEntry : INotifyPropertyChanged
     public bool IsRegex
     {
         get => _isRegex;
-        set { _isRegex = value; OnPropertyChanged(); }
+        set
+        {
+            if (_isRegex == value) return;
+            _isRegex = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
+        }
     }
 
     private string _scope = NotificationMatchScopeHelper.TitleAndBody;
@@ -34,8 +41,11 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         get => _scope;
         set
         {
-            _scope = NotificationMatchScopeHelper.Normalize(value);
+            var normalized = NotificationMatchScopeHelper.Normalize(value);
+            if (string.Equals(_scope, normalized, StringComparison.Ordinal)) return;
+            _scope = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -45,8 +55,11 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         get => _appFilter;
         set
         {
-            _appFilter = value?.Trim() ?? string.Empty;
+            var normalized = value?.Trim() ?? string.Empty;
+            if (string.Equals(_appFilter, normalized, StringComparison.Ordinal)) return;
+            _appFilter = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -56,8 +69,11 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         get => _action;
         set
         {
-            _action = NarrationRuleActionHelper.Normalize(value);
+            var normalized = NarrationRuleActionHelper.Normalize(value);
+            if (string.Equals(_action, normalized, StringComparison.Ordinal)) return;
+            _action = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -67,8 +83,37 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         get => _readMode;
         set
         {
-            _readMode = NarrationRuleReadModeHelper.Normalize(value);
+            var normalized = NarrationRuleReadModeHelper.Normalize(value);
+            if (string.Equals(_readMode, normalized, StringComparison.Ordinal)) return;
+            _readMode = normalized;
             OnPropertyChanged();
+        }
+    }
+
+    private bool _isExpanded;
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+                return;
+
+            _isExpanded = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SummaryText
+    {
+        get
+        {
+            var parts = new List<string> { Action, Scope };
+            if (!string.IsNullOrWhiteSpace(AppFilter))
+                parts.Add($"App: {AppFilter}");
+            if (IsRegex)
+                parts.Add("Regex");
+            return string.Join(" · ", parts);
         }
     }
 
@@ -78,7 +123,8 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         string? scope = null,
         string? appFilter = null,
         string? action = null,
-        string? readMode = null)
+        string? readMode = null,
+        bool isExpanded = false)
     {
         _keyword = keyword?.Trim() ?? string.Empty;
         _isRegex = isRegex;
@@ -86,6 +132,7 @@ public class NarrationRuleEntry : INotifyPropertyChanged
         _appFilter = appFilter?.Trim() ?? string.Empty;
         _action = NarrationRuleActionHelper.Normalize(action);
         _readMode = NarrationRuleReadModeHelper.Normalize(readMode);
+        _isExpanded = isExpanded;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

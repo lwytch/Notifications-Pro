@@ -72,7 +72,8 @@ public class ProfileManagerTests : IDisposable
             Animation = HighlightAnimationHelper.Flash,
             BorderMode = HighlightBorderModeHelper.AccentSideOnly,
             OverlayOpacity = 0.61,
-            BorderThickness = 4
+            BorderThickness = 4,
+            BreakThroughDnd = true
         });
         settings.MuteRules.Add(new MuteRuleDefinition { Keyword = "spoiler", Scope = NotificationMatchScopeHelper.BodyOnly });
         settings.NarrationRules.Add(new NarrationRuleDefinition { Keyword = "@openai", ReadMode = SpokenNotificationTextFormatter.ModeTitleOnly });
@@ -121,6 +122,7 @@ public class ProfileManagerTests : IDisposable
         Assert.Equal(HighlightBorderModeHelper.AccentSideOnly, loaded.HighlightRules[0].BorderMode);
         Assert.Equal(0.61, loaded.HighlightRules[0].OverlayOpacity);
         Assert.Equal(4, loaded.HighlightRules[0].BorderThickness);
+        Assert.True(loaded.HighlightRules[0].BreakThroughDnd);
         Assert.Single(loaded.MuteRules);
         Assert.Single(loaded.NarrationRules);
     }

@@ -17,6 +17,9 @@ namespace NotificationsPro.Services;
 /// </summary>
 public class IconService
 {
+    private const int MaxGeometryCacheEntries = 64;
+    private const int MaxIconCacheEntries = 128;
+
     private static readonly string CustomIconsDir = ManagedAssetPathHelper.GetRoot(ManagedAssetPathHelper.IconsFolderName);
 
     private readonly ConcurrentDictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -63,6 +66,9 @@ public class IconService
             var image = new DrawingImage(drawing);
             image.Freeze();
 
+            if (_geometryCache.Count >= MaxGeometryCacheEntries)
+                _geometryCache.Clear();
+
             _geometryCache[cacheKey] = image;
             return image;
         }
@@ -74,38 +80,36 @@ public class IconService
 
     private ImageSource? GetOrCreateCustomIcon(string filePath)
     {
-        if (_iconCache.TryGetValue(filePath, out var cached)) return cached;
+        // Validate path confinement BEFORE touching the filesystem so untrusted settings
+        // cannot probe arbitrary file existence outside the managed icons directory.
+        var managedPath = ManagedAssetPathHelper.ResolveManagedPathOrEmpty(filePath, ManagedAssetPathHelper.IconsFolderName);
+        if (string.IsNullOrWhiteSpace(managedPath))
+            return null;
+
+        if (_iconCache.TryGetValue(managedPath, out var cached))
+            return cached;
 
         try
         {
-            if (!File.Exists(filePath)) return null;
-
-            // Validate the path is within the custom icons directory to prevent path traversal
-            var fullPath = Path.GetFullPath(filePath);
-            var customDir = Path.GetFullPath(CustomIconsDir);
-            var customDirWithSeparator = customDir.EndsWith(Path.DirectorySeparatorChar)
-                ? customDir
-                : customDir + Path.DirectorySeparatorChar;
-            if (!fullPath.StartsWith(customDirWithSeparator, StringComparison.OrdinalIgnoreCase))
-            {
-                _iconCache[filePath] = null;
+            if (!File.Exists(managedPath))
                 return null;
-            }
 
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
-            bitmap.UriSource = new Uri(fullPath, UriKind.Absolute);
+            bitmap.UriSource = new Uri(managedPath, UriKind.Absolute);
             bitmap.DecodePixelWidth = 128; // Pre-scale for performance
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
             bitmap.EndInit();
             bitmap.Freeze();
 
-            _iconCache[filePath] = bitmap;
+            if (_iconCache.Count >= MaxIconCacheEntries)
+                _iconCache.Clear();
+
+            _iconCache[managedPath] = bitmap;
             return bitmap;
         }
         catch
         {
-            _iconCache[filePath] = null;
             return null;
         }
     }

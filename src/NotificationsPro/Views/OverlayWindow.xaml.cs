@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -22,6 +23,7 @@ namespace NotificationsPro.Views;
 public partial class OverlayWindow : Window
 {
     private readonly SettingsManager _settingsManager;
+    private readonly BackgroundImageService _backgroundImageService = new();
     private HwndSource? _hwndSource;
     private bool _hookInstalled;
     private bool _isInternalMove;
@@ -31,6 +33,18 @@ public partial class OverlayWindow : Window
     private bool _dragOccurredSinceMouseDown;
     private bool _isHoveringOverlay;
     private DispatcherTimer? _hoverCheckTimer;
+    private DispatcherTimer? _hudHideTimer;
+    private bool _isDirectResizing;
+    private bool _directResizeAffectsHeight;
+    private Drawing.Point _dragStartCursorPhysical;
+    private double _dragStartLeft;
+    private double _dragStartTop;
+    private double _dragStartWidth;
+    private double _dragStartHeight;
+    private double _dragActiveWidth;
+    private double _dragActiveHeight;
+    private Rect _dragWorkArea;
+    private (double ScaleX, double ScaleY) _dragScale = (1.0, 1.0);
     private string _lastHighlightVisualSignature = string.Empty;
 
     // Win32 messages
@@ -68,19 +82,11 @@ public partial class OverlayWindow : Window
         // we can install the Win32 hook. Loaded fires AFTER the window is shown.
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
-        Closed += OnClosed;
         LocationChanged += OnLocationChanged;
         SizeChanged += OnSizeChanged;
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
         PreviewMouseWheel += OnPreviewMouseWheel;
-    }
-
-    private void OnClosed(object? sender, EventArgs e)
-    {
-        _settingsManager.SettingsChanged -= OnSettingsChanged;
-        _hoverCheckTimer?.Stop();
-        if (DataContext is OverlayViewModel vm)
-            vm.Cleanup();
+        MouseMove += (_, _) => NotifyOverlayHoverActive();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -172,13 +178,7 @@ public partial class OverlayWindow : Window
                 return IntPtr.Zero;
 
             case WM_NCMOUSEMOVE:
-                if (!_isHoveringOverlay)
-                {
-                    _isHoveringOverlay = true;
-                    if (DataContext is OverlayViewModel hoverVm)
-                        hoverVm.Queue.PauseAllTimers();
-                }
-                ResetHoverCheckTimer();
+                NotifyOverlayHoverActive();
                 break;
 
             case WM_MOUSEWHEEL:
@@ -392,12 +392,12 @@ public partial class OverlayWindow : Window
                 _preFullscreenWidth = ActualWidth > 0 ? ActualWidth : settings.OverlayWidth;
             }
 
-            // Use the selected monitor index, not the current window position
+            // Use the selected monitor index converted into WPF DIPs for HiDPI accuracy
             var screens = WinForms.Screen.AllScreens;
             if (screens.Length == 0)
                 return;
             var idx = Math.Clamp(settings.SelectedMonitorIndex, 0, screens.Length - 1);
-            var workArea = screens[idx].Bounds;
+            var workArea = DpiCoordinateHelper.GetBoundsDip(screens[idx], this);
 
             SizeToContent = SizeToContent.Manual;
             Left = workArea.Left;
@@ -446,21 +446,21 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private static System.Windows.Media.Brush? TryCreateFullscreenBackgroundBrush(AppSettings settings)
+    private System.Windows.Media.Brush? TryCreateFullscreenBackgroundBrush(AppSettings settings)
     {
         if (string.IsNullOrWhiteSpace(settings.FullscreenOverlayImagePath))
             return null;
 
         try
         {
-            var backgroundImageService = new BackgroundImageService();
-            var bitmap = backgroundImageService.ResolveBackgroundImage(
+            var bitmap = _backgroundImageService.ResolveBackgroundImage(
                 settings.FullscreenOverlayImagePath,
                 settings.FullscreenOverlayImageHueDegrees,
                 settings.FullscreenOverlayImageBrightness,
                 settings.FullscreenOverlayImageSaturation,
                 settings.FullscreenOverlayImageContrast,
-                settings.FullscreenOverlayImageBlackAndWhite);
+                settings.FullscreenOverlayImageBlackAndWhite,
+                decodePixelWidth: 1920);
 
             if (bitmap == null)
                 return null;
@@ -1086,7 +1086,17 @@ public partial class OverlayWindow : Window
 
     private bool TryHandleOverlayMouseWheel(System.Windows.Point point, int wheelDelta)
     {
-        if (wheelDelta == 0 || NotificationScrollViewer.ScrollableHeight <= 0.5)
+        if (wheelDelta == 0)
+            return false;
+
+        // Ctrl + Mouse Wheel scales notification card size directly on the overlay
+        if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
+        {
+            AdjustCardScale(wheelDelta > 0 ? 1 : -1);
+            return true;
+        }
+
+        if (NotificationScrollViewer.ScrollableHeight <= 0.5)
             return false;
 
         if (!IsPointWithinElement(point, NotificationScrollViewer))
@@ -1109,6 +1119,271 @@ public partial class OverlayWindow : Window
         NotificationScrollViewer.ScrollToVerticalOffset(targetOffset);
         UpdateScrollbarOverflowState();
         return true;
+    }
+
+    private void AdjustCardScale(int stepDirection)
+    {
+        var updated = _settingsManager.Settings.Clone();
+        if (!OverlayCardScaleHelper.ApplyScaleStep(updated, stepDirection))
+        {
+            ShowOverlayHud($"Card Size: {OverlayCardScaleHelper.GetScalePercentage(updated)}% (limit)");
+            return;
+        }
+
+        _settingsManager.Apply(updated);
+        ShowOverlayHud($"Card Size: {OverlayCardScaleHelper.GetScalePercentage(updated)}% ({updated.FontSize:0}px)");
+    }
+
+    private void ApplyCardDensityFromOverlay(string preset)
+    {
+        var updated = _settingsManager.Settings.Clone();
+        if (!OverlayCardScaleHelper.ApplyDensityPreset(updated, preset))
+            return;
+
+        _settingsManager.Apply(updated);
+        ShowOverlayHud($"Card Size: {preset}");
+    }
+
+    private void ResetCardScaleFromOverlay()
+    {
+        var updated = _settingsManager.Settings.Clone();
+        OverlayCardScaleHelper.ResetCardScale(updated);
+        _settingsManager.Apply(updated);
+        ShowOverlayHud("Card Size: 100% (Default)");
+    }
+
+    private void MatchScreenHeightFromOverlay()
+    {
+        var workArea = GetCurrentWorkArea();
+        var updated = _settingsManager.Settings.Clone();
+        updated.AutoFitMonitorHeight = true;
+        if (workArea.Height > 0)
+            updated.OverlayMaxHeight = Math.Clamp(Math.Round(workArea.Height), 200, 4320);
+
+        _settingsManager.Apply(updated);
+        ShowOverlayHud("Overlay Height: Match Screen");
+    }
+
+    private void ResetOverlayPositionAndSize()
+    {
+        var workArea = GetCurrentWorkArea();
+        var updated = _settingsManager.Settings.Clone();
+        const double defaultWidth = 380;
+        updated.OverlayWidth = defaultWidth;
+        updated.LastManualOverlayWidth = defaultWidth;
+        updated.AutoFitMonitorHeight = true;
+        if (workArea.Height > 0)
+            updated.OverlayMaxHeight = Math.Clamp(Math.Round(workArea.Height), 200, 4320);
+
+        var pos = SnapHelper.GetDefaultPosition(defaultWidth, ActualHeight, workArea);
+        updated.OverlayLeft = pos.X;
+        updated.OverlayTop = pos.Y;
+        updated.MonitorIndex = GetCurrentMonitorIndex();
+
+        _settingsManager.Apply(updated);
+        ShowOverlayHud("Overlay Position & Size Reset");
+    }
+
+    private void ShowOverlayHud(string message, int durationMs = 1200)
+    {
+        OverlayHudText.Text = message;
+        OverlayHudPill.Visibility = Visibility.Visible;
+
+        _hudHideTimer?.Stop();
+        if (durationMs <= 0)
+            return;
+
+        _hudHideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(durationMs) };
+        _hudHideTimer.Tick += (_, _) =>
+        {
+            _hudHideTimer?.Stop();
+            if (!_isDirectResizing)
+                OverlayHudPill.Visibility = Visibility.Collapsed;
+        };
+        _hudHideTimer.Start();
+    }
+
+    private void NotifyOverlayHoverActive()
+    {
+        if (!_isHoveringOverlay)
+        {
+            _isHoveringOverlay = true;
+            if (DataContext is OverlayViewModel hoverVm)
+                hoverVm.Queue.PauseAllTimers();
+
+            SetResizeChromeVisible(true);
+        }
+
+        ResetHoverCheckTimer();
+    }
+
+    private void SetResizeChromeVisible(bool visible)
+    {
+        if (ResizeChromeLayer == null)
+            return;
+
+        var targetOpacity = visible && _settingsManager.Settings.AllowManualResize
+            && !_settingsManager.Settings.ClickThrough
+            && !_settingsManager.Settings.FullscreenOverlayMode
+            ? 1.0
+            : 0.0;
+
+        ResizeChromeLayer.BeginAnimation(
+            UIElement.OpacityProperty,
+            new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(visible ? 140 : 200)));
+    }
+
+    private void OnResizeThumbDragStarted(object sender, DragStartedEventArgs e)
+    {
+        if (sender is not Thumb thumb || thumb.Tag is not string direction)
+            return;
+        if (!_settingsManager.Settings.AllowManualResize
+            || _settingsManager.Settings.ClickThrough
+            || _settingsManager.Settings.FullscreenOverlayMode)
+            return;
+
+        _isDirectResizing = true;
+        _directResizeAffectsHeight = direction.Contains('T') || direction.Contains('B');
+        _dragStartCursorPhysical = WinForms.Cursor.Position;
+        _dragStartLeft = Left;
+        _dragStartTop = Top;
+        _dragStartWidth = ResolveDimension(ActualWidth, Width, MinWidth, 380);
+        _dragStartHeight = ResolveDimension(ActualHeight, Height, 120, 200);
+        _dragActiveWidth = _dragStartWidth;
+        _dragActiveHeight = _dragStartHeight;
+        _dragWorkArea = GetCurrentWorkArea();
+        _dragScale = DpiCoordinateHelper.GetVisualScale(this);
+
+        NotifyOverlayHoverActive();
+
+        if (_directResizeAffectsHeight)
+        {
+            var maxScreenHeight = Math.Max(200, _dragWorkArea.Height - (OverlayMargin * 2));
+            _isInternalMove = true;
+            SizeToContent = SizeToContent.Manual;
+            MaxHeight = maxScreenHeight;
+            Height = Math.Clamp(_dragStartHeight, 200, maxScreenHeight);
+            NotificationScrollViewer.MaxHeight = Math.Max(120, Height - OuterContentMargin);
+            _isInternalMove = false;
+            ResizeGuideBorder.Visibility = Visibility.Visible;
+            ShowOverlayHud($"{_dragStartWidth:0} × {Height:0} px", durationMs: 0);
+        }
+        else
+        {
+            ShowOverlayHud($"Width: {_dragStartWidth:0} px", durationMs: 0);
+        }
+    }
+
+    private void OnResizeThumbDragDelta(object sender, DragDeltaEventArgs e)
+    {
+        if (!_isDirectResizing || sender is not Thumb thumb || thumb.Tag is not string direction)
+            return;
+
+        var cursor = WinForms.Cursor.Position;
+        var totalDx = (cursor.X - _dragStartCursorPhysical.X) / Math.Max(0.5, _dragScale.ScaleX);
+        var totalDy = (cursor.Y - _dragStartCursorPhysical.Y) / Math.Max(0.5, _dragScale.ScaleY);
+
+        var maxWidth = Math.Clamp(_dragWorkArea.Width + 16, 220, 7680);
+        var maxHeight = Math.Max(200, _dragWorkArea.Height - (OverlayMargin * 2));
+
+        var newWidth = _dragStartWidth;
+        var newLeft = _dragStartLeft;
+        var newHeight = _dragStartHeight;
+        var newTop = _dragStartTop;
+
+        if (direction.Contains('R'))
+        {
+            newWidth = Math.Clamp(_dragStartWidth + totalDx, 220, maxWidth);
+        }
+        else if (direction.Contains('L'))
+        {
+            newWidth = Math.Clamp(_dragStartWidth - totalDx, 220, maxWidth);
+            newLeft = (_dragStartLeft + _dragStartWidth) - newWidth;
+        }
+
+        if (direction.Contains('B'))
+        {
+            newHeight = Math.Clamp(_dragStartHeight + totalDy, 200, maxHeight);
+        }
+        else if (direction.Contains('T'))
+        {
+            newHeight = Math.Clamp(_dragStartHeight - totalDy, 200, maxHeight);
+            newTop = (_dragStartTop + _dragStartHeight) - newHeight;
+        }
+
+        // Keep dragged window cleanly within monitor work area
+        var minLeft = _dragWorkArea.Left - 8;
+        var maxLeft = Math.Max(minLeft, _dragWorkArea.Right - newWidth + 8);
+        newLeft = Math.Clamp(newLeft, minLeft, maxLeft);
+
+        var minTop = _dragWorkArea.Top - 8;
+        var maxTop = Math.Max(minTop, _dragWorkArea.Bottom - newHeight + 24);
+        newTop = Math.Clamp(newTop, minTop, maxTop);
+
+        _dragActiveWidth = newWidth;
+        _dragActiveHeight = newHeight;
+
+        _isInternalMove = true;
+        Width = newWidth;
+        Left = newLeft;
+        if (_directResizeAffectsHeight)
+        {
+            Top = newTop;
+            Height = newHeight;
+            NotificationScrollViewer.MaxHeight = Math.Max(120, newHeight - OuterContentMargin);
+        }
+        _isInternalMove = false;
+
+        ShowOverlayHud(
+            _directResizeAffectsHeight
+                ? $"{newWidth:0} × {newHeight:0} px"
+                : $"Width: {newWidth:0} px",
+            durationMs: 0);
+    }
+
+    private void OnResizeThumbDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (!_isDirectResizing)
+            return;
+
+        var affectedHeight = _directResizeAffectsHeight;
+        var finalWidth = Math.Clamp(Math.Round(_dragActiveWidth), 220, 7680);
+        var finalHeight = Math.Clamp(Math.Round(_dragActiveHeight), 200, 4320);
+
+        _isDirectResizing = false;
+        _directResizeAffectsHeight = false;
+        ResizeGuideBorder.Visibility = Visibility.Collapsed;
+
+        var updated = _settingsManager.Settings.Clone();
+        updated.OverlayWidth = finalWidth;
+        if (!(updated.SingleLineMode && updated.SingleLineAutoFullWidth))
+            updated.LastManualOverlayWidth = finalWidth;
+
+        if (affectedHeight)
+        {
+            updated.AutoFitMonitorHeight = false;
+            updated.OverlayMaxHeight = finalHeight;
+        }
+
+        updated.OverlayLeft = Left;
+        updated.OverlayTop = Top;
+        updated.MonitorIndex = GetCurrentMonitorIndex();
+
+        if (affectedHeight && !updated.ObsFixedWindowMode)
+        {
+            _isInternalMove = true;
+            SizeToContent = SizeToContent.Height;
+            ClearValue(HeightProperty);
+            _isInternalMove = false;
+        }
+
+        _settingsManager.Apply(updated);
+
+        ShowOverlayHud(
+            affectedHeight
+                ? $"Saved: {finalWidth:0} × {finalHeight:0} px"
+                : $"Saved Width: {finalWidth:0} px",
+            durationMs: 1100);
     }
 
     private bool IsPointWithinElement(System.Windows.Point point, DependencyObject targetElement)
@@ -1137,17 +1412,7 @@ public partial class OverlayWindow : Window
         var point = PointFromScreen(new System.Windows.Point(screenX, screenY));
 
         var menu = new ContextMenu();
-
-        if (DataContext is OverlayViewModel themeVm)
-        {
-            try
-            {
-                menu.Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(themeVm.BackgroundColor));
-                menu.Foreground = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(themeVm.TextColor));
-                menu.BorderBrush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(themeVm.BorderColor));
-            }
-            catch { /* fall back to default styling */ }
-        }
+        ApplyOverlayContextMenuTheme(menu);
 
         if (item != null)
         {
@@ -1170,14 +1435,15 @@ public partial class OverlayWindow : Window
                     .Where(s => !string.IsNullOrWhiteSpace(s));
                 var text = string.Join("\n", parts);
                 if (!string.IsNullOrEmpty(text))
-                    System.Windows.Clipboard.SetText(text);
+                    SafeClipboardHelper.TrySetText(text);
             };
             menu.Items.Add(copyMenuItem);
 
             if (!string.IsNullOrWhiteSpace(item.AppName))
             {
+                var escapedAppName = item.AppName.Replace("_", "__");
                 var isMuted = DataContext is OverlayViewModel muteCheckVm && muteCheckVm.Queue.IsAppMuted(item.AppName);
-                var muteMenuItem = new MenuItem { Header = isMuted ? $"Unmute {item.AppName}" : $"Mute {item.AppName}" };
+                var muteMenuItem = new MenuItem { Header = isMuted ? $"Unmute {escapedAppName}" : $"Mute {escapedAppName}" };
                 muteMenuItem.Click += (_, _) =>
                 {
                     if (DataContext is not OverlayViewModel muteVm) return;
@@ -1188,7 +1454,7 @@ public partial class OverlayWindow : Window
                 };
                 menu.Items.Add(muteMenuItem);
 
-                var settingsForAppMenuItem = new MenuItem { Header = $"Settings for {item.AppName}..." };
+                var settingsForAppMenuItem = new MenuItem { Header = $"Settings for {escapedAppName}..." };
                 settingsForAppMenuItem.Click += (_, _) =>
                 {
                     if (System.Windows.Application.Current is App app)
@@ -1217,7 +1483,7 @@ public partial class OverlayWindow : Window
                         .Where(s => !string.IsNullOrWhiteSpace(s));
                     return string.Join(" — ", parts);
                 });
-                System.Windows.Clipboard.SetText(string.Join("\n", lines));
+                SafeClipboardHelper.TrySetText(string.Join("\n", lines));
             }
         };
         menu.Items.Add(copyAllMenuItem);
@@ -1251,11 +1517,118 @@ public partial class OverlayWindow : Window
         };
         menu.Items.Add(clearMenuItem);
 
+        menu.Items.Add(new Separator());
+
+        // Direct card sizing submenu
+        var cardSizeMenu = new MenuItem { Header = "Card Size" };
+        var largerItem = new MenuItem { Header = "Larger (Ctrl+Scroll Up)" };
+        largerItem.Click += (_, _) => AdjustCardScale(1);
+        cardSizeMenu.Items.Add(largerItem);
+
+        var smallerItem = new MenuItem { Header = "Smaller (Ctrl+Scroll Down)" };
+        smallerItem.Click += (_, _) => AdjustCardScale(-1);
+        cardSizeMenu.Items.Add(smallerItem);
+
+        cardSizeMenu.Items.Add(new Separator());
+        var currentDensity = _settingsManager.Settings.DensityPreset;
+        foreach (var preset in new[] { "Compact", "Comfortable", "Spacious" })
+        {
+            var capturedPreset = preset;
+            var presetItem = new MenuItem
+            {
+                Header = preset,
+                IsChecked = string.Equals(currentDensity, preset, StringComparison.OrdinalIgnoreCase)
+            };
+            presetItem.Click += (_, _) => ApplyCardDensityFromOverlay(capturedPreset);
+            cardSizeMenu.Items.Add(presetItem);
+        }
+
+        cardSizeMenu.Items.Add(new Separator());
+        var resetCardSizeItem = new MenuItem { Header = "Reset Card Size" };
+        resetCardSizeItem.Click += (_, _) => ResetCardScaleFromOverlay();
+        cardSizeMenu.Items.Add(resetCardSizeItem);
+        menu.Items.Add(cardSizeMenu);
+
+        // Direct overlay sizing submenu
+        var overlaySizeMenu = new MenuItem { Header = "Overlay Size" };
+        var matchHeightItem = new MenuItem
+        {
+            Header = "Match Screen Height",
+            IsChecked = _settingsManager.Settings.AutoFitMonitorHeight
+        };
+        matchHeightItem.Click += (_, _) => MatchScreenHeightFromOverlay();
+        overlaySizeMenu.Items.Add(matchHeightItem);
+
+        var resetOverlayItem = new MenuItem { Header = "Reset Position & Size" };
+        resetOverlayItem.Click += (_, _) => ResetOverlayPositionAndSize();
+        overlaySizeMenu.Items.Add(resetOverlayItem);
+        menu.Items.Add(overlaySizeMenu);
+
+        var openSettingsItem = new MenuItem { Header = "Open Settings..." };
+        openSettingsItem.Click += (_, _) =>
+        {
+            if (System.Windows.Application.Current is App app)
+                app.ShowSettingsWindow();
+        };
+        menu.Items.Add(openSettingsItem);
+
         menu.PlacementTarget = this;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.RelativePoint;
         menu.HorizontalOffset = point.X;
         menu.VerticalOffset = point.Y;
         menu.IsOpen = true;
+    }
+
+    private void ApplyOverlayContextMenuTheme(ContextMenu menu)
+    {
+        if (DataContext is not OverlayViewModel themeVm)
+            return;
+
+        try
+        {
+            var bgHex = ContrastHelper.NormalizeOpaqueHex(themeVm.BackgroundColor, "#202020");
+            var fgHex = ContrastHelper.EnsureReadableForeground(themeVm.TextColor, bgHex);
+            var hoverHex = ContrastHelper.ComputeHoverHex(bgHex);
+            var borderHex = ContrastHelper.NormalizeOpaqueHex(themeVm.BorderColor, "#3A3A3A");
+            var accentHex = ContrastHelper.NormalizeOpaqueHex(themeVm.AccentColor, "#0078D4");
+
+            // Ensure border stays visible even if user configured a border matching the background
+            if (string.Equals(borderHex, bgHex, StringComparison.OrdinalIgnoreCase))
+                borderHex = hoverHex;
+
+            var bgBrush = CreateFrozenBrush(bgHex);
+            var fgBrush = CreateFrozenBrush(fgHex);
+            var hoverBrush = CreateFrozenBrush(hoverHex);
+            var borderBrush = CreateFrozenBrush(borderHex);
+            var accentBrush = CreateFrozenBrush(accentHex);
+
+            var mutedColor = fgBrush.Color;
+            var mutedBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(165, mutedColor.R, mutedColor.G, mutedColor.B));
+            mutedBrush.Freeze();
+
+            menu.Resources["SurfaceBgBrush"] = bgBrush;
+            menu.Resources["SurfaceHoverBrush"] = hoverBrush;
+            menu.Resources["TextPrimaryBrush"] = fgBrush;
+            menu.Resources["TextMutedBrush"] = mutedBrush;
+            menu.Resources["BorderBrush"] = borderBrush;
+            menu.Resources["AccentBrush"] = accentBrush;
+
+            menu.Background = bgBrush;
+            menu.Foreground = fgBrush;
+            menu.BorderBrush = borderBrush;
+        }
+        catch
+        {
+            // Fall back to app-level themed ContextMenu resources from Theme.xaml.
+        }
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(string hex)
+    {
+        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private void ResetHoverCheckTimer()
@@ -1268,13 +1641,28 @@ public partial class OverlayWindow : Window
 
     private void OnHoverCheckTick(object? sender, EventArgs e)
     {
-        var cursorPos = WinForms.Cursor.Position;
-        var windowRect = new Rect(Left, Top, ActualWidth, ActualHeight);
-        if (!windowRect.Contains(new System.Windows.Point(cursorPos.X, cursorPos.Y)))
+        if (_isDirectResizing)
+            return;
+
+        bool isCursorInside;
+        try
+        {
+            var cursorPos = WinForms.Cursor.Position;
+            var localPoint = PointFromScreen(new System.Windows.Point(cursorPos.X, cursorPos.Y));
+            isCursorInside = localPoint.X >= 0 && localPoint.Y >= 0
+                && localPoint.X <= ActualWidth && localPoint.Y <= ActualHeight;
+        }
+        catch
+        {
+            isCursorInside = false;
+        }
+
+        if (!isCursorInside)
         {
             _hoverCheckTimer?.Stop();
             _hoverCheckTimer = null;
             _isHoveringOverlay = false;
+            SetResizeChromeVisible(false);
             if (DataContext is OverlayViewModel vm)
                 vm.Queue.ResumeAllTimers();
         }
@@ -1284,6 +1672,8 @@ public partial class OverlayWindow : Window
     {
         _hoverCheckTimer?.Stop();
         _hoverCheckTimer = null;
+        _hudHideTimer?.Stop();
+        _hudHideTimer = null;
 
         if (_hookInstalled && _hwndSource != null)
         {
@@ -1292,6 +1682,8 @@ public partial class OverlayWindow : Window
         }
 
         _settingsManager.SettingsChanged -= OnSettingsChanged;
+        if (DataContext is OverlayViewModel vm)
+            vm.Cleanup();
         _settingsManager.Save();
         base.OnClosed(e);
     }
@@ -1336,56 +1728,43 @@ public partial class OverlayWindow : Window
         return GetWorkAreaForBounds(Left, Top, width, height);
     }
 
-    private static Rect GetWorkAreaForMonitorIndex(int index)
+    private Rect GetWorkAreaForMonitorIndex(int index)
     {
         var screens = WinForms.Screen.AllScreens;
         if (screens.Length == 0)
             return SystemParameters.WorkArea;
 
-        if (index < 0 || index >= screens.Length)
-            return ToRect(WinForms.Screen.PrimaryScreen?.WorkingArea ?? screens[0].WorkingArea);
+        var screen = (index < 0 || index >= screens.Length)
+            ? (WinForms.Screen.PrimaryScreen ?? screens[0])
+            : screens[index];
 
-        return ToRect(screens[index].WorkingArea);
+        return DpiCoordinateHelper.GetWorkAreaDip(screen, this);
     }
 
-    private static Rect GetWorkAreaForBounds(double left, double top, double width, double height)
+    private Rect GetWorkAreaForBounds(double left, double top, double width, double height)
     {
-        var safeWidth = Math.Max(1, (int)Math.Round(width));
-        var safeHeight = Math.Max(1, (int)Math.Round(height));
-        var rect = new Drawing.Rectangle(
-            SafeRoundToInt(left),
-            SafeRoundToInt(top),
-            safeWidth,
-            safeHeight);
-        var screen = WinForms.Screen.FromRectangle(rect);
-        return ToRect(screen.WorkingArea);
+        var screen = DpiCoordinateHelper.GetScreenFromDipRect(left, top, Math.Max(1, width), Math.Max(1, height), this);
+        return DpiCoordinateHelper.GetWorkAreaDip(screen, this);
     }
 
-    private static Rect GetMonitorBoundsForIndex(int index)
+    private Rect GetMonitorBoundsForIndex(int index)
     {
         var screens = WinForms.Screen.AllScreens;
         if (screens.Length == 0)
             return SystemParameters.WorkArea;
 
-        if (index < 0 || index >= screens.Length)
-            return ToRect(WinForms.Screen.PrimaryScreen?.Bounds ?? screens[0].Bounds);
+        var screen = (index < 0 || index >= screens.Length)
+            ? (WinForms.Screen.PrimaryScreen ?? screens[0])
+            : screens[index];
 
-        return ToRect(screens[index].Bounds);
+        return DpiCoordinateHelper.GetBoundsDip(screen, this);
     }
 
     private int GetCurrentMonitorIndex()
     {
         var width = ResolveDimension(ActualWidth, Width, MinWidth, 380);
         var height = ResolveDimension(ActualHeight, Height, MinHeight, 120);
-        var safeWidth = Math.Max(1, (int)Math.Round(width));
-        var safeHeight = Math.Max(1, (int)Math.Round(height));
-        var rect = new Drawing.Rectangle(
-            SafeRoundToInt(Left),
-            SafeRoundToInt(Top),
-            safeWidth,
-            safeHeight);
-
-        var current = WinForms.Screen.FromRectangle(rect);
+        var current = DpiCoordinateHelper.GetScreenFromDipRect(Left, Top, width, height, this);
         var screens = WinForms.Screen.AllScreens;
         for (var i = 0; i < screens.Length; i++)
         {
@@ -1486,8 +1865,10 @@ public partial class OverlayWindow : Window
         }
 
         var workArea = GetCurrentWorkArea();
-        var userMax = Math.Max(120, settings.OverlayMaxHeight);
-        var effectiveMax = Math.Min(userMax, Math.Max(120, workArea.Height - (OverlayMargin * 2)));
+        var screenMax = Math.Max(200, workArea.Height - (OverlayMargin * 2));
+        var effectiveMax = settings.AutoFitMonitorHeight
+            ? screenMax
+            : Math.Min(Math.Max(200, settings.OverlayMaxHeight), screenMax);
         var scrollViewerMax = Math.Max(120, effectiveMax - OuterContentMargin);
 
         if (Math.Abs(MaxHeight - effectiveMax) > 0.5)

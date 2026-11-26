@@ -46,6 +46,9 @@ public static class SettingsThemeService
     /// </summary>
     public static void ApplySettingsTheme(AppSettings settings)
     {
+        if (System.Windows.Application.Current == null)
+            return;
+
         var resources = System.Windows.Application.Current.Resources;
         var mode = NormalizeThemeMode(settings.SettingsThemeMode);
 
@@ -97,6 +100,7 @@ public static class SettingsThemeService
         SetBrush(resources, "AccentMutedBrush", WithAlpha(colors[7], (byte)Math.Clamp(elementAlpha * 0.2, 0, 255)));
         SetBrush(resources, "BorderLightBrush", WithAlpha(LightenColor(colors[8], 0.1), elementAlpha));
         SetBrush(resources, "PrimaryButtonForegroundBrush", GetReadableTextColor(colors[7]));
+        SetBrush(resources, "FocusIndicatorBrush", GetReadableTextColor(colors[0]));
     }
 
     public static string NormalizeThemeMode(string? mode)
@@ -203,7 +207,9 @@ public static class SettingsThemeService
         try
         {
             var color = (MediaColor)MediaColorConverter.ConvertFromString(hex);
-            resources[key] = new SolidColorBrush(color);
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            resources[key] = brush;
         }
         catch { /* Keep existing brush on parse failure */ }
     }
@@ -265,4 +271,3 @@ public static class SettingsThemeService
         return false; // Default to dark
     }
 }
-

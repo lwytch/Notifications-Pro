@@ -131,10 +131,32 @@ public partial class SettingsViewModel : BaseViewModel
     public double OuterMargin { get => _outerMargin; set { if (SetProperty(ref _outerMargin, value)) QueueSave(); } }
 
     private bool _showAccent = true;
-    public bool ShowAccent { get => _showAccent; set { if (SetProperty(ref _showAccent, value)) QueueSave(); } }
+    public bool ShowAccent
+    {
+        get => _showAccent;
+        set
+        {
+            if (!SetProperty(ref _showAccent, value)) return;
+            OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+            QueueSave();
+        }
+    }
 
     private double _accentThickness = 3;
-    public double AccentThickness { get => _accentThickness; set { if (SetProperty(ref _accentThickness, value)) QueueSave(); } }
+    public double AccentThickness
+    {
+        get => _accentThickness;
+        set
+        {
+            if (!SetProperty(ref _accentThickness, value)) return;
+            OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+            QueueSave();
+        }
+    }
+
+    public Thickness PreviewAccentBorderThickness => ShowAccent
+        ? new Thickness(Math.Max(0, AccentThickness), 0, 0, 0)
+        : new Thickness(0);
 
     private bool _showBorder;
     public bool ShowBorder { get => _showBorder; set { if (SetProperty(ref _showBorder, value)) QueueSave(); } }
@@ -307,7 +329,7 @@ public partial class SettingsViewModel : BaseViewModel
     private string _defaultIconPreset = "None";
     public string DefaultIconPreset { get => _defaultIconPreset; set { if (SetProperty(ref _defaultIconPreset, value)) QueueSave(); } }
 
-    public List<string> AvailableIconPresets { get; } = new(Models.IconPreset.PresetNames);
+    public ObservableCollection<string> AvailableIconPresets { get; } = new(Models.IconPreset.PresetNames);
 
     // Per-app config entries (populated from SeenAppNames)
     public ObservableCollection<PerAppConfigEntry> PerAppConfigEntries { get; } = new();
@@ -350,11 +372,20 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Per-app dropdown options include "Default" as a fallback option
     public ObservableCollection<Services.SoundService.WindowsSound> PerAppSoundOptions { get; } = new();
-    public List<string> PerAppIconOptions { get; } = new(new[] { "Default" }.Concat(Models.IconPreset.PresetNames));
+    public ObservableCollection<string> PerAppIconOptions { get; } = new(new[] { "Default" }.Concat(Models.IconPreset.PresetNames));
 
     // Toast suppression (M9.5)
     private bool _suppressToastPopups;
-    public bool SuppressToastPopups { get => _suppressToastPopups; set { if (SetProperty(ref _suppressToastPopups, value)) QueueSave(); } }
+    public bool SuppressToastPopups
+    {
+        get => _suppressToastPopups;
+        set
+        {
+            if (!SetProperty(ref _suppressToastPopups, value)) return;
+            OnPropertyChanged(nameof(ToastSuppressionStatusText));
+            QueueSave();
+        }
+    }
 
     // Session archive (M13) — opt-in, RAM-only
     private bool _sessionArchiveEnabled;
@@ -367,7 +398,7 @@ public partial class SettingsViewModel : BaseViewModel
     private bool _themeScheduleEnabled;
     public bool ThemeScheduleEnabled { get => _themeScheduleEnabled; set { if (SetProperty(ref _themeScheduleEnabled, value)) QueueSave(); } }
 
-    private string _dayThemeName = "Windows Light";
+    private string _dayThemeName = "Light";
     public string DayThemeName { get => _dayThemeName; set { if (SetProperty(ref _dayThemeName, value)) QueueSave(); } }
 
     private string _nightThemeName = "Windows Dark";
@@ -590,12 +621,70 @@ public partial class SettingsViewModel : BaseViewModel
         private set => SetProperty(ref _notificationAccessStatusSummary, value);
     }
 
+    private string _notificationAccessStatusTone = "Info";
+    public string NotificationAccessStatusTone
+    {
+        get => _notificationAccessStatusTone;
+        private set => SetProperty(ref _notificationAccessStatusTone, value);
+    }
+
+    private string _notificationAccessGuidance =
+        "Checking whether Windows allows direct notification access for this app.";
+    public string NotificationAccessGuidance
+    {
+        get => _notificationAccessGuidance;
+        private set => SetProperty(ref _notificationAccessGuidance, value);
+    }
+
+    private string _notificationAccessRuntimeText = PackageIdentityHelper.HasPackageIdentity()
+        ? "Installed package (MSIX)"
+        : "Unpackaged build (dotnet run)";
+    public string NotificationAccessRuntimeText
+    {
+        get => _notificationAccessRuntimeText;
+        private set => SetProperty(ref _notificationAccessRuntimeText, value);
+    }
+
     private string _notificationAccessStatusDetail =
-        "Notifications Pro uses direct WinRT notification access when Windows allows it, and falls back to accessibility capture when needed.";
+        "Waiting for listener status...";
     public string NotificationAccessStatusDetail
     {
         get => _notificationAccessStatusDetail;
         private set => SetProperty(ref _notificationAccessStatusDetail, value);
+    }
+
+    private bool _isCaptureDetailsExpanded;
+    public bool IsCaptureDetailsExpanded
+    {
+        get => _isCaptureDetailsExpanded;
+        set => SetProperty(ref _isCaptureDetailsExpanded, value);
+    }
+
+    private bool _lastIsAccessGranted;
+    private string _lastListenerMode = "Initializing";
+
+    public string ToastSuppressionStatusText
+    {
+        get
+        {
+            if (!SuppressToastPopups)
+                return "Off — Windows will show its normal notification popups alongside the overlay.";
+
+            if (_lastIsAccessGranted && string.Equals(_lastListenerMode, "WinRT", StringComparison.OrdinalIgnoreCase))
+                return "Active — removes Windows popups right after capture. For zero flash, you can also enable Windows Do Not Disturb.";
+
+            if (string.Equals(_lastListenerMode, "Accessibility", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!PackageIdentityHelper.HasPackageIdentity())
+                    return "Requires the installed MSIX package (with Windows Notification Access granted) to hide native Windows popups reliably.";
+
+                return string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeAccessibility, StringComparison.OrdinalIgnoreCase)
+                    ? "Requires direct Windows Notification Access (Auto or Prefer WinRT) to hide native Windows popups reliably."
+                    : "Requires direct Windows Notification Access above to hide native Windows popups reliably.";
+            }
+
+            return "Checking Windows notification access...";
+        }
     }
 
     private Func<Task>? _retryNotificationAccessAsync;
@@ -1134,17 +1223,20 @@ public partial class SettingsViewModel : BaseViewModel
             HighlightBorderThickness = Math.Clamp(HighlightBorderThickness, 0.5, 8.0),
             HighlightRules = BuildHighlightRules(),
             HighlightKeywords = HighlightKeywordEntries.Select(e => e.Keyword).ToList(),
-            PerKeywordColors = HighlightKeywordEntries
-                .Where(e => !string.Equals(e.Color, HighlightColor, StringComparison.OrdinalIgnoreCase))
-                .ToDictionary(e => e.Keyword, e => e.Color),
-            HighlightKeywordRegexFlags = HighlightKeywordEntries
-                .Where(e => e.IsRegex)
-                .ToDictionary(e => e.Keyword, _ => true),
+            PerKeywordColors = BuildSafeKeywordDictionary(
+                HighlightKeywordEntries.Where(e => !string.Equals(e.Color, HighlightColor, StringComparison.OrdinalIgnoreCase)),
+                e => e.Keyword,
+                e => e.Color),
+            HighlightKeywordRegexFlags = BuildSafeKeywordDictionary(
+                HighlightKeywordEntries.Where(e => e.IsRegex),
+                e => e.Keyword,
+                _ => true),
             MuteRules = BuildMuteRules(),
             MuteKeywords = MuteKeywordEntries.Select(e => e.Keyword).ToList(),
-            MuteKeywordRegexFlags = MuteKeywordEntries
-                .Where(e => e.IsRegex)
-                .ToDictionary(e => e.Keyword, _ => true),
+            MuteKeywordRegexFlags = BuildSafeKeywordDictionary(
+                MuteKeywordEntries.Where(e => e.IsRegex),
+                e => e.Keyword,
+                _ => true),
             NarrationRules = BuildNarrationRules(),
             MutedApps = _settingsManager.Settings.MutedApps,
             SpokenMutedApps = new List<string>(_settingsManager.Settings.SpokenMutedApps),
@@ -1197,6 +1289,7 @@ public partial class SettingsViewModel : BaseViewModel
             OverlayWidth = resolvedOverlayWidth,
             LastManualOverlayWidth = Math.Clamp(nextLastManualWidth, OverlayWidthMin, OverlayWidthMax),
             OverlayMaxHeight = Math.Clamp(OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax),
+            AutoFitMonitorHeight = AutoFitMonitorHeight,
             AllowManualResize = AllowManualResize,
             SnapToEdges = SnapToEdges,
             SnapDistance = SnapDistance,
@@ -1304,7 +1397,18 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Settings window display mode (M9.5)
     private string _settingsDisplayMode = "Popup";
-    public string SettingsDisplayMode { get => _settingsDisplayMode; set { if (SetProperty(ref _settingsDisplayMode, value)) QueueSave(); } }
+    public string SettingsDisplayMode
+    {
+        get => _settingsDisplayMode;
+        set
+        {
+            if (!SetProperty(ref _settingsDisplayMode, value)) return;
+            OnPropertyChanged(nameof(IsPopupDisplayMode));
+            QueueSave();
+        }
+    }
+
+    public bool IsPopupDisplayMode => string.Equals(_settingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
 
     private bool _popupAutoClose;
     public bool PopupAutoClose { get => _popupAutoClose; set { if (SetProperty(ref _popupAutoClose, value)) QueueSave(); } }
@@ -1373,8 +1477,37 @@ public partial class SettingsViewModel : BaseViewModel
         set
         {
             var clamped = Math.Clamp(value, OverlayMaxHeightMin, OverlayMaxHeightMax);
-            if (SetProperty(ref _overlayMaxHeight, clamped))
-                QueueSave();
+            if (!SetProperty(ref _overlayMaxHeight, clamped)) return;
+            if (_autoFitMonitorHeight)
+            {
+                _autoFitMonitorHeight = false;
+                OnPropertyChanged(nameof(AutoFitMonitorHeight));
+            }
+            QueueSave();
+        }
+    }
+
+    private bool _autoFitMonitorHeight = true;
+    public bool AutoFitMonitorHeight
+    {
+        get => _autoFitMonitorHeight;
+        set
+        {
+            if (!SetProperty(ref _autoFitMonitorHeight, value)) return;
+            if (value)
+            {
+                var workArea = GetWorkAreaForMonitor(SelectedMonitorIndex);
+                if (workArea.Height > 0)
+                {
+                    var matched = Math.Clamp(Math.Round(workArea.Height), OverlayMaxHeightMin, OverlayMaxHeightMax);
+                    if (Math.Abs(_overlayMaxHeight - matched) > 0.5)
+                    {
+                        _overlayMaxHeight = matched;
+                        OnPropertyChanged(nameof(OverlayMaxHeight));
+                    }
+                }
+            }
+            QueueSave();
         }
     }
 
@@ -1417,6 +1550,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Collections
     public List<string> AvailableFonts { get; }
+    public List<FontOption> AvailableFontOptions { get; }
     public List<string> AvailableFontWeights { get; } = new()
     {
         "Thin", "Light", "Normal", "Medium", "SemiBold", "Bold"
@@ -1481,6 +1615,8 @@ public partial class SettingsViewModel : BaseViewModel
     public ICommand MoveOverlayPresetCommand { get; }
     public ICommand SetOverlayWidthPresetCommand { get; }
     public ICommand SetOverlayHeightPresetCommand { get; }
+    public ICommand MatchScreenHeightCommand { get; }
+    public ICommand OpenWindowsNotificationsSettingsCommand { get; }
     public ICommand AddHighlightKeywordCommand { get; }
     public ICommand RemoveHighlightKeywordCommand { get; }
     public ICommand PreviewHighlightNotificationCommand { get; }
@@ -1595,12 +1731,19 @@ public partial class SettingsViewModel : BaseViewModel
         if (!fonts.Any(f => f.Contains("OpenDyslexic", StringComparison.OrdinalIgnoreCase)))
             fonts.Insert(0, openDyslexicUri);
         AvailableFonts = fonts;
+        AvailableFontOptions = fonts
+            .Select(f => string.Equals(f, openDyslexicUri, StringComparison.OrdinalIgnoreCase)
+                ? new FontOption("OpenDyslexic (Bundled)", f)
+                : new FontOption(f, f))
+            .ToList();
 
         PreviewNotificationCommand = new RelayCommand(SendPreviewNotification);
         ResetToDefaultsCommand = new RelayCommand(ResetToDefaults);
         MoveOverlayPresetCommand = new RelayCommand(MoveOverlayPreset);
         SetOverlayWidthPresetCommand = new RelayCommand(SetOverlayWidthPreset);
         SetOverlayHeightPresetCommand = new RelayCommand(SetOverlayHeightPreset);
+        MatchScreenHeightCommand = new RelayCommand(_ => AutoFitMonitorHeight = true);
+        OpenWindowsNotificationsSettingsCommand = new RelayCommand(_ => OpenWindowsNotificationsSettings());
         AddHighlightKeywordCommand = new RelayCommand(_ => AddHighlightKeyword());
         RemoveHighlightKeywordCommand = new RelayCommand(RemoveHighlightKeyword);
         PreviewHighlightNotificationCommand = new RelayCommand(SendHighlightPreviewNotification);
@@ -1686,40 +1829,105 @@ public partial class SettingsViewModel : BaseViewModel
         var detail = string.IsNullOrWhiteSpace(statusMessage)
             ? "No additional status reported yet."
             : statusMessage.Trim();
+        var isPackaged = PackageIdentityHelper.HasPackageIdentity();
+
+        _lastIsAccessGranted = isAccessGranted;
+        _lastListenerMode = normalizedMode;
+        NotificationAccessRuntimeText = isPackaged
+            ? "Installed package (MSIX)"
+            : "Unpackaged build (dotnet run)";
+        NotificationAccessStatusDetail = detail;
 
         UpdateCaptureDiagnosticSnapshot(normalizedMode, detail);
 
         if (string.Equals(normalizedMode, "Accessibility", StringComparison.OrdinalIgnoreCase))
         {
+            NotificationAccessStatusTone = "Warning";
+
             if (string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeAccessibility, StringComparison.OrdinalIgnoreCase))
             {
-                NotificationAccessStatusSummary = "Capture mode: Forced accessibility";
-                NotificationAccessStatusDetail =
-                    $"Notifications Pro is set to skip direct WinRT capture and read visible notifications through Windows accessibility APIs instead. Use Auto or Prefer WinRT if you want to retry direct notification access later. Current status: {detail}";
-                return;
+                NotificationAccessStatusSummary = "Capture Mode: Accessibility Only";
+                NotificationAccessGuidance =
+                    "Direct Windows capture is skipped because Capture Mode Override is set to Force Accessibility. Switch back to Auto inside Capture Details to re-enable.";
+            }
+            else if (!isPackaged)
+            {
+                NotificationAccessStatusSummary = "Accessibility Fallback Active (Unpackaged Build)";
+                NotificationAccessGuidance =
+                    "Direct Windows access and hiding native Windows popups require the installed MSIX package. Basic notification capture still works here.";
+            }
+            else
+            {
+                NotificationAccessStatusSummary = "Windows Notification Access: Off";
+                NotificationAccessGuidance =
+                    "Notifications Pro is using accessibility fallback. Enable Notifications Pro in Windows Privacy → Notifications, then click Retry Access Check to enable direct capture and hide native popups.";
             }
 
-            NotificationAccessStatusSummary = "Capture mode: Accessibility fallback";
-            NotificationAccessStatusDetail =
-                $"Windows direct notification access is unavailable right now, so Notifications Pro is reading visible notifications through Windows accessibility APIs. If live notifications stop appearing, switch Settings > System > Notification Access > Capture Mode to Force Accessibility or open Windows Settings > Privacy > Notifications, then use Retry Access Check. Current status: {detail}";
+            OnPropertyChanged(nameof(ToastSuppressionStatusText));
             return;
         }
 
         if (isAccessGranted)
         {
-            NotificationAccessStatusSummary = string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeWinRt, StringComparison.OrdinalIgnoreCase)
-                ? "Capture mode: Prefer WinRT (active)"
-                : "Capture mode: WinRT notification access granted";
-            NotificationAccessStatusDetail =
-                $"Notifications Pro can read notifications directly through Windows notification APIs. Current status: {detail}";
+            NotificationAccessStatusTone = "Success";
+            NotificationAccessStatusSummary = "Windows Notification Access: Active";
+            NotificationAccessGuidance =
+                "Direct Windows notification capture is active, and hiding native Windows popups is supported.";
+            OnPropertyChanged(nameof(ToastSuppressionStatusText));
             return;
         }
 
-        NotificationAccessStatusSummary = string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeWinRt, StringComparison.OrdinalIgnoreCase)
-            ? "Capture mode: Prefer WinRT"
-            : "Capture mode: Checking Windows notification access";
-        NotificationAccessStatusDetail =
-            $"Notifications Pro is still checking Windows notification access. If direct access is not available, it can fall back to accessibility capture automatically. Current status: {detail}";
+        NotificationAccessStatusTone = "Info";
+        NotificationAccessStatusSummary = "Checking Windows Notification Access...";
+        NotificationAccessGuidance =
+            "Checking direct Windows access. If unavailable, Notifications Pro automatically falls back to accessibility capture.";
+        OnPropertyChanged(nameof(ToastSuppressionStatusText));
+    }
+
+    public void SyncOverlayMetricsFromSettings(AppSettings s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+
+        var clampedWidth = Math.Clamp(s.OverlayWidth, OverlayWidthMin, OverlayWidthMax);
+        if (Math.Abs(_overlayWidth - clampedWidth) > 0.5)
+        {
+            _overlayWidth = clampedWidth;
+            OnPropertyChanged(nameof(OverlayWidth));
+        }
+
+        var clampedHeight = Math.Clamp(s.OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax);
+        if (Math.Abs(_overlayMaxHeight - clampedHeight) > 0.5)
+        {
+            _overlayMaxHeight = clampedHeight;
+            OnPropertyChanged(nameof(OverlayMaxHeight));
+        }
+
+        if (_autoFitMonitorHeight != s.AutoFitMonitorHeight)
+        {
+            _autoFitMonitorHeight = s.AutoFitMonitorHeight;
+            OnPropertyChanged(nameof(AutoFitMonitorHeight));
+        }
+
+        if (Math.Abs(_fontSize - s.FontSize) > 0.01) { _fontSize = s.FontSize; OnPropertyChanged(nameof(FontSize)); }
+        if (Math.Abs(_titleFontSize - s.TitleFontSize) > 0.01) { _titleFontSize = s.TitleFontSize; OnPropertyChanged(nameof(TitleFontSize)); }
+        if (Math.Abs(_appNameFontSize - s.AppNameFontSize) > 0.01) { _appNameFontSize = s.AppNameFontSize; OnPropertyChanged(nameof(AppNameFontSize)); }
+        if (Math.Abs(_timestampFontSize - s.TimestampFontSize) > 0.01) { _timestampFontSize = s.TimestampFontSize; OnPropertyChanged(nameof(TimestampFontSize)); }
+        if (Math.Abs(_padding - s.Padding) > 0.01) { _padding = s.Padding; OnPropertyChanged(nameof(Padding)); }
+        if (Math.Abs(_cardGap - s.CardGap) > 0.01) { _cardGap = s.CardGap; OnPropertyChanged(nameof(CardGap)); }
+        if (Math.Abs(_outerMargin - s.OuterMargin) > 0.01) { _outerMargin = s.OuterMargin; OnPropertyChanged(nameof(OuterMargin)); }
+        if (Math.Abs(_lineSpacing - s.LineSpacing) > 0.01) { _lineSpacing = s.LineSpacing; OnPropertyChanged(nameof(LineSpacing)); }
+        if (Math.Abs(_iconSize - s.IconSize) > 0.01) { _iconSize = s.IconSize; OnPropertyChanged(nameof(IconSize)); }
+        if (_limitTextLines != s.LimitTextLines) { _limitTextLines = s.LimitTextLines; OnPropertyChanged(nameof(LimitTextLines)); }
+        if (_maxAppNameLines != s.MaxAppNameLines) { _maxAppNameLines = s.MaxAppNameLines; OnPropertyChanged(nameof(MaxAppNameLines)); }
+        if (_maxTitleLines != s.MaxTitleLines) { _maxTitleLines = s.MaxTitleLines; OnPropertyChanged(nameof(MaxTitleLines)); }
+        if (_maxBodyLines != s.MaxBodyLines) { _maxBodyLines = s.MaxBodyLines; OnPropertyChanged(nameof(MaxBodyLines)); }
+        if (!string.Equals(_densityPreset, s.DensityPreset, StringComparison.Ordinal))
+        {
+            _densityPreset = s.DensityPreset;
+            OnPropertyChanged(nameof(DensityPreset));
+        }
+
+        _overlayWidthDirty = false;
     }
 
     public void UpdateHotkeyRegistrationError(string? registrationError)
@@ -1804,7 +2012,9 @@ public partial class SettingsViewModel : BaseViewModel
             _sessionArchiveEnabled = s.SessionArchiveEnabled;
             _sessionArchiveMaxItems = s.SessionArchiveMaxItems;
             _themeScheduleEnabled = s.ThemeScheduleEnabled;
-            _dayThemeName = s.DayThemeName;
+            _dayThemeName = string.Equals(s.DayThemeName, "Windows Light", StringComparison.OrdinalIgnoreCase)
+                ? "Light"
+                : s.DayThemeName;
             _nightThemeName = s.NightThemeName;
             _dayStartTime = s.DayStartTime;
             _nightStartTime = s.NightStartTime;
@@ -1884,6 +2094,7 @@ public partial class SettingsViewModel : BaseViewModel
             }
 
             LoadSinglePanelEnhancements(s);
+            EnsureCustomIconOptionsLoaded(s);
             PresentationApps.Clear();
             foreach (var app in s.PresentationApps) PresentationApps.Add(app);
             RefreshMutedAppEntries();
@@ -1892,6 +2103,7 @@ public partial class SettingsViewModel : BaseViewModel
 
             _overlayWidth = Math.Clamp(s.OverlayWidth, OverlayWidthMin, OverlayWidthMax);
             _overlayMaxHeight = Math.Clamp(s.OverlayMaxHeight, OverlayMaxHeightMin, OverlayMaxHeightMax);
+            _autoFitMonitorHeight = s.AutoFitMonitorHeight;
             _allowManualResize = s.AllowManualResize;
             _snapToEdges = s.SnapToEdges;
             _snapDistance = s.SnapDistance;
@@ -1912,12 +2124,156 @@ public partial class SettingsViewModel : BaseViewModel
         }
 
         OnPropertyChanged(nameof(IsStackedLayout));
+        OnPropertyChanged(nameof(IsPopupDisplayMode));
+        OnPropertyChanged(nameof(PreviewAccentBorderThickness));
     }
 
     private void QueueSave()
     {
         _saveDebounce.Stop();
         _saveDebounce.Start();
+    }
+
+    private void FlushPendingSaveIfNeeded()
+    {
+        if (!_saveDebounce.IsEnabled)
+            return;
+
+        _saveDebounce.Stop();
+        SaveSettings();
+    }
+
+    private void OnRuleEntryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (string.Equals(e.PropertyName, nameof(KeywordHighlightEntry.IsExpanded), StringComparison.Ordinal)
+            || string.Equals(e.PropertyName, nameof(KeywordHighlightEntry.SummaryText), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        QueueSave();
+    }
+
+    private static Dictionary<string, TValue> BuildSafeKeywordDictionary<TEntry, TValue>(
+        IEnumerable<TEntry> entries,
+        Func<TEntry, string> keySelector,
+        Func<TEntry, TValue> valueSelector)
+    {
+        var result = new Dictionary<string, TValue>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            var key = keySelector(entry);
+            if (string.IsNullOrWhiteSpace(key))
+                continue;
+
+            result.TryAdd(key, valueSelector(entry));
+        }
+
+        return result;
+    }
+
+    private void EnsureCustomIconOptionsLoaded(AppSettings settings)
+    {
+        static void AddIfCustomPath(ObservableCollection<string> target, string? iconValue)
+        {
+            if (string.IsNullOrWhiteSpace(iconValue)
+                || string.Equals(iconValue, "None", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(iconValue, "Default", StringComparison.OrdinalIgnoreCase)
+                || Models.IconPreset.BuiltInIcons.ContainsKey(iconValue))
+            {
+                return;
+            }
+
+            if (!target.Contains(iconValue, StringComparer.OrdinalIgnoreCase))
+                target.Add(iconValue);
+        }
+
+        AddIfCustomPath(AvailableIconPresets, settings.DefaultIconPreset);
+        AddIfCustomPath(PerAppIconOptions, settings.DefaultIconPreset);
+        foreach (var customPath in settings.PerAppIcons.Values)
+        {
+            AddIfCustomPath(AvailableIconPresets, customPath);
+            AddIfCustomPath(PerAppIconOptions, customPath);
+        }
+    }
+
+    private static bool TryImportManagedAssetFile(
+        string sourcePath,
+        string destinationDir,
+        long maxBytes,
+        string assetLabel,
+        string dialogCaption,
+        out string? importedPath)
+    {
+        importedPath = null;
+
+        try
+        {
+            var sourceInfo = new FileInfo(sourcePath);
+            if (!sourceInfo.Exists)
+            {
+                System.Windows.MessageBox.Show(
+                    $"The selected {assetLabel} file could not be found.",
+                    dialogCaption,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            if (sourceInfo.Length > maxBytes)
+            {
+                var maxMb = Math.Max(1, maxBytes / (1024 * 1024));
+                System.Windows.MessageBox.Show(
+                    $"The selected {assetLabel} file is too large (limit: {maxMb} MB). Choose a smaller file and try again.",
+                    dialogCaption,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return false;
+            }
+
+            var fullSource = Path.GetFullPath(sourcePath);
+            var fullDestDir = Path.GetFullPath(destinationDir);
+            var destDirWithSep = fullDestDir.EndsWith(Path.DirectorySeparatorChar)
+                ? fullDestDir
+                : fullDestDir + Path.DirectorySeparatorChar;
+
+            // If the user re-selected a file already inside the managed folder, use it directly.
+            if (fullSource.StartsWith(destDirWithSep, StringComparison.OrdinalIgnoreCase))
+            {
+                importedPath = fullSource;
+                return true;
+            }
+
+            var fileName = Path.GetFileName(fullSource);
+            var stem = Path.GetFileNameWithoutExtension(fileName);
+            var ext = Path.GetExtension(fileName);
+            var candidatePath = Path.Combine(fullDestDir, fileName);
+
+            // Disambiguate collisions so importing an unrelated file with the same filename
+            // does not silently overwrite an asset already bound to another app.
+            var suffix = 2;
+            while (File.Exists(candidatePath))
+            {
+                candidatePath = Path.Combine(fullDestDir, $"{stem}-{suffix}{ext}");
+                suffix++;
+            }
+
+            File.Copy(fullSource, candidatePath, overwrite: false);
+            importedPath = candidatePath;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                SafeErrorDialogHelper.BuildErrorMessage(
+                    $"Could not copy the selected {assetLabel}",
+                    ex,
+                    $"Check that the source {assetLabel} is accessible and try again"),
+                dialogCaption,
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return false;
+        }
     }
 
     private void Undo()
@@ -2040,6 +2396,18 @@ public partial class SettingsViewModel : BaseViewModel
     private void DeleteProfile(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
+
+        if (System.Windows.Application.Current != null)
+        {
+            var confirm = System.Windows.MessageBox.Show(
+                $"Delete profile \"{name}\"? This cannot be undone.",
+                "Delete Profile",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+        }
+
         _profileManager.DeleteProfile(name);
         RefreshProfiles();
     }
@@ -2053,7 +2421,7 @@ public partial class SettingsViewModel : BaseViewModel
             {
                 var items = _undoStack.ToArray();
                 _undoStack.Clear();
-                for (int i = 0; i < MaxUndoHistory; i++)
+                for (int i = MaxUndoHistory - 1; i >= 0; i--)
                     _undoStack.Push(items[i]);
             }
             _redoStack.Clear();
@@ -2255,19 +2623,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private static Rect GetWorkAreaForMonitor(int monitorIndex)
     {
-        var screens = WinForms.Screen.AllScreens;
-        if (screens.Length == 0)
-            return SystemParameters.WorkArea;
-
-        if (monitorIndex < 0 || monitorIndex >= screens.Length)
-            return ToRect(WinForms.Screen.PrimaryScreen?.WorkingArea ?? screens[0].WorkingArea);
-
-        return ToRect(screens[monitorIndex].WorkingArea);
-    }
-
-    private static Rect ToRect(System.Drawing.Rectangle rect)
-    {
-        return new Rect(rect.Left, rect.Top, rect.Width, rect.Height);
+        return DpiCoordinateHelper.GetWorkAreaDip(monitorIndex);
     }
 
     private void SetOverlayHeightPreset(object? parameter)
@@ -2322,16 +2678,8 @@ public partial class SettingsViewModel : BaseViewModel
             return;
 
         _settingsManager.ResetToDefaults();
-        var primaryScreen = WinForms.Screen.PrimaryScreen;
-        if (primaryScreen != null)
-        {
-            _settingsManager.Settings.OverlayMaxHeight = Math.Clamp(
-                primaryScreen.WorkingArea.Height,
-                OverlayMaxHeightMin,
-                OverlayMaxHeightMax);
-            _settingsManager.Save();
-        }
         LoadFromSettings();
+        ApplySettingsTheme();
 
         // Notify all properties changed
         var props = GetType().GetProperties();
@@ -2343,10 +2691,13 @@ public partial class SettingsViewModel : BaseViewModel
     {
         var kw = NewHighlightKeyword?.Trim();
         if (string.IsNullOrWhiteSpace(kw)) return;
-        if (!HighlightKeywordEntries.Any(e => string.Equals(e.Keyword, kw, StringComparison.OrdinalIgnoreCase)))
+        if (!HighlightKeywordEntries.Any(e =>
+            string.Equals(e.Keyword, kw, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.Scope, NotificationMatchScopeHelper.TitleAndBody, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(e.AppFilter)))
         {
-            var entry = new KeywordHighlightEntry(kw, HighlightColor);
-            entry.PropertyChanged += (_, _) => QueueSave();
+            var entry = new KeywordHighlightEntry(kw, HighlightColor, isExpanded: true);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             HighlightKeywordEntries.Add(entry);
             QueueSave();
         }
@@ -2375,10 +2726,13 @@ public partial class SettingsViewModel : BaseViewModel
     {
         var kw = NewMuteKeyword?.Trim();
         if (string.IsNullOrWhiteSpace(kw)) return;
-        if (!MuteKeywordEntries.Any(e => string.Equals(e.Keyword, kw, StringComparison.OrdinalIgnoreCase)))
+        if (!MuteKeywordEntries.Any(e =>
+            string.Equals(e.Keyword, kw, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(e.Scope, NotificationMatchScopeHelper.TitleAndBody, StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(e.AppFilter)))
         {
-            var entry = new MuteKeywordEntry(kw);
-            entry.PropertyChanged += (_, _) => QueueSave();
+            var entry = new MuteKeywordEntry(kw, isExpanded: true);
+            entry.PropertyChanged += OnRuleEntryPropertyChanged;
             MuteKeywordEntries.Add(entry);
             QueueSave();
         }
@@ -2412,22 +2766,46 @@ public partial class SettingsViewModel : BaseViewModel
 
     public void RefreshMutedAppEntries()
     {
-        MutedAppEntries.Clear();
-
         var appNames = _queueManager.SeenAppNames
             .Concat(_settingsManager.Settings.MutedApps)
             .Where(app => !string.IsNullOrWhiteSpace(app))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase);
+            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        foreach (var app in appNames)
-            MutedAppEntries.Add(new MutedAppEntry(app, _queueManager.IsAppMuted(app)));
+        var existingByApp = MutedAppEntries.ToDictionary(e => e.AppName, StringComparer.OrdinalIgnoreCase);
+        var desiredSet = appNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = MutedAppEntries.Count - 1; i >= 0; i--)
+        {
+            if (!desiredSet.Contains(MutedAppEntries[i].AppName))
+                MutedAppEntries.RemoveAt(i);
+        }
+
+        for (var i = 0; i < appNames.Count; i++)
+        {
+            var app = appNames[i];
+            var isMuted = _queueManager.IsAppMuted(app);
+            if (existingByApp.TryGetValue(app, out var existing))
+            {
+                existing.UpdateMuted(isMuted);
+                var currentIndex = MutedAppEntries.IndexOf(existing);
+                if (currentIndex >= 0 && currentIndex != i)
+                    MutedAppEntries.Move(currentIndex, i);
+            }
+            else
+            {
+                MutedAppEntries.Insert(Math.Min(i, MutedAppEntries.Count), new MutedAppEntry(app, isMuted));
+            }
+        }
 
         RefreshMutedAppFilters();
     }
 
     private void OnSpokenAppChanged(SpokenAppEntry entry)
     {
+        FlushPendingSaveIfNeeded();
+
         var appName = entry.AppName;
         var updated = _settingsManager.Settings.Clone();
         if (entry.IsReadAloudEnabled)
@@ -2447,6 +2825,7 @@ public partial class SettingsViewModel : BaseViewModel
 
         _settingsManager.Apply(updated);
         RefreshSpokenAppEntries();
+        RefreshPerAppConfig();
     }
 
     private bool IsSpokenAppMuted(string appName)
@@ -2456,21 +2835,42 @@ public partial class SettingsViewModel : BaseViewModel
 
     public void RefreshSpokenAppEntries()
     {
-        SpokenAppEntries.Clear();
-
         var appNames = _queueManager.SeenAppNames
             .Concat(_settingsManager.Settings.SpokenMutedApps)
             .Where(app => !string.IsNullOrWhiteSpace(app))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase);
+            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        foreach (var app in appNames)
-            SpokenAppEntries.Add(new SpokenAppEntry(app, !IsSpokenAppMuted(app), OnSpokenAppChanged));
+        var existingByApp = SpokenAppEntries.ToDictionary(e => e.AppName, StringComparer.OrdinalIgnoreCase);
+        var desiredSet = appNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = SpokenAppEntries.Count - 1; i >= 0; i--)
+        {
+            if (!desiredSet.Contains(SpokenAppEntries[i].AppName))
+                SpokenAppEntries.RemoveAt(i);
+        }
+
+        for (var i = 0; i < appNames.Count; i++)
+        {
+            var app = appNames[i];
+            var readAloud = !IsSpokenAppMuted(app);
+            if (existingByApp.TryGetValue(app, out var existing))
+            {
+                existing.SyncReadAloud(readAloud);
+                var currentIndex = SpokenAppEntries.IndexOf(existing);
+                if (currentIndex >= 0 && currentIndex != i)
+                    SpokenAppEntries.Move(currentIndex, i);
+            }
+            else
+            {
+                SpokenAppEntries.Insert(Math.Min(i, SpokenAppEntries.Count), new SpokenAppEntry(app, readAloud, OnSpokenAppChanged));
+            }
+        }
     }
 
     public void RefreshPerAppConfig()
     {
-        PerAppConfigEntries.Clear();
         var s = _settingsManager.Settings;
         var appNames = _queueManager.SeenAppNames
             .Concat(s.PerAppSounds.Keys)
@@ -2479,23 +2879,46 @@ public partial class SettingsViewModel : BaseViewModel
             .Concat(s.SpokenMutedApps)
             .Where(app => !string.IsNullOrWhiteSpace(app))
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase);
+            .OrderBy(app => app, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        foreach (var app in appNames)
+        var existingByApp = PerAppConfigEntries.ToDictionary(e => e.AppName, StringComparer.OrdinalIgnoreCase);
+        var desiredSet = appNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = PerAppConfigEntries.Count - 1; i >= 0; i--)
         {
+            if (!desiredSet.Contains(PerAppConfigEntries[i].AppName))
+                PerAppConfigEntries.RemoveAt(i);
+        }
+
+        for (var i = 0; i < appNames.Count; i++)
+        {
+            var app = appNames[i];
             s.PerAppSounds.TryGetValue(app, out var sound);
             s.PerAppIcons.TryGetValue(app, out var icon);
             s.PerAppBackgroundImages.TryGetValue(app, out var backgroundImagePath);
             // Migrate old system sound names (pre-registry) to "Default"
             if (sound is "Asterisk" or "Beep" or "Exclamation" or "Hand" or "Question")
                 sound = null;
-            PerAppConfigEntries.Add(new PerAppConfigEntry(
-                app,
-                sound ?? "Default",
-                icon ?? "Default",
-                backgroundImagePath ?? string.Empty,
-                !IsSpokenAppMuted(app),
-                OnPerAppConfigChanged));
+
+            var resolvedSound = sound ?? "Default";
+            var resolvedIcon = icon ?? "Default";
+            var resolvedBg = backgroundImagePath ?? string.Empty;
+            var resolvedReadAloud = !IsSpokenAppMuted(app);
+
+            if (existingByApp.TryGetValue(app, out var existing))
+            {
+                existing.SyncFromSettings(resolvedSound, resolvedIcon, resolvedBg, resolvedReadAloud);
+                var currentIndex = PerAppConfigEntries.IndexOf(existing);
+                if (currentIndex >= 0 && currentIndex != i)
+                    PerAppConfigEntries.Move(currentIndex, i);
+            }
+            else
+            {
+                PerAppConfigEntries.Insert(
+                    Math.Min(i, PerAppConfigEntries.Count),
+                    new PerAppConfigEntry(app, resolvedSound, resolvedIcon, resolvedBg, resolvedReadAloud, OnPerAppConfigChanged));
+            }
         }
 
         RefreshPerAppConfigFilters();
@@ -2503,6 +2926,8 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void OnPerAppConfigChanged(PerAppConfigEntry entry)
     {
+        FlushPendingSaveIfNeeded();
+
         var updated = _settingsManager.Settings.Clone();
 
         // Update per-app sounds
@@ -2533,6 +2958,7 @@ public partial class SettingsViewModel : BaseViewModel
             .ToList();
 
         _settingsManager.Apply(updated);
+        RefreshSpokenAppEntries();
         RefreshPerAppConfigFilters();
     }
 
@@ -2603,6 +3029,18 @@ public partial class SettingsViewModel : BaseViewModel
     private void DeleteCustomTheme(object? parameter)
     {
         if (parameter is not string themeName) return;
+
+        if (System.Windows.Application.Current != null)
+        {
+            var confirm = System.Windows.MessageBox.Show(
+                $"Delete custom theme \"{themeName}\"? This cannot be undone.",
+                "Delete Custom Theme",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes)
+                return;
+        }
+
         _themeManager.DeleteCustomTheme(themeName);
         RefreshCustomThemes();
     }
@@ -2668,8 +3106,24 @@ public partial class SettingsViewModel : BaseViewModel
             FileName = "NotificationsPro-settings.json"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
             ThemeManager.ExportSettings(_settingsManager.Settings, dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                SafeErrorDialogHelper.BuildErrorMessage(
+                    "Could not export settings",
+                    ex,
+                    "Choose a writable folder and try again"),
+                "Export Settings",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private void ImportSettings()
@@ -2682,8 +3136,33 @@ public partial class SettingsViewModel : BaseViewModel
 
         if (dialog.ShowDialog() != true) return;
 
-        var imported = ThemeManager.ImportSettings(dialog.FileName);
-        if (imported == null) return;
+        AppSettings? imported;
+        try
+        {
+            imported = ThemeManager.ImportSettings(dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                SafeErrorDialogHelper.BuildErrorMessage(
+                    "Could not import settings",
+                    ex,
+                    "Make sure the file is a valid Notifications Pro settings JSON under 1 MB"),
+                "Import Settings",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        if (imported == null)
+        {
+            System.Windows.MessageBox.Show(
+                "Could not import settings from the selected file. Make sure it is a valid Notifications Pro JSON file under 1 MB.",
+                "Import Settings",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
 
         ApplyImportedSettings(imported);
     }
@@ -2860,20 +3339,20 @@ public partial class SettingsViewModel : BaseViewModel
 
         if (dialog.ShowDialog() != true) return;
 
-        // Copy to custom sounds directory
         Services.SoundService.EnsureSoundsDirExists();
         var destDir = Services.SoundService.GetCustomSoundsDir();
-        var fileName = System.IO.Path.GetFileName(dialog.FileName);
-        var destPath = System.IO.Path.Combine(destDir, fileName);
-
-        try
+        if (!TryImportManagedAssetFile(
+            dialog.FileName,
+            destDir,
+            maxBytes: 15 * 1024 * 1024,
+            assetLabel: "sound",
+            dialogCaption: "Notification Sound",
+            out var destPath) || string.IsNullOrWhiteSpace(destPath))
         {
-            System.IO.File.Copy(dialog.FileName, destPath, overwrite: true);
+            return;
         }
-        catch { return; }
 
-        // Add to available sounds if not already present
-        var displayName = System.IO.Path.GetFileNameWithoutExtension(fileName);
+        var displayName = System.IO.Path.GetFileNameWithoutExtension(destPath);
         if (!AvailableWindowsSounds.Any(s => string.Equals(s.WavPath, destPath, StringComparison.OrdinalIgnoreCase)))
         {
             var ws = new Services.SoundService.WindowsSound(displayName, destPath);
@@ -2896,17 +3375,21 @@ public partial class SettingsViewModel : BaseViewModel
 
         Services.IconService.EnsureIconsDirExists();
         var destDir = Services.IconService.GetCustomIconsDir();
-        var fileName = System.IO.Path.GetFileName(dialog.FileName);
-        var destPath = System.IO.Path.Combine(destDir, fileName);
-
-        try
+        if (!TryImportManagedAssetFile(
+            dialog.FileName,
+            destDir,
+            maxBytes: 10 * 1024 * 1024,
+            assetLabel: "icon",
+            dialogCaption: "Notification Icon",
+            out var destPath) || string.IsNullOrWhiteSpace(destPath))
         {
-            System.IO.File.Copy(dialog.FileName, destPath, overwrite: true);
+            return;
         }
-        catch { return; }
 
-        if (!AvailableIconPresets.Contains(destPath))
+        if (!AvailableIconPresets.Contains(destPath, StringComparer.OrdinalIgnoreCase))
             AvailableIconPresets.Add(destPath);
+        if (!PerAppIconOptions.Contains(destPath, StringComparer.OrdinalIgnoreCase))
+            PerAppIconOptions.Add(destPath);
 
         DefaultIconPreset = destPath;
     }
@@ -2943,9 +3426,15 @@ public partial class SettingsViewModel : BaseViewModel
                 return $"[{timeStr}] {string.Join(" — ", parts)}";
             });
         var text = string.Join("\n", lines);
-        System.Windows.Clipboard.SetText(text);
-        System.Windows.MessageBox.Show($"{archive.Count} archived notification(s) copied to clipboard.\n\nNotifications Pro keeps the archive in RAM only and clears it when the app closes. Copying it here also hands the text to the Windows clipboard, which clipboard history or other clipboard tools may retain.",
-            "Session Archive", MessageBoxButton.OK, MessageBoxImage.Information);
+        var copied = SafeClipboardHelper.TrySetText(text);
+        var message = copied
+            ? $"{archive.Count} archived notification(s) copied to clipboard.\n\nNotifications Pro keeps the archive in RAM only and clears it when the app closes. Copying it here also hands the text to the Windows clipboard, which clipboard history or other clipboard tools may retain."
+            : $"Could not copy {archive.Count} archived notification(s) because another app is currently using the Windows clipboard. Please try again in a moment.";
+        System.Windows.MessageBox.Show(
+            message,
+            "Session Archive",
+            MessageBoxButton.OK,
+            copied ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     private void OpenNotificationAccessSettings()
@@ -2962,6 +3451,25 @@ public partial class SettingsViewModel : BaseViewModel
                     ex,
                     "Open Windows Settings manually and search for notification access"),
                 "Notification Access",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenWindowsNotificationsSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(
+                SafeErrorDialogHelper.BuildErrorMessage(
+                    "Could not open Windows notification settings",
+                    ex,
+                    "Open Windows Settings → System → Notifications manually"),
+                "Windows Notifications",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
@@ -3063,16 +3571,24 @@ public class MonitorInfo
     public override string ToString() => DisplayName;
 }
 
-public class MutedAppEntry
+public class MutedAppEntry : BaseViewModel
 {
     public string AppName { get; }
-    public bool IsMuted { get; }
+
+    private bool _isMuted;
+    public bool IsMuted
+    {
+        get => _isMuted;
+        private set => SetProperty(ref _isMuted, value);
+    }
 
     public MutedAppEntry(string appName, bool isMuted)
     {
         AppName = appName;
-        IsMuted = isMuted;
+        _isMuted = isMuted;
     }
+
+    public void UpdateMuted(bool isMuted) => IsMuted = isMuted;
 }
 
 public class PerAppConfigEntry : BaseViewModel
@@ -3153,18 +3669,46 @@ public class PerAppConfigEntry : BaseViewModel
 
     public void ApplyDefaults()
     {
-        _sound = DefaultOption;
-        _icon = DefaultOption;
-        _backgroundImagePath = string.Empty;
-        _isReadAloudEnabled = true;
+        SyncFromSettings(DefaultOption, DefaultOption, string.Empty, true);
+    }
 
-        OnPropertyChanged(nameof(Sound));
-        OnPropertyChanged(nameof(Icon));
-        OnPropertyChanged(nameof(BackgroundImagePath));
-        OnPropertyChanged(nameof(BackgroundImageDisplay));
-        OnPropertyChanged(nameof(BackgroundImageToolTip));
-        OnPropertyChanged(nameof(IsReadAloudEnabled));
-        OnPropertyChanged(nameof(HasOverrides));
+    public void SyncFromSettings(string sound, string icon, string backgroundImagePath, bool isReadAloudEnabled)
+    {
+        var normalizedBg = backgroundImagePath?.Trim() ?? string.Empty;
+        var changed = false;
+
+        if (!string.Equals(_sound, sound, StringComparison.Ordinal))
+        {
+            _sound = sound;
+            OnPropertyChanged(nameof(Sound));
+            changed = true;
+        }
+
+        if (!string.Equals(_icon, icon, StringComparison.Ordinal))
+        {
+            _icon = icon;
+            OnPropertyChanged(nameof(Icon));
+            changed = true;
+        }
+
+        if (!string.Equals(_backgroundImagePath, normalizedBg, StringComparison.Ordinal))
+        {
+            _backgroundImagePath = normalizedBg;
+            OnPropertyChanged(nameof(BackgroundImagePath));
+            OnPropertyChanged(nameof(BackgroundImageDisplay));
+            OnPropertyChanged(nameof(BackgroundImageToolTip));
+            changed = true;
+        }
+
+        if (_isReadAloudEnabled != isReadAloudEnabled)
+        {
+            _isReadAloudEnabled = isReadAloudEnabled;
+            OnPropertyChanged(nameof(IsReadAloudEnabled));
+            changed = true;
+        }
+
+        if (changed)
+            OnPropertyChanged(nameof(HasOverrides));
     }
 
     public PerAppConfigEntry(
@@ -3207,5 +3751,14 @@ public class SpokenAppEntry : BaseViewModel
         AppName = appName;
         _isReadAloudEnabled = isReadAloudEnabled;
         _onChanged = onChanged;
+    }
+
+    public void SyncReadAloud(bool isReadAloudEnabled)
+    {
+        if (_isReadAloudEnabled == isReadAloudEnabled)
+            return;
+
+        _isReadAloudEnabled = isReadAloudEnabled;
+        OnPropertyChanged(nameof(IsReadAloudEnabled));
     }
 }

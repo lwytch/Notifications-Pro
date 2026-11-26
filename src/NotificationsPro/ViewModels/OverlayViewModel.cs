@@ -114,7 +114,29 @@ public class OverlayViewModel : BaseViewModel
     public string CardBackgroundImageVerticalFocus { get => _cardBackgroundImageVerticalFocus; set => SetProperty(ref _cardBackgroundImageVerticalFocus, value); }
 
     private string _accentColor = "#0078D4";
-    public string AccentColor { get => _accentColor; set => SetProperty(ref _accentColor, value); }
+    public string AccentColor
+    {
+        get => _accentColor;
+        set
+        {
+            if (!SetProperty(ref _accentColor, value)) return;
+            IconService.ClearCache();
+            OnPropertyChanged(nameof(HeaderChipForeground));
+        }
+    }
+
+    public string HeaderChipForeground
+    {
+        get
+        {
+            var whiteRatio = ContrastHelper.GetContrastRatio("#FFFFFF", AccentColor);
+            if (whiteRatio >= 4.5)
+                return "#FFFFFF";
+
+            var blackRatio = ContrastHelper.GetContrastRatio("#000000", AccentColor);
+            return blackRatio >= whiteRatio ? "#000000" : "#FFFFFF";
+        }
+    }
 
     private string _highlightColor = "#FFD700";
     public string HighlightColor { get => _highlightColor; set => SetProperty(ref _highlightColor, value); }
@@ -312,6 +334,36 @@ public class OverlayViewModel : BaseViewModel
 
     private double _overlayMaxHeight = 600;
     public double OverlayMaxHeight { get => _overlayMaxHeight; set => SetProperty(ref _overlayMaxHeight, value); }
+
+    private bool _autoFitMonitorHeight = true;
+    public bool AutoFitMonitorHeight { get => _autoFitMonitorHeight; set => SetProperty(ref _autoFitMonitorHeight, value); }
+
+    private bool _allowManualResize = true;
+    public bool AllowManualResize
+    {
+        get => _allowManualResize;
+        set
+        {
+            if (!SetProperty(ref _allowManualResize, value)) return;
+            OnPropertyChanged(nameof(ShowResizeHandles));
+            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+        }
+    }
+
+    private bool _clickThrough;
+    public bool ClickThrough
+    {
+        get => _clickThrough;
+        set
+        {
+            if (!SetProperty(ref _clickThrough, value)) return;
+            OnPropertyChanged(nameof(ShowResizeHandles));
+            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+        }
+    }
+
+    public bool ShowResizeHandles => AllowManualResize && !ClickThrough && !FullscreenOverlayMode;
+    public Visibility ResizeHandlesVisibility => ShowResizeHandles ? Visibility.Visible : Visibility.Collapsed;
 
     // Scrollbar
     private bool _overlayScrollbarVisible;
@@ -541,7 +593,7 @@ public class OverlayViewModel : BaseViewModel
     public Thickness HighlightCardBorderThickness => HighlightBorderMode switch
     {
         HighlightBorderModeHelper.NoBorder => new Thickness(0),
-        HighlightBorderModeHelper.AccentSideOnly => new Thickness(0, HighlightBorderThickness, HighlightBorderThickness, HighlightBorderThickness),
+        HighlightBorderModeHelper.AccentSideOnly => new Thickness(HighlightBorderThickness, 0, 0, 0),
         _ => new Thickness(HighlightBorderThickness)
     };
 
@@ -568,7 +620,16 @@ public class OverlayViewModel : BaseViewModel
 
     // Fullscreen overlay mode (M9.5)
     private bool _fullscreenOverlayMode;
-    public bool FullscreenOverlayMode { get => _fullscreenOverlayMode; set => SetProperty(ref _fullscreenOverlayMode, value); }
+    public bool FullscreenOverlayMode
+    {
+        get => _fullscreenOverlayMode;
+        set
+        {
+            if (!SetProperty(ref _fullscreenOverlayMode, value)) return;
+            OnPropertyChanged(nameof(ShowResizeHandles));
+            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+        }
+    }
 
     private double _fullscreenOverlayOpacity = 0.5;
     public double FullscreenOverlayOpacity { get => _fullscreenOverlayOpacity; set => SetProperty(ref _fullscreenOverlayOpacity, value); }
@@ -632,6 +693,7 @@ public class OverlayViewModel : BaseViewModel
             {
                 _notificationsView = CollectionViewSource.GetDefaultView(Notifications);
                 _notificationsView.Filter = FilterNotification;
+                UpdateGrouping();
             }
             return _notificationsView;
         }
@@ -658,17 +720,22 @@ public class OverlayViewModel : BaseViewModel
     private Visibility _emptyStateVisibility = Visibility.Visible;
     public Visibility EmptyStateVisibility { get => _emptyStateVisibility; set => SetProperty(ref _emptyStateVisibility, value); }
 
+    private readonly Action _settingsChangedHandler;
+    private readonly System.Collections.Specialized.NotifyCollectionChangedEventHandler _notificationsChangedHandler;
+
     public OverlayViewModel(QueueManager queueManager, SettingsManager settingsManager)
     {
         _queueManager = queueManager;
         _settingsManager = settingsManager;
 
         ApplySettings(_settingsManager.Settings);
-        _settingsManager.SettingsChanged += () => ApplySettings(_settingsManager.Settings);
+        _settingsChangedHandler = () => ApplySettings(_settingsManager.Settings);
+        _settingsManager.SettingsChanged += _settingsChangedHandler;
 
         // Track empty state
+        _notificationsChangedHandler = (_, _) => UpdateEmptyState();
         ((System.Collections.Specialized.INotifyCollectionChanged)_queueManager.VisibleNotifications)
-            .CollectionChanged += (_, _) => UpdateEmptyState();
+            .CollectionChanged += _notificationsChangedHandler;
         UpdateEmptyState();
 
         // Refresh relative timestamps every 15 seconds
@@ -684,10 +751,13 @@ public class OverlayViewModel : BaseViewModel
 
     private readonly DispatcherTimer _timestampTimer;
 
-    /// <summary>Stop background timers when the overlay is no longer needed.</summary>
+    /// <summary>Stop background timers and unsubscribe events when the overlay is no longer needed.</summary>
     public void Cleanup()
     {
         _timestampTimer.Stop();
+        _settingsManager.SettingsChanged -= _settingsChangedHandler;
+        ((System.Collections.Specialized.INotifyCollectionChanged)_queueManager.VisibleNotifications)
+            .CollectionChanged -= _notificationsChangedHandler;
     }
 
     public void SetScrollableOverflow(bool hasScrollableOverflow)
@@ -780,6 +850,9 @@ public class OverlayViewModel : BaseViewModel
         AnimationEasing = s.AnimationEasing;
         OverlayWidth = s.OverlayWidth;
         OverlayMaxHeight = s.OverlayMaxHeight;
+        AutoFitMonitorHeight = s.AutoFitMonitorHeight;
+        AllowManualResize = s.AllowManualResize;
+        ClickThrough = s.ClickThrough;
         OverlayScrollbarVisible = s.OverlayScrollbarVisible;
         OverlayScrollbarWidth = s.OverlayScrollbarWidth;
         OverlayScrollbarOpacity = s.OverlayScrollbarOpacity;

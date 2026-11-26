@@ -20,6 +20,7 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
 
             _keyword = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -34,7 +35,13 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
     public bool IsRegex
     {
         get => _isRegex;
-        set { _isRegex = value; OnPropertyChanged(); }
+        set
+        {
+            if (_isRegex == value) return;
+            _isRegex = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
+        }
     }
 
     private string _scope = NotificationMatchScopeHelper.TitleAndBody;
@@ -43,8 +50,11 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
         get => _scope;
         set
         {
-            _scope = NotificationMatchScopeHelper.Normalize(value);
+            var normalized = NotificationMatchScopeHelper.Normalize(value);
+            if (string.Equals(_scope, normalized, StringComparison.Ordinal)) return;
+            _scope = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -54,8 +64,11 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
         get => _appFilter;
         set
         {
-            _appFilter = value?.Trim() ?? string.Empty;
+            var normalized = value?.Trim() ?? string.Empty;
+            if (string.Equals(_appFilter, normalized, StringComparison.Ordinal)) return;
+            _appFilter = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -71,6 +84,7 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
 
             _animation = normalized;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 
@@ -147,6 +161,50 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
         }
     }
 
+    private bool _breakThroughDnd;
+    public bool BreakThroughDnd
+    {
+        get => _breakThroughDnd;
+        set
+        {
+            if (_breakThroughDnd == value)
+                return;
+
+            _breakThroughDnd = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SummaryText));
+        }
+    }
+
+    private bool _isExpanded;
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value)
+                return;
+
+            _isExpanded = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public string SummaryText
+    {
+        get
+        {
+            var parts = new List<string> { Scope };
+            if (!string.IsNullOrWhiteSpace(AppFilter))
+                parts.Add($"App: {AppFilter}");
+            if (IsRegex)
+                parts.Add("Regex");
+            if (BreakThroughDnd)
+                parts.Add("VIP / Break DND");
+            return string.Join(" · ", parts);
+        }
+    }
+
     public KeywordHighlightEntry(
         string keyword,
         string color,
@@ -156,7 +214,9 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
         string? animation = null,
         string? borderMode = null,
         double? overlayOpacity = null,
-        double? borderThickness = null)
+        double? borderThickness = null,
+        bool breakThroughDnd = false,
+        bool isExpanded = false)
     {
         _keyword = keyword?.Trim() ?? string.Empty;
         _color = color;
@@ -169,6 +229,8 @@ public class KeywordHighlightEntry : INotifyPropertyChanged
         _overlayOpacity = overlayOpacity.HasValue ? Math.Clamp(overlayOpacity.Value, 0.05, 0.80) : 0.25;
         _useCustomBorderThickness = borderThickness.HasValue;
         _borderThickness = borderThickness.HasValue ? Math.Clamp(borderThickness.Value, 0.5, 8.0) : 1;
+        _breakThroughDnd = breakThroughDnd;
+        _isExpanded = isExpanded;
     }
 
     private static string NormalizeAnimationOverride(string? value)

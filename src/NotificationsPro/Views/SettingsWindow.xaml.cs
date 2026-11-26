@@ -106,8 +106,16 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private sealed class Win32WindowOwner : WinForms.IWin32Window
+    {
+        public IntPtr Handle { get; }
+        public Win32WindowOwner(IntPtr handle) => Handle = handle;
+    }
+
     private void OnKeyDown(object sender, WpfInput.KeyEventArgs e)
     {
+        var isEditingText = e.OriginalSource is System.Windows.Controls.Primitives.TextBoxBase;
+
         // Ctrl+T sends a test notification
         if (e.Key == WpfInput.Key.T && WpfInput.Keyboard.Modifiers == WpfInput.ModifierKeys.Control)
         {
@@ -115,15 +123,15 @@ public partial class SettingsWindow : Window
                 vm.PreviewNotificationCommand.Execute(null);
             e.Handled = true;
         }
-        // Ctrl+Z = Undo
-        else if (e.Key == WpfInput.Key.Z && WpfInput.Keyboard.Modifiers == WpfInput.ModifierKeys.Control)
+        // Ctrl+Z = Undo (skip while editing text so TextBox keeps native undo)
+        else if (!isEditingText && e.Key == WpfInput.Key.Z && WpfInput.Keyboard.Modifiers == WpfInput.ModifierKeys.Control)
         {
             if (DataContext is SettingsViewModel vm && vm.UndoCommand.CanExecute(null))
                 vm.UndoCommand.Execute(null);
             e.Handled = true;
         }
         // Ctrl+Y = Redo
-        else if (e.Key == WpfInput.Key.Y && WpfInput.Keyboard.Modifiers == WpfInput.ModifierKeys.Control)
+        else if (!isEditingText && e.Key == WpfInput.Key.Y && WpfInput.Keyboard.Modifiers == WpfInput.ModifierKeys.Control)
         {
             if (DataContext is SettingsViewModel vm && vm.RedoCommand.CanExecute(null))
                 vm.RedoCommand.Execute(null);
@@ -192,13 +200,12 @@ public partial class SettingsWindow : Window
             Color = System.Drawing.Color.FromArgb(start.A, start.R, start.G, start.B)
         };
 
-        // Use a Win32 owner wrapper to prevent crashes when AllowsTransparency=true (popup mode)
-        var owner = new WinForms.NativeWindow();
+        // Lightweight IWin32Window handle wrapper avoids NativeWindow WndProc subclassing leaks.
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (hwnd != IntPtr.Zero)
-            owner.AssignHandle(hwnd);
-
-        if (dialog.ShowDialog(owner) != WinForms.DialogResult.OK)
+        var result = hwnd != IntPtr.Zero
+            ? dialog.ShowDialog(new Win32WindowOwner(hwnd))
+            : dialog.ShowDialog();
+        if (result != WinForms.DialogResult.OK)
             return;
 
         var selected = dialog.Color;
@@ -219,12 +226,11 @@ public partial class SettingsWindow : Window
             Color = System.Drawing.Color.FromArgb(start.A, start.R, start.G, start.B)
         };
 
-        var owner2 = new WinForms.NativeWindow();
         var hwnd2 = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-        if (hwnd2 != IntPtr.Zero)
-            owner2.AssignHandle(hwnd2);
-
-        if (dialog.ShowDialog(owner2) != WinForms.DialogResult.OK) return;
+        var result = hwnd2 != IntPtr.Zero
+            ? dialog.ShowDialog(new Win32WindowOwner(hwnd2))
+            : dialog.ShowDialog();
+        if (result != WinForms.DialogResult.OK) return;
 
         var selected = dialog.Color;
         entry.Color = $"#{selected.R:X2}{selected.G:X2}{selected.B:X2}";
@@ -264,7 +270,10 @@ public partial class SettingsWindow : Window
             if (hwnd == IntPtr.Zero)
                 return;
 
-            var enabled = 1;
+            var bgHex = _settingsManager?.Settings.SettingsWindowBg ?? "#111111";
+            var useDarkTitleBar = ContrastHelper.GetContrastRatio("#FFFFFF", bgHex)
+                >= ContrastHelper.GetContrastRatio("#000000", bgHex);
+            var enabled = useDarkTitleBar ? 1 : 0;
             var size = Marshal.SizeOf<int>();
             var result = DwmSetWindowAttribute(hwnd, DwmUseImmersiveDarkMode, ref enabled, size);
             if (result != 0)
@@ -290,7 +299,11 @@ public partial class SettingsWindow : Window
 
     public string? GetSelectedTabHeader()
     {
-        return (MainTabControl.SelectedItem as TabItem)?.Header?.ToString();
+        if (MainTabControl.SelectedItem is not TabItem tabItem)
+            return null;
+
+        var headerText = SettingsTabNavigationHelper.GetHeaderText(tabItem.Header);
+        return string.IsNullOrWhiteSpace(headerText) ? null : headerText;
     }
 
     public void RefreshChromeFromCurrentSettings()

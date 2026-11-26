@@ -1,0 +1,508 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using NotificationsPro.Helpers;
+using NotificationsPro.Models;
+using NotificationsPro.Services;
+using NotificationsPro.ViewModels;
+
+namespace NotificationsPro.Tests;
+
+public class Milestone20RegressionTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public Milestone20RegressionTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "NotificationsProM20_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, true); } catch { }
+    }
+
+    [Fact]
+    public void DpiCoordinateHelper_ConvertsPhysicalAndDipCoordinatesAccurately()
+    {
+        var physical = new System.Drawing.Rectangle(1920, 0, 1920, 1080);
+        var dipAt150 = DpiCoordinateHelper.ScaleRectToDips(physical, 1.5, 1.5);
+        Assert.Equal(1280, dipAt150.Left, 3);
+        Assert.Equal(0, dipAt150.Top, 3);
+        Assert.Equal(1280, dipAt150.Width, 3);
+        Assert.Equal(720, dipAt150.Height, 3);
+
+        var roundTrip = DpiCoordinateHelper.ScaleRectToPhysical(dipAt150, 1.5, 1.5);
+        Assert.Equal(physical.Left, roundTrip.Left);
+        Assert.Equal(physical.Top, roundTrip.Top);
+        Assert.Equal(physical.Width, roundTrip.Width);
+        Assert.Equal(physical.Height, roundTrip.Height);
+
+        var physicalPoint = DpiCoordinateHelper.ScalePointToPhysical(new Point(100, 200), 2.0, 2.0);
+        Assert.Equal(200, physicalPoint.X);
+        Assert.Equal(400, physicalPoint.Y);
+    }
+
+    [Fact]
+    public void HotkeyManager_DedicatedMessageWindow_RegistersAndDisposesCleanly()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            using var manager = new HotkeyManager();
+            manager.Register("Ctrl+Alt+F12", "Ctrl+Alt+F11", "Ctrl+Alt+F10");
+            manager.Unregister();
+        });
+    }
+
+    [Fact]
+    public void SettingsViewModel_UndoStackBeyondFifty_PreservesChronologicalLifoOrder()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var queueManager = new QueueManager(settingsManager);
+            var viewModel = new SettingsViewModel(settingsManager, queueManager);
+            var saveMethod = typeof(SettingsViewModel).GetMethod("SaveSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            // Push 55 distinct FontSize values (11..65) to force Undo stack trimming (> MaxUndoHistory = 50).
+            for (var size = 11; size <= 65; size++)
+            {
+                viewModel.FontSize = size;
+                saveMethod.Invoke(viewModel, null);
+            }
+
+            Assert.Equal(65, viewModel.FontSize);
+            Assert.True(viewModel.UndoCommand.CanExecute(null));
+
+            viewModel.UndoCommand.Execute(null);
+            Assert.Equal(64, viewModel.FontSize);
+
+            viewModel.UndoCommand.Execute(null);
+            Assert.Equal(63, viewModel.FontSize);
+        });
+    }
+
+    [Fact]
+    public void SettingsViewModel_DuplicateKeywordsWithDifferentAppFilters_SaveWithoutCrash_AndRoundTripBreakThroughDnd()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var queueManager = new QueueManager(settingsManager);
+            var viewModel = new SettingsViewModel(settingsManager, queueManager);
+            var saveMethod = typeof(SettingsViewModel).GetMethod("SaveSettings", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            viewModel.NewHighlightKeyword = "urgent";
+            viewModel.AddHighlightKeywordCommand.Execute(null);
+            Assert.Single(viewModel.HighlightKeywordEntries);
+            Assert.True(viewModel.HighlightKeywordEntries[0].IsExpanded);
+            viewModel.HighlightKeywordEntries[0].AppFilter = "Teams";
+            viewModel.HighlightKeywordEntries[0].Color = "#FF0000";
+            viewModel.HighlightKeywordEntries[0].IsRegex = true;
+            viewModel.HighlightKeywordEntries[0].BreakThroughDnd = true;
+
+            // Adding the same keyword again now succeeds because the first rule is scoped to Teams.
+            viewModel.NewHighlightKeyword = "urgent";
+            viewModel.AddHighlightKeywordCommand.Execute(null);
+            Assert.Equal(2, viewModel.HighlightKeywordEntries.Count);
+            viewModel.HighlightKeywordEntries[1].AppFilter = "Slack";
+            viewModel.HighlightKeywordEntries[1].Color = "#00FF00";
+            viewModel.HighlightKeywordEntries[1].IsRegex = true;
+
+            // Duplicate mute rules with distinct app filters must also save without ToDictionary collision.
+            viewModel.NewMuteKeyword = "digest";
+            viewModel.AddMuteKeywordCommand.Execute(null);
+            viewModel.MuteKeywordEntries[0].AppFilter = "Outlook";
+            viewModel.MuteKeywordEntries[0].IsRegex = true;
+
+            viewModel.NewMuteKeyword = "digest";
+            viewModel.AddMuteKeywordCommand.Execute(null);
+            viewModel.MuteKeywordEntries[1].AppFilter = "Slack";
+            viewModel.MuteKeywordEntries[1].IsRegex = true;
+
+            // Should not throw ArgumentException from duplicate dictionary keys.
+            saveMethod.Invoke(viewModel, null);
+
+            Assert.Equal(2, settingsManager.Settings.HighlightRules.Count);
+            Assert.True(settingsManager.Settings.HighlightRules[0].BreakThroughDnd);
+            Assert.False(settingsManager.Settings.HighlightRules[1].BreakThroughDnd);
+
+            // Reload in a fresh VM and verify collapsed default + BreakThroughDnd preservation.
+            var reloaded = new SettingsViewModel(settingsManager, new QueueManager(settingsManager));
+            Assert.Equal(2, reloaded.HighlightKeywordEntries.Count);
+            Assert.False(reloaded.HighlightKeywordEntries[0].IsExpanded);
+            Assert.True(reloaded.HighlightKeywordEntries[0].BreakThroughDnd);
+            Assert.False(reloaded.HighlightKeywordEntries[1].BreakThroughDnd);
+        });
+    }
+
+    [Fact]
+    public void SettingsViewModel_DefaultDayThemeName_MatchesRealBuiltInTheme_AndFontOptionsAreFriendly()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settings = new AppSettings();
+            Assert.Equal("Light", settings.DayThemeName);
+            Assert.Contains(ThemePreset.BuiltInThemes, t => string.Equals(t.Name, settings.DayThemeName, StringComparison.OrdinalIgnoreCase));
+
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var viewModel = new SettingsViewModel(settingsManager, new QueueManager(settingsManager));
+
+            Assert.Equal("Light", viewModel.DayThemeName);
+            Assert.IsType<ObservableCollection<string>>(viewModel.AvailableIconPresets);
+            Assert.IsType<ObservableCollection<string>>(viewModel.PerAppIconOptions);
+
+            var openDyslexic = viewModel.AvailableFontOptions.FirstOrDefault(
+                o => o.FontValue.Contains("OpenDyslexic", StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(openDyslexic);
+            Assert.Equal("OpenDyslexic (Bundled)", openDyslexic!.DisplayName);
+        });
+    }
+
+    [Fact]
+    public void SettingsViewModel_RefreshPerAppConfig_UpdatesIncrementallyWithoutDestroyingEntries()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var queueManager = new QueueManager(settingsManager);
+            queueManager.AddNotification("Slack", "Hello", "First message");
+
+            var viewModel = new SettingsViewModel(settingsManager, queueManager);
+            var originalEntry = viewModel.PerAppConfigEntries.Single(e => e.AppName == "Slack");
+
+            queueManager.AddNotification("Teams", "Hi", "Second message");
+            viewModel.RefreshPerAppConfig();
+
+            Assert.Equal(2, viewModel.PerAppConfigEntries.Count);
+            var afterRefreshEntry = viewModel.PerAppConfigEntries.Single(e => e.AppName == "Slack");
+            Assert.Same(originalEntry, afterRefreshEntry);
+        });
+    }
+
+    [Fact]
+    public void OverlayViewModel_GroupByAppLoadedAtStartup_ActivatesGroupingOnFirstAccess_AndContrastChecksHeaderChip()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            settingsManager.Settings.GroupByApp = true;
+            settingsManager.Settings.AccentColor = "#00FFFF";
+            settingsManager.Settings.HighlightBorderMode = HighlightBorderModeHelper.AccentSideOnly;
+            settingsManager.Settings.HighlightBorderThickness = 4;
+
+            var queueManager = new QueueManager(settingsManager);
+            var viewModel = new OverlayViewModel(queueManager, settingsManager);
+
+            try
+            {
+                Assert.Single(viewModel.NotificationsView.GroupDescriptions);
+                Assert.Equal("#000000", viewModel.HeaderChipForeground);
+                Assert.Equal(new Thickness(4, 0, 0, 0), viewModel.HighlightCardBorderThickness);
+
+                viewModel.AccentColor = "#0078D4";
+                Assert.Equal("#FFFFFF", viewModel.HeaderChipForeground);
+            }
+            finally
+            {
+                viewModel.Cleanup();
+            }
+        });
+    }
+
+    [Fact]
+    public void NotificationRuleMatcher_AppFilterUsesWordBoundariesAndWildcards()
+    {
+        Assert.True(NotificationRuleMatcher.MatchesAppFilter("X", "X"));
+        Assert.True(NotificationRuleMatcher.MatchesAppFilter("X (Twitter)", "X"));
+        Assert.False(NotificationRuleMatcher.MatchesAppFilter("Codex", "X"));
+        Assert.False(NotificationRuleMatcher.MatchesAppFilter("Firefox", "X"));
+        Assert.False(NotificationRuleMatcher.MatchesAppFilter("Xbox", "X"));
+        Assert.False(NotificationRuleMatcher.MatchesAppFilter("Microsoft Excel", "X"));
+
+        Assert.True(NotificationRuleMatcher.MatchesAppFilter("Microsoft Teams", "Teams"));
+        Assert.True(NotificationRuleMatcher.MatchesAppFilter("Outlook Mail", "*Mail*"));
+        Assert.False(NotificationRuleMatcher.MatchesAppFilter("Slack", "*Mail*"));
+    }
+
+    [Fact]
+    public void QueueManager_BreakThroughDndHighlight_BreaksPauseAndQuietHours_ButStillRespectsExplicitMutes()
+    {
+        var settingsManager = new SettingsManager(_tempDir);
+        settingsManager.Settings.NotificationDuration = 60;
+        settingsManager.Settings.AnimationDurationMs = 0;
+        settingsManager.Settings.NotificationsPaused = true;
+        settingsManager.Settings.QuietHoursEnabled = true;
+        settingsManager.Settings.QuietHoursStart = "00:00";
+        settingsManager.Settings.QuietHoursEnd = "23:59";
+        settingsManager.Settings.HighlightRules.Add(new HighlightRuleDefinition
+        {
+            Keyword = "pagerduty",
+            Color = "#FF0000",
+            BreakThroughDnd = true
+        });
+        settingsManager.Settings.HighlightRules.Add(new HighlightRuleDefinition
+        {
+            Keyword = "info",
+            Color = "#00FF00",
+            BreakThroughDnd = false
+        });
+        settingsManager.Settings.MutedApps.Add("MutedApp");
+
+        var queue = new QueueManager(settingsManager);
+
+        // Normal and non-breakthrough highlights stay suppressed while paused/quiet hours.
+        queue.AddNotification("Slack", "Regular update", "Nothing urgent");
+        queue.AddNotification("Slack", "Info alert", "Low priority");
+        Assert.Empty(queue.VisibleNotifications);
+
+        // Breakthrough highlight rule gets through Pause + Quiet Hours and renders highlighted.
+        queue.AddNotification("Ops", "PagerDuty incident", "Server down");
+        Assert.Single(queue.VisibleNotifications);
+        Assert.True(queue.VisibleNotifications[0].IsHighlighted);
+        Assert.Equal("#FF0000", queue.VisibleNotifications[0].HighlightColor);
+
+        // Explicit per-app mute still blocks even if a breakthrough highlight matches.
+        queue.AddNotification("MutedApp", "PagerDuty incident", "Still muted");
+        Assert.Single(queue.VisibleNotifications);
+    }
+
+    [Fact]
+    public void QueueManager_PauseAndResumeTimers_PreservesRemainingDuration()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Settings.NotificationDuration = 10;
+            settingsManager.Settings.AnimationDurationMs = 0;
+            var queue = new QueueManager(settingsManager);
+
+            queue.AddNotification("Slack", "Timer test", "Check remaining duration");
+            var item = queue.VisibleNotifications[0];
+
+            Thread.Sleep(250);
+            queue.PauseAllTimers();
+            var pausedRemaining = queue.GetRemainingExpiryForTesting(item);
+
+            Assert.NotNull(pausedRemaining);
+            Assert.True(pausedRemaining!.Value < TimeSpan.FromSeconds(9.9),
+                $"Expected remaining time < 9.9s after 250ms elapsed, got {pausedRemaining.Value.TotalSeconds:0.00}s.");
+            Assert.True(pausedRemaining.Value > TimeSpan.FromSeconds(8.0),
+                $"Expected remaining time > 8.0s, got {pausedRemaining.Value.TotalSeconds:0.00}s.");
+
+            Thread.Sleep(250);
+            // While paused, remaining time must not decrease.
+            Assert.Equal(pausedRemaining, queue.GetRemainingExpiryForTesting(item));
+
+            queue.ResumeAllTimers();
+            var resumedRemaining = queue.GetRemainingExpiryForTesting(item);
+            Assert.NotNull(resumedRemaining);
+            Assert.True(resumedRemaining!.Value <= pausedRemaining.Value + TimeSpan.FromMilliseconds(50));
+        });
+    }
+
+    [Fact]
+    public void FullscreenHelper_MatchesFriendlyAliasesAndWindowTitles_AndChecksMonitorContainment()
+    {
+        var apps = new[] { "PowerPoint", "Zoom", "Google Meet", "Microsoft Teams" };
+
+        Assert.True(FullscreenHelper.MatchesPresentationApp("POWERPNT", "Deck.pptx - PowerPoint", apps));
+        Assert.True(FullscreenHelper.MatchesPresentationApp("ms-teams", "Weekly Sync", apps));
+        Assert.True(FullscreenHelper.MatchesPresentationApp("chrome", "Standup - Google Meet - Google Chrome", apps));
+        Assert.True(FullscreenHelper.MatchesPresentationApp("Zoom", "Zoom Meeting", apps));
+        Assert.False(FullscreenHelper.MatchesPresentationApp("notepad", "Notes.txt", apps));
+
+        var monitor = new System.Drawing.Rectangle(1920, 0, 1920, 1080);
+        Assert.True(FullscreenHelper.IsRectFullscreenOnMonitor(1920, 0, 3840, 1080, monitor));
+        // Same 1920x1080 dimensions shifted halfway across monitors is NOT fullscreen on this monitor.
+        Assert.False(FullscreenHelper.IsRectFullscreenOnMonitor(960, 0, 2880, 1080, monitor));
+    }
+
+    [Fact]
+    public void SettingsManager_NormalizesLegacyDayTheme_ClampsExtremeValues_AndHandlesCaseDuplicateAssetKeys()
+    {
+        var json = """
+        {
+          "DayThemeName": "Windows Light",
+          "FontSize": -50,
+          "NotificationDuration": 99999,
+          "BackgroundOpacity": 5.0,
+          "PerAppIcons": {
+            "Slack": "Bell",
+            "slack": "Star"
+          }
+        }
+        """;
+        File.WriteAllText(Path.Combine(_tempDir, "settings.json"), json);
+
+        var manager = new SettingsManager(_tempDir);
+        manager.Load();
+
+        Assert.Equal("Light", manager.Settings.DayThemeName);
+        Assert.Equal(6, manager.Settings.FontSize);
+        Assert.Equal(300, manager.Settings.NotificationDuration);
+        Assert.Equal(1.0, manager.Settings.BackgroundOpacity);
+        Assert.Single(manager.Settings.PerAppIcons);
+        Assert.Equal("Star", manager.Settings.PerAppIcons["slack"]);
+    }
+
+    [Fact]
+    public void ThemeManager_SanitizeFileName_GuardsWindowsReservedDeviceNamesAndLongNames()
+    {
+        var con = ThemeManager.SanitizeFileName("CON");
+        Assert.NotEqual("CON", con, StringComparer.OrdinalIgnoreCase);
+
+        var nulWithExt = ThemeManager.SanitizeFileName("nul.txt");
+        Assert.NotEqual("nul.txt", nulWithExt, StringComparer.OrdinalIgnoreCase);
+
+        var longName = ThemeManager.SanitizeFileName(new string('a', 200));
+        Assert.True(longName.Length <= 80);
+    }
+
+    [Fact]
+    public void IconService_RejectsExternalPathsOutsideManagedIconsDirectory()
+    {
+        var externalFile = Path.Combine(_tempDir, "outside.png");
+        File.WriteAllBytes(externalFile, new byte[] { 0x89, 0x50, 0x4E, 0x47 });
+
+        var service = new IconService();
+        var settings = new AppSettings
+        {
+            ShowNotificationIcons = true,
+            DefaultIconPreset = externalFile
+        };
+
+        var icon = service.ResolveIcon("Slack", settings);
+        Assert.Null(icon);
+    }
+
+    [Fact]
+    public void OverlayCardScaleHelper_ScalesProportionallyAppliesDensityAndResets()
+    {
+        var settings = new AppSettings();
+        Assert.Equal(100, OverlayCardScaleHelper.GetScalePercentage(settings));
+
+        Assert.True(OverlayCardScaleHelper.ApplyScaleStep(settings, +1));
+        Assert.True(settings.FontSize > 14);
+        Assert.True(settings.TitleFontSize >= settings.FontSize);
+        Assert.True(OverlayCardScaleHelper.GetScalePercentage(settings) > 100);
+
+        Assert.True(OverlayCardScaleHelper.ApplyDensityPreset(settings, "Compact"));
+        Assert.Equal(12, settings.FontSize);
+        Assert.Equal(8, settings.Padding);
+        Assert.Equal("Compact", settings.DensityPreset);
+
+        OverlayCardScaleHelper.ResetCardScale(settings);
+        Assert.Equal(14, settings.FontSize);
+        Assert.Equal(16, settings.TitleFontSize);
+        Assert.Equal(16, settings.Padding);
+        Assert.Equal(24, settings.IconSize);
+        Assert.Equal("Comfortable", settings.DensityPreset);
+    }
+
+    [Fact]
+    public void SettingsManager_AutoFitMonitorHeight_DefaultsTrueForLegacy480AndPreservesCustomHeight()
+    {
+        var legacy480Path = Path.Combine(_tempDir, "settings.json");
+        File.WriteAllText(legacy480Path,
+            """
+            {
+              "SettingsSchemaVersion": 5,
+              "OverlayMaxHeight": 480
+            }
+            """);
+
+        var sm = new SettingsManager(_tempDir);
+        sm.Load();
+        Assert.True(sm.Settings.AutoFitMonitorHeight);
+
+        File.WriteAllText(legacy480Path,
+            """
+            {
+              "SettingsSchemaVersion": 5,
+              "OverlayMaxHeight": 720
+            }
+            """);
+
+        sm.Load();
+        Assert.False(sm.Settings.AutoFitMonitorHeight);
+        Assert.Equal(720, sm.Settings.OverlayMaxHeight);
+
+        sm.ResetToDefaults();
+        Assert.True(sm.Settings.AutoFitMonitorHeight);
+        Assert.Equal(380, sm.Settings.OverlayWidth);
+    }
+
+    [Fact]
+    public void SettingsViewModel_NotificationAccessCardAndOverlayMetricsSyncCleanly()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            var queueManager = new QueueManager(settingsManager);
+            var vm = new SettingsViewModel(settingsManager, queueManager);
+
+            vm.UpdateNotificationAccessStatus(true, "WinRT", "WinRT — 2 captured");
+            Assert.Equal("Success", vm.NotificationAccessStatusTone);
+            Assert.Equal("Windows Notification Access: Active", vm.NotificationAccessStatusSummary);
+            Assert.False(string.IsNullOrWhiteSpace(vm.NotificationAccessRuntimeText));
+
+            vm.SuppressToastPopups = true;
+            Assert.Contains("Do Not Disturb", vm.ToastSuppressionStatusText);
+
+            vm.UpdateNotificationAccessStatus(false, "Accessibility", "Accessibility mode — 1 captured");
+            Assert.Equal("Warning", vm.NotificationAccessStatusTone);
+            Assert.Contains("Requires", vm.ToastSuppressionStatusText);
+
+            // Adjusting OverlayMaxHeight switches off AutoFitMonitorHeight; MatchScreenHeight restores it
+            vm.OverlayMaxHeight = 620;
+            Assert.False(vm.AutoFitMonitorHeight);
+            vm.MatchScreenHeightCommand.Execute(null);
+            Assert.True(vm.AutoFitMonitorHeight);
+
+            // Syncing live overlay metrics updates VM without resetting unrelated state
+            var resized = settingsManager.Settings.Clone();
+            resized.OverlayWidth = 460;
+            resized.OverlayMaxHeight = 700;
+            resized.AutoFitMonitorHeight = false;
+            resized.FontSize = 18;
+            vm.SyncOverlayMetricsFromSettings(resized);
+
+            Assert.Equal(460, vm.OverlayWidth);
+            Assert.Equal(700, vm.OverlayMaxHeight);
+            Assert.False(vm.AutoFitMonitorHeight);
+            Assert.Equal(18, vm.FontSize);
+        });
+    }
+
+    [Fact]
+    public void ContrastHelper_ContextMenuPaletteHelpers_GuaranteeReadableTextAndDistinctHover()
+    {
+        // White-on-white must be corrected to dark readable text
+        var onWhite = ContrastHelper.EnsureReadableForeground("#FFFFFF", "#FFFFFF");
+        Assert.True(ContrastHelper.GetContrastRatio(onWhite, "#FFFFFF") >= 4.5);
+
+        // Dark-on-dark must be corrected to light readable text
+        var onDark = ContrastHelper.EnsureReadableForeground("#222222", "#1C1C1C");
+        Assert.True(ContrastHelper.GetContrastRatio(onDark, "#1C1C1C") >= 4.5);
+
+        // Valid high-contrast preferred color is preserved
+        Assert.Equal("#E6E6E6", ContrastHelper.EnsureReadableForeground("#E6E6E6", "#202020"));
+
+        // Hover color lightens dark surfaces and darkens light surfaces
+        var darkHover = ContrastHelper.ComputeHoverHex("#202020");
+        var lightHover = ContrastHelper.ComputeHoverHex("#F5F5F5");
+        Assert.NotEqual("#202020", darkHover);
+        Assert.NotEqual("#F5F5F5", lightHover);
+        Assert.Equal("#383838", darkHover);
+        Assert.Equal("#E1E1E1", lightHover);
+    }
+}

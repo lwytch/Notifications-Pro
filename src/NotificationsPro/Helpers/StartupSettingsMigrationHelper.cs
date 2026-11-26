@@ -32,7 +32,7 @@ public static class StartupSettingsMigrationHelper
 
         var schemaVersion = settings.SettingsSchemaVersion ?? 0;
 
-        if (LooksLikeLegacyStartupDefaults(settings))
+        if (schemaVersion < StartupDefaultsRepairSchemaVersion && LooksLikeLegacyStartupDefaults(settings))
             changed |= RepairStartupDefaults(settings, effectiveHeight);
 
         if (schemaVersion < SettingsManager.CurrentSettingsSchemaVersion)

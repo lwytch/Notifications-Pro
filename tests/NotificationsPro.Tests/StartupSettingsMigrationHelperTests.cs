@@ -66,7 +66,7 @@ public class StartupSettingsMigrationHelperTests
     }
 
     [Fact]
-    public void Apply_CurrentSchemaWithLegacySignature_StillRepairsBrokenDefaults()
+    public void Apply_CurrentSchemaWithLegacySignature_PreservesIntentionalUserChoices()
     {
         var settings = new AppSettings
         {
@@ -78,10 +78,10 @@ public class StartupSettingsMigrationHelperTests
 
         var changed = StartupSettingsMigrationHelper.Apply(settings, 1440, hadExistingSettingsFile: true);
 
-        Assert.True(changed);
-        Assert.Equal(AppSettings.DefaultMaxVisibleNotifications, settings.MaxVisibleNotifications);
-        Assert.Equal(1200, settings.AnimationDurationMs);
-        Assert.Equal(1440, settings.OverlayMaxHeight);
+        Assert.False(changed);
+        Assert.Equal(3, settings.MaxVisibleNotifications);
+        Assert.Equal(0, settings.AnimationDurationMs);
+        Assert.Equal(480, settings.OverlayMaxHeight);
         Assert.Equal(SettingsManager.CurrentSettingsSchemaVersion, settings.SettingsSchemaVersion);
     }
 
