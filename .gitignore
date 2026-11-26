@@ -4,6 +4,7 @@ settings.json
 
 # Build output
 bin/
+bin_*/
 obj/
 publish/
 AppPackages/
