@@ -379,25 +379,42 @@ public class OverlayViewModel : BaseViewModel
     }
 
     public Visibility FixedIdleFrameVisibility =>
-        IsFixedHeightMode && EmptyStateVisibility == Visibility.Visible
+        ShowResizeHandles
             ? Visibility.Visible
             : Visibility.Collapsed;
 
     public VerticalAlignment IdleCardVerticalAlignment =>
-        IsFixedHeightMode ? VerticalAlignment.Center : VerticalAlignment.Top;
+        IsFixedHeightMode && ShowResizeHandles ? VerticalAlignment.Center : VerticalAlignment.Top;
 
     public string IdleHintText
     {
         get
         {
-            if (IsFixedHeightMode && CurrentSettings != null)
+            if (ShowResizeHandles)
             {
-                var estimated = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, OverlayMaxHeight - 8), CurrentSettings);
-                var unit = estimated == 1 ? "card" : "cards";
-                return $"{OverlayWidth:0} × {OverlayMaxHeight:0} px · fits ~{estimated} {unit} · Drag edges to resize";
+                if (CurrentSettings != null)
+                {
+                    var estimated = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, OverlayMaxHeight - 8), CurrentSettings);
+                    var unit = estimated == 1 ? "card" : "cards";
+                    return $"{OverlayWidth:0} × {OverlayMaxHeight:0} px · fits ~{estimated} {unit} · Drag any edge or corner";
+                }
+
+                return "Drag any edge or corner to resize · Click Done or press Esc";
             }
 
-            return "Drag to move · Drag edges to resize · Ctrl+Scroll to resize cards";
+            return "Drag to move · Right-click for options";
+        }
+    }
+
+    private bool _isResizeModeActive;
+    public bool IsResizeModeActive
+    {
+        get => _isResizeModeActive;
+        set
+        {
+            var effective = value && CanEnableResizeMode;
+            if (!SetProperty(ref _isResizeModeActive, effective)) return;
+            OnResizeModeVisualPropertiesChanged();
         }
     }
 
@@ -408,8 +425,7 @@ public class OverlayViewModel : BaseViewModel
         set
         {
             if (!SetProperty(ref _allowManualResize, value)) return;
-            OnPropertyChanged(nameof(ShowResizeHandles));
-            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+            SyncResizeModeAvailability();
         }
     }
 
@@ -420,13 +436,34 @@ public class OverlayViewModel : BaseViewModel
         set
         {
             if (!SetProperty(ref _clickThrough, value)) return;
-            OnPropertyChanged(nameof(ShowResizeHandles));
-            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+            SyncResizeModeAvailability();
         }
     }
 
-    public bool ShowResizeHandles => AllowManualResize && !ClickThrough && !FullscreenOverlayMode && !ObsFixedWindowMode;
+    public bool CanEnableResizeMode => AllowManualResize && !ClickThrough && !FullscreenOverlayMode && !ObsFixedWindowMode;
+    public bool ShowResizeHandles => IsResizeModeActive && CanEnableResizeMode;
     public Visibility ResizeHandlesVisibility => ShowResizeHandles ? Visibility.Visible : Visibility.Collapsed;
+
+    private void SyncResizeModeAvailability()
+    {
+        if (_isResizeModeActive && !CanEnableResizeMode)
+        {
+            _isResizeModeActive = false;
+            OnPropertyChanged(nameof(IsResizeModeActive));
+        }
+
+        OnResizeModeVisualPropertiesChanged();
+    }
+
+    private void OnResizeModeVisualPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(CanEnableResizeMode));
+        OnPropertyChanged(nameof(ShowResizeHandles));
+        OnPropertyChanged(nameof(ResizeHandlesVisibility));
+        OnPropertyChanged(nameof(FixedIdleFrameVisibility));
+        OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+        OnPropertyChanged(nameof(IdleHintText));
+    }
 
     // Scrollbar
     private bool _overlayScrollbarVisible;
@@ -677,12 +714,8 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _obsFixedWindowMode, value)) return;
             OnPropertyChanged(nameof(EffectiveOverlayWidth));
-            OnPropertyChanged(nameof(ShowResizeHandles));
-            OnPropertyChanged(nameof(ResizeHandlesVisibility));
             OnPropertyChanged(nameof(IsFixedHeightMode));
-            OnPropertyChanged(nameof(FixedIdleFrameVisibility));
-            OnPropertyChanged(nameof(IdleCardVerticalAlignment));
-            OnPropertyChanged(nameof(IdleHintText));
+            SyncResizeModeAvailability();
         }
     }
 
@@ -717,8 +750,7 @@ public class OverlayViewModel : BaseViewModel
         set
         {
             if (!SetProperty(ref _fullscreenOverlayMode, value)) return;
-            OnPropertyChanged(nameof(ShowResizeHandles));
-            OnPropertyChanged(nameof(ResizeHandlesVisibility));
+            SyncResizeModeAvailability();
         }
     }
 
@@ -861,6 +893,8 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(OverlayContentMargin));
     }
 
+    internal Func<bool> IsClientAreaAnimationEnabled { get; set; } = () => SystemParameters.ClientAreaAnimation;
+
     public void ApplySettings(AppSettings s)
     {
         FontFamily = s.FontFamily;
@@ -931,7 +965,7 @@ public class OverlayViewModel : BaseViewModel
 
         // Respect Reduce Motion by removing directional movement, but keep fades
         // if the user has animations enabled to avoid "randomly no animation" behavior.
-        var reduceMotion = s.RespectReduceMotion && !SystemParameters.ClientAreaAnimation;
+        var reduceMotion = s.RespectReduceMotion && !IsClientAreaAnimationEnabled();
         AnimationsEnabled = s.AnimationsEnabled;
         NotificationAnimationStyle = reduceMotion
             ? NotificationAnimationStyleHelper.Fade

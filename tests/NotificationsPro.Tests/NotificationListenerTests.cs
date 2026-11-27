@@ -76,4 +76,20 @@ public class NotificationListenerTests
     {
         Assert.False(NotificationListener.ShouldIgnoreCapturedNotification("Slack", "Mention", "Hello"));
     }
+
+    [Fact]
+    public void WinRtPollInterval_AndAccessibilityDelay_AccelerateWhenToastSuppressionIsEnabled()
+    {
+        var suppressedPoll = NotificationListener.GetWinRtPollInterval(suppressToastPopups: true);
+        var normalPoll = NotificationListener.GetWinRtPollInterval(suppressToastPopups: false);
+
+        Assert.True(suppressedPoll <= TimeSpan.FromMilliseconds(200),
+            $"Expected fast suppression polling <= 200ms, got {suppressedPoll.TotalMilliseconds:0}ms.");
+        Assert.Equal(TimeSpan.FromSeconds(2), normalPoll);
+
+        var suppressedA11yDelay = NotificationListener.GetAccessibilityExtractDelayMs(suppressToastPopups: true);
+        var normalA11yDelay = NotificationListener.GetAccessibilityExtractDelayMs(suppressToastPopups: false);
+        Assert.True(suppressedA11yDelay < normalA11yDelay);
+        Assert.True(suppressedA11yDelay <= 150);
+    }
 }

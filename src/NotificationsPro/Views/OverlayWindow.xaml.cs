@@ -88,6 +88,9 @@ public partial class OverlayWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int nIndex, int dwNewLong);
 
+    public event Action<bool>? ResizeModeChanged;
+    public bool IsResizeModeActive => DataContext is OverlayViewModel vm && vm.IsResizeModeActive;
+
     public OverlayWindow(OverlayViewModel viewModel, SettingsManager settingsManager)
     {
         InitializeComponent();
@@ -103,7 +106,66 @@ public partial class OverlayWindow : Window
         PreviewMouseLeftButtonDown += OnPreviewMouseLeftButtonDown;
         PreviewMouseRightButtonUp += OnPreviewMouseRightButtonUp;
         PreviewMouseWheel += OnPreviewMouseWheel;
+        PreviewKeyDown += OnPreviewKeyDown;
         MouseMove += (_, _) => NotifyOverlayHoverActive();
+    }
+
+    public void SetResizeMode(bool enabled)
+    {
+        if (DataContext is not OverlayViewModel vm)
+            return;
+
+        var target = enabled && vm.CanEnableResizeMode;
+        if (vm.IsResizeModeActive == target)
+        {
+            if (target)
+                UpdateResizeModeBarText();
+            return;
+        }
+
+        vm.IsResizeModeActive = target;
+        if (target)
+        {
+            UpdateResizeModeBarText();
+        }
+        else if (!_isDirectResizing)
+        {
+            ResizeGuideBorder.Visibility = Visibility.Collapsed;
+        }
+
+        ResizeModeChanged?.Invoke(vm.IsResizeModeActive);
+    }
+
+    public void ToggleResizeMode()
+    {
+        SetResizeMode(!IsResizeModeActive);
+    }
+
+    private void OnExitResizeModeClick(object sender, RoutedEventArgs e)
+    {
+        SetResizeMode(false);
+        e.Handled = true;
+    }
+
+    private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape && IsResizeModeActive)
+        {
+            SetResizeMode(false);
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateResizeModeBarText(double? liveWidth = null, double? liveHeight = null)
+    {
+        if (ResizeModeBarText == null)
+            return;
+
+        var width = Math.Round(liveWidth ?? ResolveDimension(ActualWidth, Width, MinWidth, _settingsManager.Settings.OverlayWidth));
+        var height = Math.Round(liveHeight ?? ResolveDimension(ActualHeight, Height, 120, _settingsManager.Settings.OverlayMaxHeight));
+        var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, height - OuterContentMargin), _settingsManager.Settings);
+        var unit = est == 1 ? "card" : "cards";
+        ResizeModeBarText.Text = $"{width:0} × {height:0} px · ~{est} {unit}";
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -476,6 +538,13 @@ public partial class OverlayWindow : Window
             {
                 _lastHighlightVisualSignature = highlightVisualSignature;
                 SyncVisibleHighlightAnimations();
+            }
+
+            if (DataContext is OverlayViewModel syncVm)
+            {
+                if (syncVm.IsResizeModeActive)
+                    UpdateResizeModeBarText();
+                ResizeModeChanged?.Invoke(syncVm.IsResizeModeActive);
             }
         });
     }
@@ -971,7 +1040,7 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private static void PlayEntranceAnimation(Border card, OverlayViewModel vm)
+    internal static void PlayEntranceAnimation(Border card, OverlayViewModel vm)
     {
         var (scale, translate) = EnsureMutableCardTransforms(card);
         ResetCardTransforms(scale, translate);
@@ -982,64 +1051,83 @@ public partial class OverlayWindow : Window
             return;
 
         var style = NotificationAnimationStyleHelper.Normalize(vm.NotificationAnimationStyle);
-        var easing = CreateEntranceEasing(vm.AnimationEasing);
+        var motionEasing = CreateEntranceEasing(vm.AnimationEasing);
+        var fadeEasing = CreateFadeEasing(vm.AnimationEasing);
         var motionDuration = new Duration(TimeSpan.FromMilliseconds(vm.AnimationDurationMs));
         var fadeDuration = new Duration(TimeSpan.FromMilliseconds(vm.AnimationDurationMs * 0.75));
 
         switch (style)
         {
             case NotificationAnimationStyleHelper.Slide:
-                StartDirectionalTranslation(card, vm, translate, 1.0, motionDuration, easing);
+                StartDirectionalTranslation(card, vm, translate, 1.0, motionDuration, motionEasing);
                 return;
 
             case NotificationAnimationStyleHelper.Fade:
+                card.Opacity = 0;
                 card.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
+                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = fadeEasing });
                 return;
 
             case NotificationAnimationStyleHelper.DriftFade:
+                card.Opacity = 0;
                 card.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
-                StartDirectionalTranslation(card, vm, translate, 0.22, motionDuration, easing);
+                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = fadeEasing });
+                StartDirectionalTranslation(card, vm, translate, 0.28, motionDuration, motionEasing);
                 return;
 
             case NotificationAnimationStyleHelper.ZoomFade:
+                card.Opacity = 0;
                 card.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
-                scale.ScaleX = 0.88;
-                scale.ScaleY = 0.88;
+                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = fadeEasing });
+                scale.ScaleX = 0.84;
+                scale.ScaleY = 0.84;
                 scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-                    new DoubleAnimation(0.88, 1.0, motionDuration) { EasingFunction = easing });
+                    new DoubleAnimation(0.84, 1.0, motionDuration) { EasingFunction = motionEasing });
                 scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-                    new DoubleAnimation(0.88, 1.0, motionDuration) { EasingFunction = easing });
+                    new DoubleAnimation(0.84, 1.0, motionDuration) { EasingFunction = motionEasing });
                 return;
 
             case NotificationAnimationStyleHelper.Pop:
+                card.Opacity = 0;
                 card.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(vm.AnimationDurationMs * 0.55))) { EasingFunction = easing });
+                    new DoubleAnimation(0, 1, new Duration(TimeSpan.FromMilliseconds(vm.AnimationDurationMs * 0.55))) { EasingFunction = fadeEasing });
 
-                var popScale = new DoubleAnimationUsingKeyFrames
+                var normalizedEasing = AnimationEasingHelper.Normalize(vm.AnimationEasing);
+                if (normalizedEasing == AnimationEasingHelper.Bounce || normalizedEasing == AnimationEasingHelper.Elastic)
                 {
-                    Duration = motionDuration.TimeSpan
-                };
-                popScale.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.92, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-                popScale.KeyFrames.Add(new EasingDoubleKeyFrame(1.04, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(vm.AnimationDurationMs * 0.58))));
-                popScale.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(motionDuration.TimeSpan)));
-                scale.ScaleX = 0.92;
-                scale.ScaleY = 0.92;
-                scale.BeginAnimation(ScaleTransform.ScaleXProperty, popScale);
-                scale.BeginAnimation(ScaleTransform.ScaleYProperty, popScale.Clone());
+                    scale.ScaleX = 0.82;
+                    scale.ScaleY = 0.82;
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty,
+                        new DoubleAnimation(0.82, 1.0, motionDuration) { EasingFunction = motionEasing });
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                        new DoubleAnimation(0.82, 1.0, motionDuration) { EasingFunction = motionEasing });
+                }
+                else
+                {
+                    var popScale = new DoubleAnimationUsingKeyFrames
+                    {
+                        Duration = motionDuration.TimeSpan
+                    };
+                    popScale.KeyFrames.Add(new DiscreteDoubleKeyFrame(0.88, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                    popScale.KeyFrames.Add(new EasingDoubleKeyFrame(1.05, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(vm.AnimationDurationMs * 0.58)), motionEasing));
+                    popScale.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(motionDuration.TimeSpan), motionEasing));
+                    scale.ScaleX = 0.88;
+                    scale.ScaleY = 0.88;
+                    scale.BeginAnimation(ScaleTransform.ScaleXProperty, popScale);
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, popScale.Clone());
+                }
                 return;
 
             default:
+                card.Opacity = 0;
                 card.BeginAnimation(
                     UIElement.OpacityProperty,
-                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = easing });
-                StartDirectionalTranslation(card, vm, translate, 1.0, motionDuration, easing);
+                    new DoubleAnimation(0, 1, fadeDuration) { EasingFunction = fadeEasing });
+                StartDirectionalTranslation(card, vm, translate, 1.0, motionDuration, motionEasing);
                 return;
         }
     }
@@ -1054,20 +1142,30 @@ public partial class OverlayWindow : Window
     {
         var offset = GetDirectionalOffset(card, vm, distanceFactor);
         if (Math.Abs(offset.X) > 0.001)
+        {
+            transform.X = offset.X;
             transform.BeginAnimation(
                 TranslateTransform.XProperty,
                 new DoubleAnimation(offset.X, 0, motionDuration) { EasingFunction = easing });
+        }
 
         if (Math.Abs(offset.Y) > 0.001)
+        {
+            transform.Y = offset.Y;
             transform.BeginAnimation(
                 TranslateTransform.YProperty,
                 new DoubleAnimation(offset.Y, 0, motionDuration) { EasingFunction = easing });
+        }
     }
 
-    private static Vector GetDirectionalOffset(Border card, OverlayViewModel vm, double factor)
+    internal static Vector GetDirectionalOffset(Border card, OverlayViewModel vm, double factor)
     {
-        var horizontalDistance = Math.Max(vm.OverlayWidth + 40, 120) * factor;
-        var verticalDistance = Math.Max(card.ActualHeight + 48, 140) * factor;
+        var widthBasis = card.ActualWidth > 1 ? card.ActualWidth : vm.EffectiveOverlayWidth;
+        var heightBasis = card.ActualHeight > 1
+            ? card.ActualHeight
+            : (card.DesiredSize.Height > 1 ? card.DesiredSize.Height : 96);
+        var horizontalDistance = Math.Max(widthBasis + 36, 120) * factor;
+        var verticalDistance = Math.Max(heightBasis + 36, 120) * factor;
         var direction = vm.SlideInDirection?.Trim();
 
         return direction switch
@@ -1132,7 +1230,7 @@ public partial class OverlayWindow : Window
         translate.Y = 0;
     }
 
-    private static IEasingFunction? CreateEntranceEasing(string easingMode)
+    internal static IEasingFunction? CreateEntranceEasing(string easingMode)
     {
         return AnimationEasingHelper.Normalize(easingMode) switch
         {
@@ -1140,17 +1238,28 @@ public partial class OverlayWindow : Window
             {
                 EasingMode = EasingMode.EaseOut,
                 Bounces = 2,
-                Bounciness = 2
+                Bounciness = 2.2
             },
             AnimationEasingHelper.Elastic => new ElasticEase
             {
                 EasingMode = EasingMode.EaseOut,
                 Oscillations = 1,
-                Springiness = 4
+                Springiness = 5
             },
             AnimationEasingHelper.Linear => null,
             _ => new CubicEase { EasingMode = EasingMode.EaseOut }
         };
+    }
+
+    /// <summary>
+    /// Opacity fades should never use Bounce or Elastic easing (which makes cards blink/flicker);
+    /// reserve playful Bounce/Elastic curves for spatial slide and scale motion.
+    /// </summary>
+    internal static IEasingFunction? CreateFadeEasing(string easingMode)
+    {
+        return AnimationEasingHelper.Normalize(easingMode) == AnimationEasingHelper.Linear
+            ? null
+            : new CubicEase { EasingMode = EasingMode.EaseOut };
     }
 
     private static async Task PlayHighlightAnimationAsync(Border card, OverlayViewModel vm, TimeSpan delay)
@@ -1256,8 +1365,11 @@ public partial class OverlayWindow : Window
                 overlay.Opacity = 0;
         }
 
-        var (scale, translate) = EnsureMutableCardTransforms(card);
-        ResetCardTransforms(scale, translate);
+        if (isHighlighted)
+        {
+            var (scale, translate) = EnsureMutableCardTransforms(card);
+            ResetCardTransforms(scale, translate);
+        }
     }
 
     private IEnumerable<Border> FindNotificationCards()
@@ -1449,7 +1561,7 @@ public partial class OverlayWindow : Window
             if (current is System.Windows.Controls.Primitives.ScrollBar
                 || current is System.Windows.Controls.Primitives.Thumb
                 || current is System.Windows.Controls.Primitives.Track
-                || current is System.Windows.Controls.Primitives.RepeatButton
+                || current is System.Windows.Controls.Primitives.ButtonBase
                 || current is System.Windows.Controls.Primitives.TextBoxBase)
             {
                 return true;
@@ -1589,35 +1701,17 @@ public partial class OverlayWindow : Window
             _isHoveringOverlay = true;
             if (DataContext is OverlayViewModel hoverVm)
                 hoverVm.Queue.PauseAllTimers();
-
-            SetResizeChromeVisible(true);
         }
 
         ResetHoverCheckTimer();
-    }
-
-    private void SetResizeChromeVisible(bool visible)
-    {
-        if (ResizeChromeLayer == null)
-            return;
-
-        var targetOpacity = visible && _settingsManager.Settings.AllowManualResize
-            && !_settingsManager.Settings.ClickThrough
-            && !_settingsManager.Settings.FullscreenOverlayMode
-            && !_settingsManager.Settings.ObsFixedWindowMode
-            ? 1.0
-            : 0.0;
-
-        ResizeChromeLayer.BeginAnimation(
-            UIElement.OpacityProperty,
-            new DoubleAnimation(targetOpacity, TimeSpan.FromMilliseconds(visible ? 140 : 200)));
     }
 
     private void OnResizeThumbDragStarted(object sender, DragStartedEventArgs e)
     {
         if (sender is not Thumb thumb || thumb.Tag is not string direction)
             return;
-        if (!_settingsManager.Settings.AllowManualResize
+        if (!IsResizeModeActive
+            || !_settingsManager.Settings.AllowManualResize
             || _settingsManager.Settings.ClickThrough
             || _settingsManager.Settings.FullscreenOverlayMode
             || _settingsManager.Settings.ObsFixedWindowMode)
@@ -1719,10 +1813,12 @@ public partial class OverlayWindow : Window
         if (_directResizeAffectsHeight)
         {
             var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - OuterContentMargin), _settingsManager.Settings);
+            UpdateResizeModeBarText(newWidth, newHeight);
             ShowOverlayHud($"{newWidth:0} × {newHeight:0} px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
         }
         else
         {
+            UpdateResizeModeBarText(newWidth, _dragActiveHeight);
             ShowOverlayHud($"Width: {newWidth:0} px", durationMs: 0);
         }
     }
@@ -1758,6 +1854,7 @@ public partial class OverlayWindow : Window
         updated.MonitorIndex = GetCurrentMonitorIndex();
 
         _settingsManager.Apply(updated);
+        UpdateResizeModeBarText(finalWidth, affectedHeight ? finalHeight : null);
 
         if (affectedHeight)
         {
@@ -1926,7 +2023,21 @@ public partial class OverlayWindow : Window
 
         menu.Items.Add(new Separator());
 
-        // 3. Overlay Size submenu (Fixed vs Auto, Auto-Fit Count, Overflow Mode, Match Screen, Reset)
+        // 3. Explicit Resize Mode toggle + Overlay Size submenu
+        var canResize = DataContext is OverlayViewModel resizeCheckVm && resizeCheckVm.CanEnableResizeMode;
+        var resizeOverlayItem = new MenuItem
+        {
+            Header = IsResizeModeActive ? "Done Resizing Overlay" : "Resize Overlay",
+            IsChecked = IsResizeModeActive,
+            IsEnabled = canResize || IsResizeModeActive,
+            ToolTip = canResize
+                ? "Show or hide the overlay resize frame and edge/corner handles. Press Esc or click Done when finished."
+                : "Enable Allow Manual Resize in Settings → Layout (and disable Click-Through, Fullscreen, or OBS Fixed Mode) to resize the overlay."
+        };
+        resizeOverlayItem.Click += (_, _) => ToggleResizeMode();
+        menu.Items.Add(resizeOverlayItem);
+
+        // Overlay Size submenu (Fixed vs Auto, Auto-Fit Count, Overflow Mode, Match Screen, Reset)
         var overlaySizeMenu = new MenuItem { Header = "Overlay Size" };
 
         var isFixedHeight = OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode);
@@ -2231,20 +2342,18 @@ public partial class OverlayWindow : Window
                 isCursorInside = localPoint.X >= 0 && localPoint.Y >= 0
                     && localPoint.X <= ActualWidth && localPoint.Y <= ActualHeight;
 
-                // In Fixed Size mode (without chroma key / fullscreen / OBS fixed), empty interior space
-                // is natively click-through (alpha = 0). End hover once the pointer moves off cards and
-                // away from the perimeter resize handles so notifications keep expiring normally while
-                // the user works in apps underneath.
+                // In Fixed Size mode (without Resize Mode / chroma key / fullscreen / OBS fixed), empty interior
+                // space is natively click-through (alpha = 0). End hover once the pointer moves off rendered cards
+                // so notifications keep expiring normally while the user works in apps underneath.
                 var settings = _settingsManager.Settings;
                 if (isCursorInside
+                    && !IsResizeModeActive
                     && OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode)
                     && !settings.ChromaKeyEnabled
                     && !settings.FullscreenOverlayMode
                     && !settings.ObsFixedWindowMode)
                 {
-                    var onInteractiveSurface = IsHitOnRenderedOverlayElement(localPoint);
-                    var nearEdge = IsNearOverlayEdge(localPoint, margin: 10);
-                    isCursorInside = onInteractiveSurface || nearEdge;
+                    isCursorInside = IsHitOnRenderedOverlayElement(localPoint);
                 }
             }
             else
@@ -2262,23 +2371,15 @@ public partial class OverlayWindow : Window
             _hoverCheckTimer?.Stop();
             _hoverCheckTimer = null;
             _isHoveringOverlay = false;
-            SetResizeChromeVisible(false);
             if (DataContext is OverlayViewModel vm)
                 vm.Queue.ResumeAllTimers();
             ScheduleMeasuredFitPass();
         }
     }
 
-    private bool IsNearOverlayEdge(System.Windows.Point localPoint, double margin)
-    {
-        return localPoint.X <= margin
-            || localPoint.X >= ActualWidth - margin
-            || localPoint.Y <= margin
-            || localPoint.Y >= ActualHeight - margin;
-    }
-
     protected override void OnClosed(EventArgs e)
     {
+        SetResizeMode(false);
         _hoverCheckTimer?.Stop();
         _hoverCheckTimer = null;
         _hudHideTimer?.Stop();

@@ -45,6 +45,7 @@ public partial class App : Application
     private WinForms.ToolStripMenuItem? _showHideItem;
     private WinForms.ToolStripMenuItem? _pauseResumeItem;
     private WinForms.ToolStripMenuItem? _clickThroughItem;
+    private WinForms.ToolStripMenuItem? _resizeOverlayItem;
     private WinForms.ToolStripMenuItem? _alwaysOnTopItem;
     private WinForms.ToolStripMenuItem? _statusItem;
     private WinForms.ToolStripMenuItem? _accessDetailItem;
@@ -187,6 +188,7 @@ public partial class App : Application
             _notificationListener?.RetryAccessAsync() ?? Task.CompletedTask);
         _settingsViewModel.ConfigureRefreshSettingsWindow(RefreshSettingsWindowAfterBulkApply);
         _settingsViewModel.ConfigureSettingsWindowBulkApplyState(SetSettingsWindowBulkApplyState);
+        _settingsViewModel.ConfigureToggleOverlayResizeMode(ToggleResizeModeFromUi);
         UpdateSettingsDiagnostics();
 
         // Play notification sounds
@@ -501,6 +503,7 @@ public partial class App : Application
         _showHideItem = new WinForms.ToolStripMenuItem("Hide Overlay", null, (_, _) => ToggleOverlay());
         _pauseResumeItem = new WinForms.ToolStripMenuItem("Pause Notifications", null, (_, _) => TogglePause());
         _clickThroughItem = new WinForms.ToolStripMenuItem("Enable Click-Through", null, (_, _) => ToggleClickThrough());
+        _resizeOverlayItem = new WinForms.ToolStripMenuItem("Resize Overlay", null, (_, _) => ToggleResizeModeFromUi());
         _alwaysOnTopItem = new WinForms.ToolStripMenuItem("Disable Always on Top", null, (_, _) => ToggleAlwaysOnTop());
 
         var contextMenu = new WinForms.ContextMenuStrip();
@@ -545,6 +548,7 @@ public partial class App : Application
         contextMenu.Items.Add(_pauseResumeItem);
         contextMenu.Items.Add(_alwaysOnTopItem);
         contextMenu.Items.Add(_clickThroughItem);
+        contextMenu.Items.Add(_resizeOverlayItem);
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
 
         // Focus mode submenu
@@ -601,7 +605,10 @@ public partial class App : Application
             _overlayViewModel = new OverlayViewModel(_queueManager!, _settingsManager!);
             if (_highContrastOverrideActive)
                 _overlayViewModel.ApplySettings(GetEffectiveRuntimeSettings());
+            if (_overlayWindow != null)
+                _overlayWindow.ResizeModeChanged -= OnOverlayResizeModeChanged;
             _overlayWindow = new OverlayWindow(_overlayViewModel, _settingsManager!);
+            _overlayWindow.ResizeModeChanged += OnOverlayResizeModeChanged;
         }
         _overlayWindow.Show();
         _settingsManager!.Settings.OverlayVisible = true;
@@ -614,8 +621,27 @@ public partial class App : Application
 
     private void HideOverlay()
     {
+        _overlayWindow?.SetResizeMode(false);
         _overlayWindow?.Hide();
         _settingsManager!.Settings.OverlayVisible = false;
+        UpdateMenuLabels();
+    }
+
+    private void ToggleResizeModeFromUi()
+    {
+        if (_settingsManager == null)
+            return;
+
+        if (_overlayWindow == null || !_overlayWindow.IsVisible)
+            ShowOverlay();
+
+        _overlayWindow?.ToggleResizeMode();
+        UpdateMenuLabels();
+    }
+
+    private void OnOverlayResizeModeChanged(bool isActive)
+    {
+        _settingsViewModel?.UpdateOverlayResizeModeState(isActive);
         UpdateMenuLabels();
     }
 
@@ -692,6 +718,19 @@ public partial class App : Application
                 ? "Click-Through (Clicks Pass Through)"
                 : "Click-Through";
             _clickThroughItem.Checked = isClickThrough;
+        }
+
+        if (_resizeOverlayItem != null)
+        {
+            var isResizeActive = _overlayWindow?.IsResizeModeActive == true;
+            var canResize = s != null
+                && s.AllowManualResize
+                && !s.ClickThrough
+                && !s.FullscreenOverlayMode
+                && !s.ObsFixedWindowMode;
+            _resizeOverlayItem.Text = isResizeActive ? "Done Resizing Overlay" : "Resize Overlay";
+            _resizeOverlayItem.Checked = isResizeActive;
+            _resizeOverlayItem.Enabled = canResize || isResizeActive;
         }
 
         if (_alwaysOnTopItem != null)
@@ -780,6 +819,7 @@ public partial class App : Application
             _notificationListener?.RetryAccessAsync() ?? Task.CompletedTask);
         _settingsViewModel.ConfigureRefreshSettingsWindow(RefreshSettingsWindowAfterBulkApply);
         _settingsViewModel.ConfigureSettingsWindowBulkApplyState(SetSettingsWindowBulkApplyState);
+        _settingsViewModel.ConfigureToggleOverlayResizeMode(ToggleResizeModeFromUi);
         UpdateSettingsDiagnostics();
         _settingsWindow = new SettingsWindow(_settingsViewModel, _settingsManager);
         _settingsWindow.Closed += OnSettingsWindowClosed;

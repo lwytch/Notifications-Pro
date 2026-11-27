@@ -481,9 +481,16 @@
         </DataTemplate>
     </Window.Resources>
 
-    <!-- Main content: outer root holds hover resize chrome outside OuterContentMargin so scrollbar stays unobstructed -->
+    <!-- Main content: outer root holds explicit Resize Mode visuals/handles only when Resize Mode is enabled -->
     <Grid>
-    <Grid x:Name="OverlayContentGrid" Margin="{Binding OuterContentMargin}">
+        <!-- Subtle backdrop tint visible ONLY while Resize Mode is active so the full overlay zone is clear even when idle -->
+        <Border x:Name="ResizeBackdropBorder"
+                Visibility="{Binding ResizeHandlesVisibility}"
+                CornerRadius="{Binding CornerRadius}"
+                Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                Opacity="0.08"/>
+
+        <Grid x:Name="OverlayContentGrid" Margin="{Binding OuterContentMargin}">
         <Grid.Style>
             <Style TargetType="Grid">
                 <!-- Null background (alpha = 0) guarantees Windows natively passes clicks through empty space to apps underneath -->
@@ -711,19 +718,7 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- Subtle dashed outline shown when idle in Fixed Size mode so the defined zone stays clear -->
-        <Rectangle x:Name="FixedIdleFrame"
-                   Visibility="{Binding FixedIdleFrameVisibility}"
-                   IsHitTestVisible="False"
-                   Stroke="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
-                   StrokeThickness="1.25"
-                   StrokeDashArray="5 4"
-                   RadiusX="{Binding CornerRadius}"
-                   RadiusY="{Binding CornerRadius}"
-                   Opacity="0.35"
-                   Fill="{x:Null}"/>
-
-        <!-- Empty state ghost card (top in Auto mode, centered inside dashed frame in Fixed Size mode) -->
+        <!-- Empty state ghost card (subtle waiting card; no dashed grid or resize chrome unless Resize Mode is turned on) -->
         <Border x:Name="IdlePlaceholderCard"
                 Visibility="{Binding EmptyStateVisibility}"
                 VerticalAlignment="{Binding IdleCardVerticalAlignment}"
@@ -758,56 +753,61 @@
         </Border>
     </Grid>
 
+        <!-- Dashed outline shown ONLY while Resize Mode is explicitly active -->
+        <Rectangle x:Name="FixedIdleFrame"
+                   Visibility="{Binding FixedIdleFrameVisibility}"
+                   IsHitTestVisible="False"
+                   Stroke="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                   StrokeThickness="1.5"
+                   StrokeDashArray="5 4"
+                   RadiusX="{Binding CornerRadius}"
+                   RadiusY="{Binding CornerRadius}"
+                   Opacity="0.72"
+                   Fill="{x:Null}"/>
+
         <!-- Translucent guide shown only while actively dragging a vertical/corner resize grip -->
         <Grid x:Name="ResizeGuideBorder"
               Visibility="Collapsed"
               IsHitTestVisible="False">
             <Border CornerRadius="{Binding CornerRadius}"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
-                    Opacity="0.12"/>
+                    Opacity="0.14"/>
             <Border CornerRadius="{Binding CornerRadius}"
                     BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                     BorderThickness="1.5"/>
         </Grid>
 
-        <!-- Subtle hover resize visuals (non-interactive; fades in on hover without blocking empty-space click-through) -->
+        <!-- Explicit Resize Mode visuals (collapsed by default during normal idle and active use) -->
         <Grid x:Name="ResizeChromeLayer"
-              Opacity="0"
+              Opacity="1"
               IsHitTestVisible="False"
               Visibility="{Binding ResizeHandlesVisibility}">
-            <!-- Subtle hover outline -->
-            <Border IsHitTestVisible="False"
-                    CornerRadius="{Binding CornerRadius}"
-                    BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
-                    BorderThickness="1"
-                    Opacity="0.38"/>
-
-            <!-- Subtle visual edge pills -->
-            <Border IsHitTestVisible="False" Width="3" Height="28" CornerRadius="1.5"
-                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" Opacity="0.72"
+            <!-- Crisp visual edge pills -->
+            <Border IsHitTestVisible="False" Width="4" Height="32" CornerRadius="2"
+                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" Opacity="0.90"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Border IsHitTestVisible="False" Width="3" Height="28" CornerRadius="1.5"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,1,0" Opacity="0.72"
+            <Border IsHitTestVisible="False" Width="4" Height="32" CornerRadius="2"
+                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,1,0" Opacity="0.90"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Border IsHitTestVisible="False" Width="32" Height="3" CornerRadius="1.5"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,1,0,0" Opacity="0.72"
+            <Border IsHitTestVisible="False" Width="36" Height="4" CornerRadius="2"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,1,0,0" Opacity="0.90"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Border IsHitTestVisible="False" Width="32" Height="3" CornerRadius="1.5"
-                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" Opacity="0.72"
+            <Border IsHitTestVisible="False" Width="36" Height="4" CornerRadius="2"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,1" Opacity="0.90"
                     Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
 
-            <!-- Subtle corner dots -->
-            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" Opacity="0.78"
+            <!-- Crisp corner dots -->
+            <Ellipse IsHitTestVisible="False" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2" Opacity="0.92"
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2" Opacity="0.78"
+            <Ellipse IsHitTestVisible="False" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="2" Opacity="0.92"
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2" Opacity="0.78"
+            <Ellipse IsHitTestVisible="False" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2" Opacity="0.92"
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
-            <Ellipse IsHitTestVisible="False" Width="6" Height="6" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2" Opacity="0.78"
+            <Ellipse IsHitTestVisible="False" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2" Opacity="0.92"
                      Fill="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"/>
         </Grid>
 
-        <!-- Interactive perimeter resize grips: tiny alpha (#01) ONLY on 5px edges and 12x12 corners so the entire empty interior stays alpha = 0 (native click-through) -->
+        <!-- Interactive perimeter resize grips: active ONLY while Resize Mode is explicitly turned on -->
         <Grid x:Name="ResizeThumbsLayer"
               Opacity="1"
               Visibility="{Binding ResizeHandlesVisibility}">
@@ -825,42 +825,96 @@
                 </Style>
             </Grid.Resources>
 
-            <!-- Interactive edge resize thumbs (5px outer rim keeps scrollbar and interior space unobstructed) -->
+            <!-- Interactive edge resize thumbs -->
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="L"
-                   HorizontalAlignment="Left" Width="5" Margin="0,12,0,12" Cursor="SizeWE"
+                   HorizontalAlignment="Left" Width="6" Margin="0,14,0,14" Cursor="SizeWE"
                    ToolTip="Drag to resize overlay width"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="R"
-                   HorizontalAlignment="Right" Width="5" Margin="0,12,0,12" Cursor="SizeWE"
+                   HorizontalAlignment="Right" Width="6" Margin="0,14,0,14" Cursor="SizeWE"
                    ToolTip="Drag to resize overlay width"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="T"
-                   VerticalAlignment="Top" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
+                   VerticalAlignment="Top" Height="6" Margin="14,0,14,0" Cursor="SizeNS"
                    ToolTip="Drag to resize overlay height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="B"
-                   VerticalAlignment="Bottom" Height="5" Margin="12,0,12,0" Cursor="SizeNS"
+                   VerticalAlignment="Bottom" Height="6" Margin="14,0,14,0" Cursor="SizeNS"
                    ToolTip="Drag to resize overlay height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
 
             <!-- Interactive corner resize thumbs -->
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TL"
-                   HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNWSE"
+                   HorizontalAlignment="Left" VerticalAlignment="Top" Width="14" Height="14" Cursor="SizeNWSE"
                    ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="TR"
-                   HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNESW"
+                   HorizontalAlignment="Right" VerticalAlignment="Top" Width="14" Height="14" Cursor="SizeNESW"
                    ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BL"
-                   HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNESW"
+                   HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="14" Height="14" Cursor="SizeNESW"
                    ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
             <Thumb Style="{StaticResource OverlayResizeThumbStyle}" Tag="BR"
-                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNWSE"
+                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="14" Height="14" Cursor="SizeNWSE"
                    ToolTip="Drag corner to resize overlay width and height"
                    DragStarted="OnResizeThumbDragStarted" DragDelta="OnResizeThumbDragDelta" DragCompleted="OnResizeThumbDragCompleted"/>
         </Grid>
+
+        <!-- Floating Resize Mode banner with one-click Done button (visible ONLY while Resize Mode is active) -->
+        <Border x:Name="ResizeModeBar"
+                Visibility="{Binding ResizeHandlesVisibility}"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,12"
+                Padding="10,6"
+                CornerRadius="8"
+                Background="#EB161616"
+                BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                BorderThickness="1">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="ResizeModeBarText"
+                           Text="Resize Mode · Drag edges"
+                           FontFamily="Segoe UI"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="#FFF3F3F3"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"/>
+                <Button x:Name="ExitResizeModeButton"
+                        Content="Done"
+                        Click="OnExitResizeModeClick"
+                        Cursor="Hand"
+                        Padding="10,3"
+                        FontFamily="Segoe UI"
+                        FontSize="11.5"
+                        FontWeight="SemiBold"
+                        Foreground="{Binding HeaderChipForeground, Converter={StaticResource ColorToBrush}}"
+                        Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
+                        BorderThickness="0"
+                        ToolTip="Exit Resize Mode and hide the resize frame (Esc)">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="DoneChip"
+                                    Background="{TemplateBinding Background}"
+                                    CornerRadius="5"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="DoneChip" Property="Opacity" Value="0.88"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="DoneChip" Property="Opacity" Value="0.74"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+        </Border>
 
         <!-- Transient HUD pill for live resize / Ctrl+Scroll card zoom feedback -->
         <Border x:Name="OverlayHudPill"
@@ -868,7 +922,7 @@
                 IsHitTestVisible="False"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Bottom"
-                Margin="0,0,0,12"
+                Margin="0,0,0,48"
                 Padding="10,5"
                 CornerRadius="8"
                 Background="#E6141414"

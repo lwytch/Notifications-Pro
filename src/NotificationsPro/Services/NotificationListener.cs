@@ -55,7 +55,17 @@ public class NotificationListener : IDisposable
     private volatile bool _disposed;
     private int _sessionGeneration;
     private int _pollCount;
+    private int _winrtEventCount;
     private int _capturedCount;
+    private int _lastReportedCapturedCount = -1;
+    private int _lastReportedSystemCount = -1;
+    private DateTime _lastStatusUpdateUtc = DateTime.MinValue;
+
+    internal static TimeSpan GetWinRtPollInterval(bool suppressToastPopups)
+        => suppressToastPopups ? TimeSpan.FromMilliseconds(150) : TimeSpan.FromSeconds(2);
+
+    internal static int GetAccessibilityExtractDelayMs(bool suppressToastPopups)
+        => suppressToastPopups ? 120 : 300;
 
     public bool IsAccessGranted { get; private set; }
     public string ListenerMode => _usingAccessibility ? "Accessibility" : (IsAccessGranted ? "WinRT" : "Initializing");
@@ -228,7 +238,10 @@ public class NotificationListener : IDisposable
             return;
 
         _pollTimer?.Stop();
-        _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _pollTimer = new DispatcherTimer
+        {
+            Interval = GetWinRtPollInterval(_settingsManager.Settings.SuppressToastPopups)
+        };
         _pollTimer.Tick += async (_, _) => await PollForNewNotificationsAsync();
         _pollTimer.Start();
     }
@@ -238,6 +251,7 @@ public class NotificationListener : IDisposable
         if (_disposed || !_isRunning) return;
         if (args.ChangeKind != UserNotificationChangedKind.Added) return;
         var generation = Volatile.Read(ref _sessionGeneration);
+        Interlocked.Increment(ref _winrtEventCount);
 
         var notificationId = args.UserNotificationId;
         lock (_seenIdsGate)
@@ -257,16 +271,25 @@ public class NotificationListener : IDisposable
                 if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
                     return;
 
-                bool added;
-                lock (_seenIdsGate)
+                var extracted = TryExtractAndSuppressWinRT(directNotification, sender, out var isIgnoredSelf);
+                if (isIgnoredSelf)
                 {
-                    added = _seenIds.Add(notificationId);
+                    lock (_seenIdsGate)
+                    {
+                        _seenIds.Add(notificationId);
+                    }
+                    return;
                 }
 
-                if (added)
+                if (extracted.HasValue)
                 {
-                    var extracted = TryExtractAndSuppressWinRT(directNotification, sender);
-                    if (extracted.HasValue)
+                    bool added;
+                    lock (_seenIdsGate)
+                    {
+                        added = _seenIds.Add(notificationId);
+                    }
+
+                    if (added)
                     {
                         var fields = extracted.Value;
                         _dispatcher.InvokeAsync(() =>
@@ -277,8 +300,8 @@ public class NotificationListener : IDisposable
                             _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                         });
                     }
+                    return;
                 }
-                return;
             }
         }
         catch
@@ -307,6 +330,25 @@ public class NotificationListener : IDisposable
 
             foreach (var notification in notifications)
             {
+                lock (_seenIdsGate)
+                {
+                    if (_seenIds.Contains(notification.Id))
+                        continue;
+                }
+
+                var extracted = TryExtractAndSuppressWinRT(notification, _listener, out var isIgnoredSelf);
+                if (isIgnoredSelf)
+                {
+                    lock (_seenIdsGate)
+                    {
+                        _seenIds.Add(notification.Id);
+                    }
+                    continue;
+                }
+
+                if (!extracted.HasValue)
+                    continue;
+
                 bool isNew;
                 lock (_seenIdsGate)
                 {
@@ -316,12 +358,24 @@ public class NotificationListener : IDisposable
                 if (isNew)
                 {
                     _capturedCount++;
-                    ExtractAndForwardWinRT(notification);
+                    var fields = extracted.Value;
+                    _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                 }
             }
 
-            StatusMessage = $"WinRT — {_capturedCount} captured, {notifications.Count} in system (poll #{_pollCount})";
-            StatusChanged?.Invoke();
+            // Throttle status broadcasts during fast suppression polling so UI bindings stay idle when nothing changed.
+            var now = DateTime.UtcNow;
+            var statusChanged = _capturedCount != _lastReportedCapturedCount
+                || notifications.Count != _lastReportedSystemCount
+                || (now - _lastStatusUpdateUtc) >= TimeSpan.FromSeconds(2);
+            if (statusChanged)
+            {
+                _lastReportedCapturedCount = _capturedCount;
+                _lastReportedSystemCount = notifications.Count;
+                _lastStatusUpdateUtc = now;
+                StatusMessage = $"WinRT — {_capturedCount} captured, {notifications.Count} in system (poll #{_pollCount}, events #{Volatile.Read(ref _winrtEventCount)})";
+                StatusChanged?.Invoke();
+            }
 
             TrimSeenIdsIfNeeded();
         }
@@ -355,6 +409,19 @@ public class NotificationListener : IDisposable
             var notification = notifications.FirstOrDefault(n => n.Id == notificationId);
             if (notification != null)
             {
+                var extracted = TryExtractAndSuppressWinRT(notification, _listener, out var isIgnoredSelf);
+                if (isIgnoredSelf)
+                {
+                    lock (_seenIdsGate)
+                    {
+                        _seenIds.Add(notificationId);
+                    }
+                    return;
+                }
+
+                if (!extracted.HasValue)
+                    return;
+
                 bool added;
                 lock (_seenIdsGate)
                 {
@@ -364,7 +431,8 @@ public class NotificationListener : IDisposable
                 if (added)
                 {
                     _capturedCount++;
-                    ExtractAndForwardWinRT(notification);
+                    var fields = extracted.Value;
+                    _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                 }
             }
         }
@@ -373,8 +441,10 @@ public class NotificationListener : IDisposable
 
     private (string AppName, string Title, string Body)? TryExtractAndSuppressWinRT(
         UserNotification notification,
-        UserNotificationListener? listener)
+        UserNotificationListener? listener,
+        out bool isIgnoredSelf)
     {
+        isIgnoredSelf = false;
         try
         {
             var toastBinding = notification.Notification.Visual.GetBinding(
@@ -391,7 +461,10 @@ public class NotificationListener : IDisposable
             var appName = NormalizeText(notification.AppInfo?.DisplayInfo?.DisplayName ?? string.Empty);
             var fields = BuildNotificationFields(texts, appName, assumeLeadingAppNameWhenUnknown: false);
             if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
+            {
+                isIgnoredSelf = true;
                 return null;
+            }
 
             // Suppress the Windows toast popup immediately once text is in RAM so the system
             // banner has the smallest possible chance to flash on screen.
@@ -405,16 +478,6 @@ public class NotificationListener : IDisposable
         catch
         {
             return null;
-        }
-    }
-
-    private void ExtractAndForwardWinRT(UserNotification notification)
-    {
-        var extracted = TryExtractAndSuppressWinRT(notification, _listener);
-        if (extracted.HasValue)
-        {
-            var fields = extracted.Value;
-            _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
         }
     }
 
@@ -518,10 +581,9 @@ public class NotificationListener : IDisposable
         var generation = Volatile.Read(ref _sessionGeneration);
         try
         {
-            // Wait for stacked notifications to render. 300 ms gives enough time for a second
-            // simultaneous toast (e.g. Reddit + X arriving together) to appear in the same host
-            // window so FindNotificationSplitPanes can separate them in one scan.
-            Thread.Sleep(300);
+            // Wait briefly for stacked notifications to render; use a shorter window when toast
+            // suppression is active so captured native toasts are dismissed as quickly as possible.
+            Thread.Sleep(GetAccessibilityExtractDelayMs(_settingsManager.Settings.SuppressToastPopups));
 
             if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
                 return;
@@ -699,6 +761,13 @@ public class NotificationListener : IDisposable
                         return;
                     }
                 }
+            }
+
+            // Fallback: some Windows 11 toast hosts expose WindowPattern.Close() directly.
+            if (element.TryGetCurrentPattern(WindowPattern.Pattern, out var windowPattern)
+                && windowPattern is WindowPattern window)
+            {
+                window.Close();
             }
         }
         catch
@@ -952,6 +1021,16 @@ public class NotificationListener : IDisposable
 
     private void OnSettingsChanged()
     {
+        var desiredInterval = GetWinRtPollInterval(_settingsManager.Settings.SuppressToastPopups);
+        if (_pollTimer != null && _pollTimer.Interval != desiredInterval)
+        {
+            _dispatcher.InvokeAsync(() =>
+            {
+                if (_pollTimer != null)
+                    _pollTimer.Interval = desiredInterval;
+            });
+        }
+
         var normalizedMode = NotificationCaptureModeHelper.NormalizeMode(_settingsManager.Settings.NotificationCaptureMode);
         if (string.Equals(normalizedMode, _configuredCaptureMode, StringComparison.OrdinalIgnoreCase))
             return;
@@ -992,7 +1071,11 @@ public class NotificationListener : IDisposable
 
         Stop();
         _pollCount = 0;
+        _winrtEventCount = 0;
         _capturedCount = 0;
+        _lastReportedCapturedCount = -1;
+        _lastReportedSystemCount = -1;
+        _lastStatusUpdateUtc = DateTime.MinValue;
         _accessibilityCandidateCount = 0;
         _accessibilityEventCount = 0;
         await InitializeAsync();

@@ -673,38 +673,74 @@ public class Milestone20RegressionTests : IDisposable
                 Assert.Same(expectedItem, hitItem);
                 Assert.Equal(2, window.ResolveNonClientHitTestForPoint(cardCenter)); // HTCAPTION
 
-                // 4. Perimeter resize thumb (bottom center 5px rim) must render alpha >= 1 and return HTCLIENT (1).
+                // 4. By default (Resize Mode OFF), all resize chrome/handles/dashed frame/toolbar are hidden
+                // both when notifications are displayed and when idle — edge-to-edge empty space stays native alpha == 0.
                 var thumbsLayer = Assert.IsType<Grid>(window.FindName("ResizeThumbsLayer"));
-                Assert.Equal(1.0, thumbsLayer.Opacity, 3);
-                Assert.Equal(Visibility.Visible, thumbsLayer.Visibility);
+                var visualsLayer = Assert.IsType<Grid>(window.FindName("ResizeChromeLayer"));
+                var dashedFrame = Assert.IsType<System.Windows.Shapes.Rectangle>(window.FindName("FixedIdleFrame"));
+                var resizeModeBar = Assert.IsType<Border>(window.FindName("ResizeModeBar"));
+                var backdropBorder = Assert.IsType<Border>(window.FindName("ResizeBackdropBorder"));
+                Assert.False(window.IsResizeModeActive);
+                Assert.Equal(Visibility.Collapsed, thumbsLayer.Visibility);
+                Assert.Equal(Visibility.Collapsed, visualsLayer.Visibility);
+                Assert.Equal(Visibility.Collapsed, dashedFrame.Visibility);
+                Assert.Equal(Visibility.Collapsed, resizeModeBar.Visibility);
+                Assert.Equal(Visibility.Collapsed, backdropBorder.Visibility);
+                Assert.False(visualsLayer.IsHitTestVisible);
+
                 var bottomThumbPoint = new Point(window.ActualWidth / 2.0, window.ActualHeight - 2);
+                Assert.Equal(0, SampleRenderedAlpha(bottomThumbPoint));
+
+                // 5. Explicitly turning Resize Mode ON reveals grips, dashed outline, backdrop, and Done toolbar
+                // so the bottom resize thumb renders alpha >= 1 and returns HTCLIENT (1).
+                window.SetResizeMode(true);
+                window.UpdateLayout();
+                Assert.True(window.IsResizeModeActive);
+                Assert.Equal(Visibility.Visible, thumbsLayer.Visibility);
+                Assert.Equal(Visibility.Visible, visualsLayer.Visibility);
+                Assert.Equal(Visibility.Visible, dashedFrame.Visibility);
+                Assert.Equal(Visibility.Visible, resizeModeBar.Visibility);
+                Assert.Equal(Visibility.Visible, backdropBorder.Visibility);
                 Assert.True(SampleRenderedAlpha(bottomThumbPoint) >= 1);
                 Assert.True(window.IsHitOnRenderedOverlayElement(bottomThumbPoint));
                 Assert.Equal(1, window.ResolveNonClientHitTestForPoint(bottomThumbPoint)); // HTCLIENT
 
-                // 5. Visual chrome layer must stay non-interactive so it never steals clicks or blocks empty space.
-                var visualsLayer = Assert.IsType<Grid>(window.FindName("ResizeChromeLayer"));
-                Assert.False(visualsLayer.IsHitTestVisible);
+                // Turning Resize Mode OFF hides all resize chrome cleanly again.
+                window.SetResizeMode(false);
+                window.UpdateLayout();
+                Assert.False(window.IsResizeModeActive);
+                Assert.Equal(Visibility.Collapsed, thumbsLayer.Visibility);
+                Assert.Equal(Visibility.Collapsed, dashedFrame.Visibility);
 
-                // 6. Clearing all notifications shows the centered IdlePlaceholderCard (alpha > 0, HTCAPTION)
-                // while leaving empty space above/below at rendered alpha == 0 (native OS click-through).
+                // 6. Clearing all notifications shows the subtle top IdlePlaceholderCard (alpha > 0, HTCAPTION)
+                // with zero dashed grid/resizer visible and empty space below at rendered alpha == 0 (native OS click-through).
                 queue.ClearAll();
                 window.UpdateLayout();
-                var topEmptyPoint = new Point(window.ActualWidth / 2.0, 60);
-                Assert.Equal(0, SampleRenderedAlpha(topEmptyPoint));
-                Assert.False(window.IsHitOnRenderedOverlayElement(topEmptyPoint));
-                var centerIdlePoint = new Point(window.ActualWidth / 2.0, window.ActualHeight / 2.0);
-                Assert.True(SampleRenderedAlpha(centerIdlePoint) > 0);
-                Assert.True(window.IsHitOnRenderedOverlayElement(centerIdlePoint));
-                Assert.Equal(2, window.ResolveNonClientHitTestForPoint(centerIdlePoint)); // HTCAPTION
+                Assert.Equal(Visibility.Collapsed, dashedFrame.Visibility);
+                Assert.Equal(Visibility.Collapsed, thumbsLayer.Visibility);
+                var bottomEmptyPoint = new Point(window.ActualWidth / 2.0, window.ActualHeight - 80);
+                Assert.Equal(0, SampleRenderedAlpha(bottomEmptyPoint));
+                Assert.False(window.IsHitOnRenderedOverlayElement(bottomEmptyPoint));
+                var topIdlePoint = new Point(window.ActualWidth / 2.0, 42);
+                Assert.True(SampleRenderedAlpha(topIdlePoint) > 0);
+                Assert.True(window.IsHitOnRenderedOverlayElement(topIdlePoint));
+                Assert.Equal(2, window.ResolveNonClientHitTestForPoint(topIdlePoint)); // HTCAPTION
 
-                // 7. Enabling ClickThrough hides resize thumbs and returns HTTRANSPARENT (-1).
+                // Enabling Resize Mode while idle reveals the full resize zone and grips even with zero notifications.
+                window.SetResizeMode(true);
+                window.UpdateLayout();
+                Assert.Equal(Visibility.Visible, thumbsLayer.Visibility);
+                Assert.Equal(Visibility.Visible, dashedFrame.Visibility);
+                Assert.Equal(1, window.ResolveNonClientHitTestForPoint(bottomThumbPoint)); // HTCLIENT
+
+                // 7. Enabling ClickThrough automatically exits Resize Mode, hides resize thumbs, and returns HTTRANSPARENT (-1).
                 var updated = settingsManager.Settings.Clone();
                 updated.ClickThrough = true;
                 settingsManager.Apply(updated);
                 window.UpdateLayout();
+                Assert.False(window.IsResizeModeActive);
                 Assert.Equal(Visibility.Collapsed, thumbsLayer.Visibility);
-                Assert.Equal(-1, window.ResolveNonClientHitTestForPoint(centerIdlePoint)); // HTTRANSPARENT
+                Assert.Equal(-1, window.ResolveNonClientHitTestForPoint(topIdlePoint)); // HTTRANSPARENT
 
                 // 8. Enabling ChromaKey restores an opaque background brush on the content grid.
                 var chroma = settingsManager.Settings.Clone();
@@ -839,6 +875,7 @@ public class Milestone20RegressionTests : IDisposable
 
             var queue = new QueueManager(settingsManager);
             var vm = new OverlayViewModel(queue, settingsManager);
+            Assert.False(vm.CanEnableResizeMode);
             Assert.False(vm.ShowResizeHandles);
             Assert.Equal(Visibility.Collapsed, vm.ResizeHandlesVisibility);
             Assert.False(vm.IsFixedHeightMode);
@@ -859,17 +896,145 @@ public class Milestone20RegressionTests : IDisposable
                 Assert.Equal(640, window.MaxHeight, 1);
                 Assert.Equal(380, settingsManager.Settings.OverlayWidth, 1);
 
-                // Disabling OBS Fixed mode must restore the user's normal 380px width cleanly.
+                // Even requesting Resize Mode while OBS Fixed Mode is active must stay blocked.
+                window.SetResizeMode(true);
+                Assert.False(window.IsResizeModeActive);
+                Assert.False(vm.ShowResizeHandles);
+
+                // Disabling OBS Fixed mode must restore the user's normal 380px width cleanly and re-enable Resize Mode.
                 var off = settingsManager.Settings.Clone();
                 off.ObsFixedWindowMode = false;
                 settingsManager.Apply(off);
                 window.UpdateLayout();
                 Assert.Equal(380, window.Width, 1);
+                Assert.True(vm.CanEnableResizeMode);
+                Assert.False(vm.ShowResizeHandles); // stays hidden until user explicitly turns Resize Mode on
+                window.SetResizeMode(true);
                 Assert.True(vm.ShowResizeHandles);
             }
             finally
             {
                 window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void OverlayEntranceAnimations_DirectionalBounceElasticAndReduceMotionOverride_WorkCleanly()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            settingsManager.Settings.AnimationsEnabled = true;
+            settingsManager.Settings.AnimationDurationMs = 800;
+            settingsManager.Settings.RespectReduceMotion = false;
+            settingsManager.Settings.OverlayWidth = 360;
+
+            var queue = new QueueManager(settingsManager);
+            var vm = new OverlayViewModel(queue, settingsManager)
+            {
+                IsClientAreaAnimationEnabled = () => true
+            };
+
+            try
+            {
+                Border CreateCard() => new()
+                {
+                    Width = 340,
+                    Height = 90,
+                    RenderTransform = new TransformGroup
+                    {
+                        Children = new TransformCollection
+                        {
+                            new ScaleTransform(1, 1),
+                            new TranslateTransform(0, 0)
+                        }
+                    }
+                };
+
+                // 1. Horizontal Left + Bounce: animates TranslateTransform.X from negative offset; Opacity does NOT use BounceEase.
+                var leftSettings = settingsManager.Settings.Clone();
+                leftSettings.NotificationAnimationStyle = NotificationAnimationStyleHelper.SlideFade;
+                leftSettings.SlideInDirection = "Left";
+                leftSettings.AnimationEasing = AnimationEasingHelper.Bounce;
+                vm.ApplySettings(leftSettings);
+
+                var leftCard = CreateCard();
+                OverlayWindow.PlayEntranceAnimation(leftCard, vm);
+                var leftGroup = Assert.IsType<TransformGroup>(leftCard.RenderTransform);
+                var leftTranslate = Assert.IsType<TranslateTransform>(leftGroup.Children[1]);
+                Assert.True(leftTranslate.HasAnimatedProperties);
+                Assert.True(leftTranslate.X < -100, $"Expected negative X start offset for Left slide, got {leftTranslate.X}.");
+                Assert.True(leftCard.HasAnimatedProperties);
+                Assert.IsType<System.Windows.Media.Animation.BounceEase>(OverlayWindow.CreateEntranceEasing(AnimationEasingHelper.Bounce));
+                Assert.IsType<System.Windows.Media.Animation.CubicEase>(OverlayWindow.CreateFadeEasing(AnimationEasingHelper.Bounce));
+
+                // 2. Horizontal Right + Elastic: animates TranslateTransform.X from positive offset.
+                var rightSettings = leftSettings.Clone();
+                rightSettings.SlideInDirection = "Right";
+                rightSettings.AnimationEasing = AnimationEasingHelper.Elastic;
+                vm.ApplySettings(rightSettings);
+
+                var rightCard = CreateCard();
+                OverlayWindow.PlayEntranceAnimation(rightCard, vm);
+                var rightTranslate = Assert.IsType<TranslateTransform>(((TransformGroup)rightCard.RenderTransform).Children[1]);
+                Assert.True(rightTranslate.HasAnimatedProperties);
+                Assert.True(rightTranslate.X > 100, $"Expected positive X start offset for Right slide, got {rightTranslate.X}.");
+                Assert.IsType<System.Windows.Media.Animation.CubicEase>(OverlayWindow.CreateFadeEasing(AnimationEasingHelper.Elastic));
+
+                // 3. Vertical Top & Bottom: animates TranslateTransform.Y cleanly.
+                var topSettings = leftSettings.Clone();
+                topSettings.NotificationAnimationStyle = NotificationAnimationStyleHelper.Slide;
+                topSettings.SlideInDirection = "Top";
+                vm.ApplySettings(topSettings);
+
+                var topCard = CreateCard();
+                OverlayWindow.PlayEntranceAnimation(topCard, vm);
+                var topTranslate = Assert.IsType<TranslateTransform>(((TransformGroup)topCard.RenderTransform).Children[1]);
+                Assert.True(topTranslate.HasAnimatedProperties);
+                Assert.True(topTranslate.Y < -80, $"Expected negative Y start offset for Top slide, got {topTranslate.Y}.");
+
+                var bottomSettings = topSettings.Clone();
+                bottomSettings.SlideInDirection = "Bottom";
+                vm.ApplySettings(bottomSettings);
+
+                var bottomCard = CreateCard();
+                OverlayWindow.PlayEntranceAnimation(bottomCard, vm);
+                var bottomTranslate = Assert.IsType<TranslateTransform>(((TransformGroup)bottomCard.RenderTransform).Children[1]);
+                Assert.True(bottomTranslate.HasAnimatedProperties);
+                Assert.True(bottomTranslate.Y > 80, $"Expected positive Y start offset for Bottom slide, got {bottomTranslate.Y}.");
+
+                // 4. Pop + Bounce animates ScaleTransform cleanly.
+                var popSettings = leftSettings.Clone();
+                popSettings.NotificationAnimationStyle = NotificationAnimationStyleHelper.Pop;
+                popSettings.AnimationEasing = AnimationEasingHelper.Bounce;
+                vm.ApplySettings(popSettings);
+
+                var popCard = CreateCard();
+                OverlayWindow.PlayEntranceAnimation(popCard, vm);
+                var popScale = Assert.IsType<ScaleTransform>(((TransformGroup)popCard.RenderTransform).Children[0]);
+                Assert.True(popScale.HasAnimatedProperties);
+
+                // 5. SettingsViewModel detects when Windows Animation Effects are off + RespectReduceMotion is on,
+                // and releases the Fade-only override automatically when the user explicitly selects a motion style/easing.
+                var svmSettings = new SettingsManager(_tempDir);
+                svmSettings.Load();
+                svmSettings.Settings.RespectReduceMotion = true;
+                svmSettings.Settings.NotificationAnimationStyle = NotificationAnimationStyleHelper.Fade;
+                var svm = new SettingsViewModel(svmSettings, queue)
+                {
+                    IsClientAreaAnimationEnabled = () => false
+                };
+                Assert.True(svm.IsReduceMotionOverrideActive);
+
+                svm.NotificationAnimationStyle = NotificationAnimationStyleHelper.SlideFade;
+                Assert.False(svm.RespectReduceMotion);
+                Assert.False(svm.IsReduceMotionOverrideActive);
+            }
+            finally
+            {
+                vm.Cleanup();
             }
         });
     }

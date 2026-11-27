@@ -1535,6 +1535,27 @@
                                   ToolTip="EaseOut is the default. Bounce and Elastic are more playful, while Linear stays mechanical."
                                   Margin="0,4,0,0"/>
 
+                        <Border Margin="0,10,0,0"
+                                Padding="10,8"
+                                CornerRadius="6"
+                                Background="{DynamicResource SurfaceLightBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding IsReduceMotionOverrideActive, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Windows Animation Effects are off, and Respect Reduce Motion (Accessibility) is active — motion animations are currently simplified to Fade."
+                                           Style="{StaticResource SettingDesc}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+                                <Button Content="Allow Overlay Motion"
+                                        Style="{StaticResource InlineSecondaryButton}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding DisableReduceMotionCommand}"
+                                        ToolTip="Turns off Respect Reduce Motion in Accessibility so slide, vertical, zoom, pop, and bounce animations play even when Windows system animation effects are disabled."/>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="DEDUPLICATION" Style="{StaticResource SectionHeader}"/>
                         </Border>
@@ -2477,9 +2498,17 @@
                         <DockPanel Margin="0,0,0,8">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding AllowManualResize}"
-                                          ToolTip="Show subtle hover handles on the overlay so you can drag any edge or corner to define width and fixed height directly, or hold Ctrl + Mouse Wheel over the overlay to resize notification cards."/>
-                            <TextBlock Text="Allow Manual Resize" Style="{StaticResource SettingLabel}" ToolTip="Hover over the overlay and drag its edges or corners to resize width and height directly. Dragging top/bottom/corner locks into Fixed Size so it never snaps back."/>
+                                          ToolTip="Allow turning on Resize Mode (via right-click overlay → Resize Overlay, the tray menu, or the button below) to drag any edge or corner and define width and fixed height directly."/>
+                            <TextBlock Text="Allow Manual Resize" Style="{StaticResource SettingLabel}" ToolTip="Allows enabling Resize Mode from the overlay right-click menu, tray menu, or button below. Resize handles stay completely hidden during normal use (both active and idle)."/>
                         </DockPanel>
+
+                        <Button Content="{Binding ResizeOverlayButtonText}"
+                                Style="{StaticResource SecondaryButton}"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,8"
+                                IsEnabled="{Binding CanToggleOverlayResizeMode}"
+                                Command="{Binding ToggleOverlayResizeModeCommand}"
+                                ToolTip="Show or hide the interactive 8-way resize frame on the overlay (works both when notifications are visible and when idle). Press Esc or click Done on the overlay when finished."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="FULLSCREEN BACKDROP" Style="{StaticResource SectionHeader}"
@@ -3667,7 +3696,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="1" Grid.Column="0" Text="Right-click overlay" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Context menu: dismiss, copy, mute/configure app, Pause/Resume, Search, Overlay Size (Fixed/Auto/Auto-Adjust Count), Card Size, Position corners, Send Test, Click-Through, Settings"
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Context menu: dismiss, copy, mute/configure app, Pause/Resume, Search, Resize Overlay, Overlay Size (Fixed/Auto/Auto-Adjust Count), Card Size, Position corners, Send Test, Click-Through, Settings"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="Drag a card" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
@@ -3675,7 +3704,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Hover" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Pauses expiry timers at their remaining time and reveals subtle resize grips"
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Pauses expiry timers at their remaining time without showing resize borders"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Mouse wheel" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
@@ -3685,9 +3714,9 @@
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
                             <TextBlock Grid.Row="5" Grid.Column="1" Text="Scale notification card text, padding, and icon size up or down directly on the overlay"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Drag edges / corners" FontWeight="SemiBold"
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Resize Overlay" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Resize width and height live; dragging a top/bottom/corner locks Fixed Size (no snap-back, empty interior passes clicks through) and automatically fits whole notifications"
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="Right-click the overlay (or tray icon) and choose Resize Overlay (or use Settings → Layout → Resize Overlay Now) to reveal 8-way edge/corner handles whether active or idle; click Done or press Esc to hide the frame again"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                         </Grid>
 

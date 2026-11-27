@@ -243,10 +243,40 @@ public partial class SettingsViewModel : BaseViewModel
     public bool AlwaysOnTop { get => _alwaysOnTop; set { if (SetProperty(ref _alwaysOnTop, value)) QueueSave(); } }
 
     private bool _clickThrough = false;
-    public bool ClickThrough { get => _clickThrough; set { if (SetProperty(ref _clickThrough, value)) QueueSave(); } }
+    public bool ClickThrough
+    {
+        get => _clickThrough;
+        set
+        {
+            if (!SetProperty(ref _clickThrough, value)) return;
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+            QueueSave();
+        }
+    }
+
+    internal Func<bool> IsClientAreaAnimationEnabled { get; set; } = () => SystemParameters.ClientAreaAnimation;
+    public bool IsReduceMotionOverrideActive => AnimationsEnabled && RespectReduceMotion && !IsClientAreaAnimationEnabled();
+
+    private void ClearReduceMotionOverrideIfNeeded()
+    {
+        if (!IsReduceMotionOverrideActive)
+            return;
+
+        if (SetProperty(ref _respectReduceMotion, false, nameof(RespectReduceMotion)))
+            OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
+    }
 
     private bool _animationsEnabled = true;
-    public bool AnimationsEnabled { get => _animationsEnabled; set { if (SetProperty(ref _animationsEnabled, value)) QueueSave(); } }
+    public bool AnimationsEnabled
+    {
+        get => _animationsEnabled;
+        set
+        {
+            if (!SetProperty(ref _animationsEnabled, value)) return;
+            OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
+            QueueSave();
+        }
+    }
 
     private bool _fadeOnlyAnimation;
     public bool FadeOnlyAnimation { get => _fadeOnlyAnimation; set { if (SetProperty(ref _fadeOnlyAnimation, value)) QueueSave(); } }
@@ -268,6 +298,11 @@ public partial class SettingsViewModel : BaseViewModel
                 OnPropertyChanged(nameof(FadeOnlyAnimation));
             }
 
+            // If the user explicitly chooses a motion animation style while Windows Animation Effects
+            // are off, release the Reduce Motion Fade-only override so their chosen animation actually plays.
+            if (!legacyFadeOnly)
+                ClearReduceMotionOverrideIfNeeded();
+
             OnPropertyChanged(nameof(SelectedNotificationAnimationStyleUsesDirection));
             QueueSave();
         }
@@ -277,13 +312,33 @@ public partial class SettingsViewModel : BaseViewModel
         NotificationAnimationStyleHelper.UsesDirection(NotificationAnimationStyle);
 
     private string _slideInDirection = "Left";
-    public string SlideInDirection { get => _slideInDirection; set { if (SetProperty(ref _slideInDirection, value)) QueueSave(); } }
+    public string SlideInDirection
+    {
+        get => _slideInDirection;
+        set
+        {
+            if (!SetProperty(ref _slideInDirection, value)) return;
+            ClearReduceMotionOverrideIfNeeded();
+            QueueSave();
+        }
+    }
 
     private double _animationDurationMs = 1200;
     public double AnimationDurationMs { get => _animationDurationMs; set { if (SetProperty(ref _animationDurationMs, value)) QueueSave(); } }
 
     private string _animationEasing = AnimationEasingHelper.EaseOut;
-    public string AnimationEasing { get => _animationEasing; set { if (SetProperty(ref _animationEasing, AnimationEasingHelper.Normalize(value))) QueueSave(); } }
+    public string AnimationEasing
+    {
+        get => _animationEasing;
+        set
+        {
+            var normalized = AnimationEasingHelper.Normalize(value);
+            if (!SetProperty(ref _animationEasing, normalized)) return;
+            if (normalized == AnimationEasingHelper.Bounce || normalized == AnimationEasingHelper.Elastic)
+                ClearReduceMotionOverrideIfNeeded();
+            QueueSave();
+        }
+    }
 
     // Deduplication
     private bool _deduplicationEnabled = true;
@@ -478,7 +533,16 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Accessibility — System integration
     private bool _respectReduceMotion = true;
-    public bool RespectReduceMotion { get => _respectReduceMotion; set { if (SetProperty(ref _respectReduceMotion, value)) QueueSave(); } }
+    public bool RespectReduceMotion
+    {
+        get => _respectReduceMotion;
+        set
+        {
+            if (!SetProperty(ref _respectReduceMotion, value)) return;
+            OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
+            QueueSave();
+        }
+    }
 
     private bool _respectHighContrast = true;
     public bool RespectHighContrast { get => _respectHighContrast; set { if (SetProperty(ref _respectHighContrast, value)) QueueSave(); } }
@@ -708,7 +772,16 @@ public partial class SettingsViewModel : BaseViewModel
     public string ChromaKeyColor { get => _chromaKeyColor; set { if (SetProperty(ref _chromaKeyColor, value)) QueueSave(); } }
 
     private bool _obsFixedWindowMode;
-    public bool ObsFixedWindowMode { get => _obsFixedWindowMode; set { if (SetProperty(ref _obsFixedWindowMode, value)) QueueSave(); } }
+    public bool ObsFixedWindowMode
+    {
+        get => _obsFixedWindowMode;
+        set
+        {
+            if (!SetProperty(ref _obsFixedWindowMode, value)) return;
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+            QueueSave();
+        }
+    }
 
     private double _obsFixedWidth = 400;
     public double ObsFixedWidth { get => _obsFixedWidth; set { if (SetProperty(ref _obsFixedWidth, Math.Clamp(value, 200, 7680))) QueueSave(); } }
@@ -737,7 +810,16 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Fullscreen overlay mode (M9.5)
     private bool _fullscreenOverlayMode;
-    public bool FullscreenOverlayMode { get => _fullscreenOverlayMode; set { if (SetProperty(ref _fullscreenOverlayMode, value)) QueueSave(); } }
+    public bool FullscreenOverlayMode
+    {
+        get => _fullscreenOverlayMode;
+        set
+        {
+            if (!SetProperty(ref _fullscreenOverlayMode, value)) return;
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+            QueueSave();
+        }
+    }
 
     private double _fullscreenOverlayOpacity = 0.5;
     public double FullscreenOverlayOpacity { get => _fullscreenOverlayOpacity; set { if (SetProperty(ref _fullscreenOverlayOpacity, Math.Clamp(value, 0.1, 1.0))) QueueSave(); } }
@@ -1574,7 +1656,32 @@ public partial class SettingsViewModel : BaseViewModel
     public List<string> AvailableFitOverflowModes { get; } = OverlayHeightModeHelper.KnownFitOverflowModes.ToList();
 
     private bool _allowManualResize = true;
-    public bool AllowManualResize { get => _allowManualResize; set { if (SetProperty(ref _allowManualResize, value)) QueueSave(); } }
+    public bool AllowManualResize
+    {
+        get => _allowManualResize;
+        set
+        {
+            if (!SetProperty(ref _allowManualResize, value)) return;
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+            QueueSave();
+        }
+    }
+
+    private bool _isOverlayResizeModeActive;
+    public bool IsOverlayResizeModeActive
+    {
+        get => _isOverlayResizeModeActive;
+        private set
+        {
+            if (!SetProperty(ref _isOverlayResizeModeActive, value)) return;
+            OnPropertyChanged(nameof(ResizeOverlayButtonText));
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+        }
+    }
+
+    public string ResizeOverlayButtonText => IsOverlayResizeModeActive ? "Done Resizing Overlay" : "Resize Overlay Now";
+    public bool CanToggleOverlayResizeMode => IsOverlayResizeModeActive
+        || (AllowManualResize && !ClickThrough && !FullscreenOverlayMode && !ObsFixedWindowMode);
 
     private bool _snapToEdges = true;
     public bool SnapToEdges { get => _snapToEdges; set { if (SetProperty(ref _snapToEdges, value)) QueueSave(); } }
@@ -1678,6 +1785,8 @@ public partial class SettingsViewModel : BaseViewModel
     public ICommand SetOverlayWidthPresetCommand { get; }
     public ICommand SetOverlayHeightPresetCommand { get; }
     public ICommand MatchScreenHeightCommand { get; }
+    public ICommand ToggleOverlayResizeModeCommand { get; }
+    public ICommand DisableReduceMotionCommand { get; }
     public ICommand OpenWindowsNotificationsSettingsCommand { get; }
     public ICommand AddHighlightKeywordCommand { get; }
     public ICommand RemoveHighlightKeywordCommand { get; }
@@ -1805,6 +1914,12 @@ public partial class SettingsViewModel : BaseViewModel
         SetOverlayWidthPresetCommand = new RelayCommand(SetOverlayWidthPreset);
         SetOverlayHeightPresetCommand = new RelayCommand(SetOverlayHeightPreset);
         MatchScreenHeightCommand = new RelayCommand(_ => AutoFitMonitorHeight = true);
+        ToggleOverlayResizeModeCommand = new RelayCommand(_ =>
+        {
+            FlushPendingSaveIfNeeded();
+            _toggleOverlayResizeModeAction?.Invoke();
+        });
+        DisableReduceMotionCommand = new RelayCommand(_ => RespectReduceMotion = false);
         OpenWindowsNotificationsSettingsCommand = new RelayCommand(_ => OpenWindowsNotificationsSettings());
         AddHighlightKeywordCommand = new RelayCommand(_ => AddHighlightKeyword());
         RemoveHighlightKeywordCommand = new RelayCommand(RemoveHighlightKeyword);
@@ -1872,6 +1987,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private Action? _refreshSettingsWindowShellAction;
     private Action<bool>? _setSettingsWindowBulkApplyStateAction;
+    private Action? _toggleOverlayResizeModeAction;
 
     public void ConfigureRefreshSettingsWindow(Action? refreshSettingsWindowShellAction)
     {
@@ -1881,6 +1997,16 @@ public partial class SettingsViewModel : BaseViewModel
     public void ConfigureSettingsWindowBulkApplyState(Action<bool>? setSettingsWindowBulkApplyStateAction)
     {
         _setSettingsWindowBulkApplyStateAction = setSettingsWindowBulkApplyStateAction;
+    }
+
+    public void ConfigureToggleOverlayResizeMode(Action? toggleOverlayResizeModeAction)
+    {
+        _toggleOverlayResizeModeAction = toggleOverlayResizeModeAction;
+    }
+
+    public void UpdateOverlayResizeModeState(bool isActive)
+    {
+        IsOverlayResizeModeActive = isActive;
     }
 
     public void UpdateNotificationAccessStatus(bool isAccessGranted, string? listenerMode, string? statusMessage)
@@ -2015,6 +2141,7 @@ public partial class SettingsViewModel : BaseViewModel
         {
             _clickThrough = s.ClickThrough;
             OnPropertyChanged(nameof(ClickThrough));
+            OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
         }
 
         if (_alwaysOnTop != s.AlwaysOnTop)
@@ -2237,6 +2364,8 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(PreviewAccentBorderThickness));
         OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
         OnPropertyChanged(nameof(OverlayHeightSliderLabel));
+        OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
+        OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
     }
 
     private void QueueSave()
