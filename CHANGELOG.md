@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [v1.1.10.38] - 2026-11-27
+
 ### Security
 - **Milestone 20: Reliability, HiDPI, Highlight Accuracy, UI/UX Polish & Multi-Agent Sync**
 - Hardened `IconService.GetOrCreateCustomIcon` to validate managed-directory confinement BEFORE calling `File.Exists`, removing the external file-existence probe oracle, and bounded both icon caches

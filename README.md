@@ -481,6 +481,12 @@ While extensively tested, this software hooks into Windows UI Automation and not
 <details>
 <summary><strong>Release Notes</strong></summary>
 
+### Release v1.1.10.38
+- **Fixed Size overlay zone & auto-fit notification count:** Drag any edge or corner of the overlay to define an exact `Width × Height` zone (vertical/corner drags lock into `Fixed Size` with no snap-back and a live `W × H px · ~N cards` readout). Empty interior space natively passes clicks straight through to apps and the desktop underneath, while notification cards, the idle placeholder, and the thin 5px perimeter grips remain interactive. With `Auto-Adjust Count to Fit Height` enabled, Notifications Pro measures real rendered card heights so cards are never clipped in half (choose `Replace Oldest` or `Count Overflow`).
+- **Upgraded overlay controls & themed menus:** Added `Ctrl + Mouse Wheel` proportional card scaling, an upgraded WCAG contrast-checked right-click context menu (`Pause/Resume`, `Overlay Size`, `Card Size`, `Position` corners, `Send Test Notification`, `Click-Through Mode`, `Open Settings...`), smooth Win32 `WM_MOVING` edge snapping, and mixed-DPI / negative-coordinate multi-monitor drag fixes.
+- **Faster toast suppression & cleaner Notification Access UI:** WinRT suppression now fetches and removes toasts synchronously on arrival to minimize flashing, Accessibility mode performs best-effort dismissal, and `Settings → System → Notification Access` features a streamlined status card with collapsible diagnostics and a Windows Do Not Disturb shortcut.
+- **Reliability, HiDPI, highlight & UI/UX upgrades (Milestone 20):** Added single-instance CLI forwarding (`Mutex` + user-scoped named pipe), dedicated hidden-window `HotkeyManager`, per-monitor DPI scaling (`DpiCoordinateHelper`), word-bounded/wildcard `App Filter` matching, `BreakThroughDnd` highlight rules, `Accent Side Only` border fix, Hover-to-Pause remaining-time preservation, OBS Fixed Window width/height protection, Search-safe auto-fit, external tray/overlay toggle sync, debounced save flush on close/quit, atomic `settings.json` writes, and a Buy Me a Coffee support card in the Help tab.
+
 ### Release v1.1.10.37
 - Fixed overlay mouse-wheel scrolling so overflowing notification stacks can now be scrolled while the pointer is over the cards themselves instead of only via scrollbar dragging.
 - Added focused wheel-scrolling regression coverage and reran the project-level build/test verification pass.

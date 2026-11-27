@@ -2,10 +2,10 @@
 
 ## Active Handoff
 
-- **Current Version:** `1.1.10.37` (release bump held until Milestone 20 manual testing passes)
-- **Active Focus:** Milestone 20 implemented — **Phase 6: Awaiting User Manual Testing** before cutting/signing MSIX release (Phase 7)
-- **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1`
-- **Release Gate:** Do not bump version numbers, add README Release Notes, promote CHANGELOG headers, or cut/sign an MSIX release until the maintainer completes manual testing and explicitly approves Phase 7.
+- **Current Version:** `1.1.10.38` (local signed test MSIX build — held strictly local, NOT pushed or published publicly until maintainer sign-off)
+- **Active Focus:** Milestone 20 packaged as local test MSIX `v1.1.10.38` for on-machine verification before any public push/release
+- **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1 -CheckReleaseNotes`
+- **Release Gate:** Do not `git push` or publish publicly until the maintainer finishes testing the local installed MSIX and explicitly approves going public.
 
 ## Milestones
 
@@ -519,8 +519,9 @@ Post-redesign process guardrails:
 - [x] First-run & overlay usability pass: fast single-item WinRT toast suppression + best-effort Accessibility post-read dismissal + redesigned Notification Access status card & tray submenu + Windows Do Not Disturb shortcut; screen-aware `AutoFitMonitorHeight` default & `380px` default width; direct hover edge/corner overlay resizing (`Width` & `MaxHeight`) preserving `SizeToContent="Height"` + `Ctrl + Mouse Wheel` & right-click proportional card scaling (`OverlayCardScaleHelper`).
 - [x] Fixed overlay zone & automatic card-count fit: `OverlayHeightMode` (`Auto-Fit Content` / `Fixed Size` with no snap-back on vertical drag + empty-interior click pass-through + dashed idle frame + bottom-anchored alignment), `AutoFitNotificationCount` + `FitOverflowMode` (`Replace Oldest` / `Count Overflow`) measuring real rendered card heights (`OverlayFitCalculator` + `QueueManager.EnforceMeasuredFitLimit`), live `~N cards` drag HUD, and upgraded overlay right-click menu.
 - [x] Pre-release fault scan & hardening: fixed `RunMeasuredFitPass` shrinking-viewport/search-trim bug, `SettingsViewModel` external-toggle sync + debounced flush on close/quit + Apps/Sounds refresh on load/reset/Undo/Redo + real-theme schedule picker, `ObsFixedWindowMode` width/height/resize-handle protection, closed `OverlayViewModel` recovery, `NotificationListener` generation guards + hook-leak protection, Focus Mode manual-resume cleanup, cancelled SAPI completion guard, `SingleLineMaxLines` clamp parity, themed `Target Monitor` dropdown, Buy Me a Coffee support card in Help tab, and full documentation sync (`README.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `SECURITY.md`, `CONTRIBUTING.md`, `REPO_MAP.md`, Help tab).
-- [x] Automated verification passed: `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj` (311/311 passing), and `scripts/check-repo-sync.ps1` (PASS).
-- [ ] Phase 6–7: Local test MSIX build/install (after user sign-off), manual testing on packaged build, and public release only when explicitly approved.
+- [x] Automated verification passed: `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj` (311/311 passing), and `scripts/check-repo-sync.ps1 -CheckReleaseNotes` (PASS).
+- [ ] Local test MSIX `v1.1.10.38` built/packed (`AppPackages\NotificationsPro.msix`); awaiting local signing certificate (`CN=LiamWytcherley`) to sign and install on maintainer machine (kept strictly local — no remote push or public release).
+- [ ] Public release sign-off: publish/push only after maintainer confirms packaged MSIX testing passes.
 
 ## Current Focus
 - [x] Overlay mouse-wheel scrolling fix: routed wheel input into the overlay scroll viewer even when the card stack is still treated as draggable caption chrome, added focused wheel-delta regression coverage, and rebuilt plus reinstalled a local packaged review build for testing.
