@@ -3,7 +3,7 @@
 ## Active Handoff
 
 - **Current Version:** `1.1.10.38` (local unpacked test build registered via `AppxManifest.xml` + `AppPackages\NotificationsPro.msix` — held strictly local, NOT pushed or published publicly until maintainer sign-off)
-- **Active Focus:** Local `v1.1.10.38` rebuilt and updated with animation fixes (smooth fade vs `Bounce`/`Elastic` motion + Reduce Motion transparency/auto-release), explicit toggleable `Resize Overlay` mode (hiding all resizer/dashed chrome during normal idle and active use), and fast `150 ms` WinRT / `120 ms` Accessibility toast suppression — awaiting maintainer re-test before signing and public push/release
+- **Active Focus:** Local `v1.1.10.38` rebuilt and updated with animation fixes (smooth fade vs `Bounce`/`Elastic` motion + Reduce Motion transparency/auto-release), explicit toggleable `Resize Overlay` mode (hiding all resizer/dashed chrome during normal idle and active use), scrollable-by-default overflow + Auto-Fit scrollbar conflict/drag-capture fixes, and fast `150 ms` WinRT / `120 ms` Accessibility toast suppression — awaiting maintainer re-test before signing and public push/release
 - **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1 -CheckReleaseNotes`
 - **Release Gate:** Do not `git push` or publish publicly until the maintainer finishes testing the local installed MSIX and explicitly approves going public.
 
