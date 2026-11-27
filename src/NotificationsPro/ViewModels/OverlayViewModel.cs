@@ -360,7 +360,7 @@ public class OverlayViewModel : BaseViewModel
 
     public bool IsFixedHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode) && !FullscreenOverlayMode && !ObsFixedWindowMode;
 
-    private bool _autoFitNotificationCount = true;
+    private bool _autoFitNotificationCount;
     public bool AutoFitNotificationCount
     {
         get => _autoFitNotificationCount;
@@ -368,6 +368,20 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _autoFitNotificationCount, value)) return;
             OnPropertyChanged(nameof(IdleHintText));
+            OnPropertyChanged(nameof(ScrollbarVisibility));
+            OnPropertyChanged(nameof(OverlayContentMargin));
+        }
+    }
+
+    private bool _replaceMode;
+    public bool ReplaceMode
+    {
+        get => _replaceMode;
+        set
+        {
+            if (!SetProperty(ref _replaceMode, value)) return;
+            OnPropertyChanged(nameof(ScrollbarVisibility));
+            OnPropertyChanged(nameof(OverlayContentMargin));
         }
     }
 
@@ -526,8 +540,15 @@ public class OverlayViewModel : BaseViewModel
         }
     }
 
+    private bool IsMeasuredAutoFitActive =>
+        AutoFitNotificationCount
+        && !FullscreenOverlayMode
+        && !ReplaceMode
+        && string.IsNullOrWhiteSpace(SearchText)
+        && _queueManager.VisibleNotifications.Count > 1;
+
     public System.Windows.Controls.ScrollBarVisibility ScrollbarVisibility =>
-        OverlayScrollbarVisible && _hasScrollableOverflow
+        OverlayScrollbarVisible && _hasScrollableOverflow && !IsMeasuredAutoFitActive
             ? System.Windows.Controls.ScrollBarVisibility.Visible
             : System.Windows.Controls.ScrollBarVisibility.Hidden;
     public Thickness OverlayScrollbarPaddingThickness => new(OverlayScrollbarPadding);
@@ -751,6 +772,8 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _fullscreenOverlayMode, value)) return;
             SyncResizeModeAvailability();
+            OnPropertyChanged(nameof(ScrollbarVisibility));
+            OnPropertyChanged(nameof(OverlayContentMargin));
         }
     }
 
@@ -769,6 +792,8 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _searchText, value)) return;
             _notificationsView?.Refresh();
+            OnPropertyChanged(nameof(ScrollbarVisibility));
+            OnPropertyChanged(nameof(OverlayContentMargin));
         }
     }
 
@@ -978,6 +1003,7 @@ public class OverlayViewModel : BaseViewModel
         AutoFitMonitorHeight = s.AutoFitMonitorHeight;
         OverlayHeightMode = s.OverlayHeightMode;
         AutoFitNotificationCount = s.AutoFitNotificationCount;
+        ReplaceMode = s.ReplaceMode;
         FitOverflowMode = s.FitOverflowMode;
         AllowManualResize = s.AllowManualResize;
         ClickThrough = s.ClickThrough;
@@ -1065,6 +1091,8 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(FixedIdleFrameVisibility));
         if (isEmpty)
             SetScrollableOverflow(false);
+        OnPropertyChanged(nameof(ScrollbarVisibility));
+        OnPropertyChanged(nameof(OverlayContentMargin));
     }
 
     private static Duration DurationFor(double ms)

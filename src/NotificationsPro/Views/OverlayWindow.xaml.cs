@@ -561,6 +561,7 @@ public partial class OverlayWindow : Window
 
         var hasScrollableOverflow = NotificationScrollViewer.ScrollableHeight > 0.5;
         vm.SetScrollableOverflow(hasScrollableOverflow);
+        UpdateContentVerticalAlignment(_settingsManager.Settings);
     }
 
     private void SyncVisibleHighlightAnimations()
@@ -614,7 +615,9 @@ public partial class OverlayWindow : Window
 
     private void UpdateContentVerticalAlignment(AppSettings settings)
     {
-        var shouldAlignBottom = !settings.FullscreenOverlayMode
+        var hasScrollableOverflow = NotificationScrollViewer.ScrollableHeight > 0.5;
+        var shouldAlignBottom = !hasScrollableOverflow
+            && !settings.FullscreenOverlayMode
             && !settings.ObsFixedWindowMode
             && OverlayHeightModeHelper.IsFixed(settings.OverlayHeightMode)
             && _anchorToBottomEdge;
@@ -626,6 +629,7 @@ public partial class OverlayWindow : Window
 
     private void OnVisibleNotificationsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateScrollbarOverflowState));
         if (e.Action == NotifyCollectionChangedAction.Add || e.Action == NotifyCollectionChangedAction.Reset)
             ScheduleMeasuredFitPass();
     }
@@ -1573,7 +1577,7 @@ public partial class OverlayWindow : Window
         return false;
     }
 
-    private bool TryHandleOverlayMouseWheel(System.Windows.Point point, int wheelDelta)
+    internal bool TryHandleOverlayMouseWheel(System.Windows.Point point, int wheelDelta)
     {
         if (wheelDelta == 0)
             return false;
@@ -1662,7 +1666,7 @@ public partial class OverlayWindow : Window
         updated.LastManualOverlayWidth = defaultWidth;
         updated.OverlayHeightMode = OverlayHeightModeHelper.Auto;
         updated.AutoFitMonitorHeight = true;
-        updated.AutoFitNotificationCount = true;
+        updated.AutoFitNotificationCount = false;
         if (workArea.Height > 0)
             updated.OverlayMaxHeight = Math.Clamp(Math.Round(workArea.Height), 200, 4320);
 
@@ -2061,30 +2065,30 @@ public partial class OverlayWindow : Window
 
         overlaySizeMenu.Items.Add(new Separator());
 
-        var autoFitCountItem = new MenuItem
+        var scrollOverflowItem = new MenuItem
         {
-            Header = "Auto-Adjust Count to Fit Height",
-            IsChecked = settings.AutoFitNotificationCount,
-            ToolTip = "Automatically display only as many complete notifications as fit inside the overlay height (no half-cut cards)."
+            Header = "When Full: Scroll (Keep & Scrollbar)",
+            IsChecked = !settings.AutoFitNotificationCount,
+            ToolTip = "Keep up to Retained Notifications inside the overlay height and scroll through them with the scrollbar or mouse wheel."
         };
-        autoFitCountItem.Click += (_, _) => ToggleAutoFitNotificationCountFromOverlay();
-        overlaySizeMenu.Items.Add(autoFitCountItem);
+        scrollOverflowItem.Click += (_, _) => SetScrollableOverflowModeFromOverlay();
+        overlaySizeMenu.Items.Add(scrollOverflowItem);
 
         var isRollOldest = OverlayHeightModeHelper.IsRollOldest(settings.FitOverflowMode);
         var rollOldestItem = new MenuItem
         {
-            Header = "When Full: Replace Oldest",
-            IsChecked = isRollOldest,
-            IsEnabled = settings.AutoFitNotificationCount
+            Header = "When Full: Auto-Fit (Replace Oldest)",
+            IsChecked = settings.AutoFitNotificationCount && isRollOldest,
+            ToolTip = "Display only as many complete notifications as fit inside the overlay height without scrolling; newest replaces oldest."
         };
         rollOldestItem.Click += (_, _) => SetFitOverflowModeFromOverlay(OverlayHeightModeHelper.RollOldest);
         overlaySizeMenu.Items.Add(rollOldestItem);
 
         var countOverflowItem = new MenuItem
         {
-            Header = "When Full: Show \"+N not shown\"",
-            IsChecked = !isRollOldest,
-            IsEnabled = settings.AutoFitNotificationCount
+            Header = "When Full: Auto-Fit (Show \"+N not shown\")",
+            IsChecked = settings.AutoFitNotificationCount && !isRollOldest,
+            ToolTip = "Display only as many complete notifications as fit inside the overlay height without scrolling; extras increment +N not shown."
         };
         countOverflowItem.Click += (_, _) => SetFitOverflowModeFromOverlay(OverlayHeightModeHelper.CountOverflow);
         overlaySizeMenu.Items.Add(countOverflowItem);
@@ -2215,21 +2219,23 @@ public partial class OverlayWindow : Window
         ShowOverlayHud(OverlayHeightModeHelper.IsFixed(normalized) ? "Height Mode: Fixed Size" : "Height Mode: Auto-Fit Content");
     }
 
-    private void ToggleAutoFitNotificationCountFromOverlay()
+    private void SetScrollableOverflowModeFromOverlay()
     {
         var updated = _settingsManager.Settings.Clone();
-        updated.AutoFitNotificationCount = !updated.AutoFitNotificationCount;
+        updated.AutoFitNotificationCount = false;
+        updated.OverlayScrollbarVisible = true;
         _settingsManager.Apply(updated);
-        ShowOverlayHud(updated.AutoFitNotificationCount ? "Count: Auto-Fit to Height" : "Count: Manual Max (Scroll)");
+        ShowOverlayHud("When Full: Scrollable Stack");
     }
 
     private void SetFitOverflowModeFromOverlay(string mode)
     {
         var normalized = OverlayHeightModeHelper.NormalizeFitOverflowMode(mode);
         var updated = _settingsManager.Settings.Clone();
+        updated.AutoFitNotificationCount = true;
         updated.FitOverflowMode = normalized;
         _settingsManager.Apply(updated);
-        ShowOverlayHud($"When Full: {normalized}");
+        ShowOverlayHud($"When Full: Auto-Fit ({normalized})");
     }
 
     private void SnapOverlayToCornerFromMenu(string corner)
@@ -2330,8 +2336,12 @@ public partial class OverlayWindow : Window
 
     private void OnHoverCheckTick(object? sender, EventArgs e)
     {
-        if (_isDirectResizing || _activeContextMenu?.IsOpen == true)
+        if (_isDirectResizing
+            || _activeContextMenu?.IsOpen == true
+            || System.Windows.Input.Mouse.Captured != null)
+        {
             return;
+        }
 
         bool isCursorInside;
         try
@@ -2344,7 +2354,7 @@ public partial class OverlayWindow : Window
 
                 // In Fixed Size mode (without Resize Mode / chroma key / fullscreen / OBS fixed), empty interior
                 // space is natively click-through (alpha = 0). End hover once the pointer moves off rendered cards
-                // so notifications keep expiring normally while the user works in apps underneath.
+                // (or the active scrollbar column) so notifications keep expiring normally while working underneath.
                 var settings = _settingsManager.Settings;
                 if (isCursorInside
                     && !IsResizeModeActive
@@ -2353,7 +2363,10 @@ public partial class OverlayWindow : Window
                     && !settings.FullscreenOverlayMode
                     && !settings.ObsFixedWindowMode)
                 {
-                    isCursorInside = IsHitOnRenderedOverlayElement(localPoint);
+                    var onScrollbarColumn = DataContext is OverlayViewModel scrollVm
+                        && scrollVm.ScrollbarVisibility == System.Windows.Controls.ScrollBarVisibility.Visible
+                        && localPoint.X >= ActualWidth - (scrollVm.OuterMargin + scrollVm.OverlayScrollbarWidth + scrollVm.OverlayScrollbarContentGap + 6);
+                    isCursorInside = onScrollbarColumn || IsHitOnRenderedOverlayElement(localPoint);
                 }
             }
             else
@@ -2542,8 +2555,13 @@ public partial class OverlayWindow : Window
         return unchecked((short)((wParam.ToInt64() >> 16) & 0xFFFF));
     }
 
+    private static double GetVerticalOuterMargin(AppSettings settings)
+        => Math.Max(OuterContentMargin, Math.Max(0, settings.OuterMargin) * 2);
+
     private void ApplyEffectiveMaxHeight(AppSettings settings)
     {
+        var verticalOuterMargin = GetVerticalOuterMargin(settings);
+
         if (settings.FullscreenOverlayMode)
         {
             var monitorBounds = GetMonitorBoundsForIndex(settings.SelectedMonitorIndex);
@@ -2559,7 +2577,7 @@ public partial class OverlayWindow : Window
         if (settings.ObsFixedWindowMode)
         {
             var obsHeight = Math.Clamp(settings.ObsFixedHeight, 200, 4320);
-            var obsScrollMax = Math.Max(120, obsHeight - OuterContentMargin);
+            var obsScrollMax = Math.Max(120, obsHeight - verticalOuterMargin);
             if (Math.Abs(MaxHeight - obsHeight) > 0.5)
                 MaxHeight = obsHeight;
 
@@ -2573,7 +2591,7 @@ public partial class OverlayWindow : Window
         var effectiveMax = settings.AutoFitMonitorHeight
             ? screenMax
             : Math.Min(Math.Max(200, settings.OverlayMaxHeight), screenMax);
-        var scrollViewerMax = Math.Max(120, effectiveMax - OuterContentMargin);
+        var scrollViewerMax = Math.Max(120, effectiveMax - verticalOuterMargin);
 
         if (Math.Abs(MaxHeight - effectiveMax) > 0.5)
             MaxHeight = effectiveMax;

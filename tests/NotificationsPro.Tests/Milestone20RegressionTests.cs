@@ -580,7 +580,7 @@ public class Milestone20RegressionTests : IDisposable
             var vm = new SettingsViewModel(settingsManager, queueManager, profileManager);
 
             vm.OverlayHeightMode = OverlayHeightModeHelper.Fixed;
-            vm.AutoFitNotificationCount = false;
+            vm.AutoFitNotificationCount = true;
             vm.FitOverflowMode = OverlayHeightModeHelper.CountOverflow;
             Assert.True(vm.IsFixedOverlayHeightMode);
             Assert.Equal("Overlay Height", vm.OverlayHeightSliderLabel);
@@ -591,7 +591,7 @@ public class Milestone20RegressionTests : IDisposable
             var loadedProfile = profileManager.LoadProfile("FixedBox");
             Assert.NotNull(loadedProfile);
             Assert.Equal(OverlayHeightModeHelper.Fixed, loadedProfile!.OverlayHeightMode);
-            Assert.False(loadedProfile.AutoFitNotificationCount);
+            Assert.True(loadedProfile.AutoFitNotificationCount);
             Assert.Equal(OverlayHeightModeHelper.CountOverflow, loadedProfile.FitOverflowMode);
 
             var exportPath = Path.Combine(_tempDir, "export.json");
@@ -599,7 +599,7 @@ public class Milestone20RegressionTests : IDisposable
             var imported = ThemeManager.ImportSettings(exportPath);
             Assert.NotNull(imported);
             Assert.Equal(OverlayHeightModeHelper.Fixed, imported!.OverlayHeightMode);
-            Assert.False(imported.AutoFitNotificationCount);
+            Assert.True(imported.AutoFitNotificationCount);
             Assert.Equal(OverlayHeightModeHelper.CountOverflow, imported.FitOverflowMode);
         });
     }
@@ -1035,6 +1035,90 @@ public class Milestone20RegressionTests : IDisposable
             finally
             {
                 vm.Cleanup();
+            }
+        });
+    }
+
+    [Fact]
+    public void OverlayWindow_ScrollbarOverflow_StaysVisibleAndScrollableInScrollMode_AndDoesNotFlashInAutoFitMode()
+    {
+        StaThreadTestHelper.Run(() =>
+        {
+            var settingsManager = new SettingsManager(_tempDir);
+            settingsManager.Load();
+            settingsManager.Settings.OverlayHeightMode = OverlayHeightModeHelper.Fixed;
+            settingsManager.Settings.AutoFitMonitorHeight = false;
+            settingsManager.Settings.OverlayWidth = 380;
+            settingsManager.Settings.OverlayMaxHeight = 240;
+            settingsManager.Settings.OverlayScrollbarVisible = true;
+            settingsManager.Settings.AutoFitNotificationCount = false;
+            settingsManager.Settings.AnimationsEnabled = false;
+            settingsManager.Settings.PersistentNotifications = true;
+            settingsManager.Settings.MaxVisibleNotifications = 20;
+            settingsManager.Settings.OverlayLeft = 40;
+            settingsManager.Settings.OverlayTop = 40;
+
+            var queue = new QueueManager(settingsManager);
+            for (var i = 1; i <= 6; i++)
+                queue.AddNotification("Slack", $"Message {i}", $"Overflow body line for notification {i}.");
+
+            var vm = new OverlayViewModel(queue, settingsManager);
+            var window = new OverlayWindow(vm, settingsManager) { ShowActivated = false };
+
+            try
+            {
+                window.Show();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+                    () => { },
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+                window.UpdateLayout();
+
+                // 1. In Scrollable Stack mode (AutoFitNotificationCount == false), all 6 cards remain retained,
+                // the scrollbar becomes and STAYS visible, and mouse-wheel scrolling moves VerticalOffset cleanly.
+                var scrollViewer = Assert.IsType<ScrollViewer>(window.FindName("NotificationScrollViewer"));
+                Assert.Equal(6, queue.VisibleNotifications.Count);
+                Assert.True(scrollViewer.ScrollableHeight > 20, $"Expected scrollable overflow > 20px, got {scrollViewer.ScrollableHeight:0.0}px.");
+                Assert.Equal(ScrollBarVisibility.Visible, vm.ScrollbarVisibility);
+
+                var cardPoint = new Point(window.ActualWidth / 2.0, 60);
+                var scrolled = window.TryHandleOverlayMouseWheel(cardPoint, -120);
+                Assert.True(scrolled);
+                window.UpdateLayout();
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+                    () => { },
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+                Assert.True(scrollViewer.VerticalOffset > 0, $"Expected VerticalOffset > 0 after wheel scroll, got {scrollViewer.VerticalOffset:0.0}.");
+                Assert.Equal(ScrollBarVisibility.Visible, vm.ScrollbarVisibility);
+
+                // 2. Switching to Auto-Fit Count mode trims overflowing cards cleanly and keeps the scrollbar hidden (no flicker).
+                var autoFit = settingsManager.Settings.Clone();
+                autoFit.AutoFitNotificationCount = true;
+                autoFit.FitOverflowMode = OverlayHeightModeHelper.RollOldest;
+                settingsManager.Apply(autoFit);
+                System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(
+                    () => { },
+                    System.Windows.Threading.DispatcherPriority.Loaded);
+                window.UpdateLayout();
+
+                Assert.True(queue.VisibleNotifications.Count < 6);
+                Assert.Equal(ScrollBarVisibility.Hidden, vm.ScrollbarVisibility);
+
+                // 3. SettingsViewModel detects when both Show Scrollbar and Auto-Fit are active,
+                // and enabling Show Scrollbar or clicking Switch to Scrollable Stack disables Auto-Fit cleanly.
+                var svm = new SettingsViewModel(settingsManager, queue);
+                Assert.True(svm.IsScrollbarSuppressedByAutoFit);
+                svm.DisableAutoFitForScrollingCommand.Execute(null);
+                Assert.False(svm.AutoFitNotificationCount);
+                Assert.False(svm.IsScrollbarSuppressedByAutoFit);
+
+                svm.AutoFitNotificationCount = true;
+                svm.OverlayScrollbarVisible = false;
+                svm.OverlayScrollbarVisible = true;
+                Assert.False(svm.AutoFitNotificationCount);
+            }
+            finally
+            {
+                window.Close();
             }
         });
     }

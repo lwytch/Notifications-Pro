@@ -1164,8 +1164,29 @@
                             <ToggleButton DockPanel.Dock="Right" HorizontalAlignment="Right"
                                           Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding OverlayScrollbarVisible}"
-                                          ToolTip="Show or hide the styled overlay scrollbar. When enabled, it appears only when the retained cards overflow the overlay height, and it stays hidden while the waiting placeholder is showing."/>
+                                          ToolTip="Show or hide the styled overlay scrollbar when retained notifications exceed the overlay height. Turning this on automatically switches off Auto-Adjust Count to Fit Height so overflowing notifications stay scrollable."/>
                         </DockPanel>
+
+                        <Border Margin="0,0,0,10"
+                                Padding="10,8"
+                                CornerRadius="6"
+                                Background="{DynamicResource SurfaceLightBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding IsScrollbarSuppressedByAutoFit, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Auto-Adjust Count to Fit Height (Layout) is currently on, which trims overflowing notifications instead of scrolling them."
+                                           Style="{StaticResource SettingDesc}"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,6"/>
+                                <Button Content="Switch to Scrollable Stack"
+                                        Style="{StaticResource InlineSecondaryButton}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding DisableAutoFitForScrollingCommand}"
+                                        ToolTip="Turns off Auto-Adjust Count to Fit Height so overflowing notifications stay retained and scrollable with the scrollbar."/>
+                            </StackPanel>
+                        </Border>
 
                         <TextBlock Text="Scrollbar Width" Style="{StaticResource SettingLabel}" ToolTip="Controls how wide the scrollbar appears in the overlay"/>
                         <DockPanel Margin="0,4,0,0">
@@ -2479,9 +2500,9 @@
                         <DockPanel Margin="0,4,0,8">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding AutoFitNotificationCount}"
-                                          ToolTip="Automatically adjusts how many notifications appear based on your overlay's real measured height so cards are never sliced in half. Turn off if you prefer a scrollable stack up to Max Visible Notifications."/>
+                                          ToolTip="Trims visible notifications to the exact count of whole cards that fit inside your overlay height without scrolling. Leave off to keep up to Retained Notifications and scroll overflowing cards with the scrollbar."/>
                             <TextBlock Text="Auto-Adjust Count to Fit Height" Style="{StaticResource SettingLabel}"
-                                       ToolTip="When enabled, your overlay height automatically controls how many complete notifications display at once (no half-cut cards)."/>
+                                       ToolTip="Optional no-scroll mode: trims notifications to fit the exact overlay height (no half-cut cards). Leave off to scroll overflowing notifications with the scrollbar."/>
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,8" Visibility="{Binding AutoFitNotificationCount, Converter={StaticResource BoolToVis}}">

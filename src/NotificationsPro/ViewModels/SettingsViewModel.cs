@@ -1633,12 +1633,19 @@ public partial class SettingsViewModel : BaseViewModel
     public bool IsFixedOverlayHeightMode => OverlayHeightModeHelper.IsFixed(_overlayHeightMode);
     public string OverlayHeightSliderLabel => IsFixedOverlayHeightMode ? "Overlay Height" : "Max Overlay Height";
 
-    private bool _autoFitNotificationCount = true;
+    private bool _autoFitNotificationCount;
     public bool AutoFitNotificationCount
     {
         get => _autoFitNotificationCount;
-        set { if (SetProperty(ref _autoFitNotificationCount, value)) QueueSave(); }
+        set
+        {
+            if (!SetProperty(ref _autoFitNotificationCount, value)) return;
+            OnPropertyChanged(nameof(IsScrollbarSuppressedByAutoFit));
+            QueueSave();
+        }
     }
+
+    public bool IsScrollbarSuppressedByAutoFit => OverlayScrollbarVisible && AutoFitNotificationCount;
 
     private string _fitOverflowMode = OverlayHeightModeHelper.RollOldest;
     public string FitOverflowMode
@@ -1691,7 +1698,22 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Overlay scrollbar (M9.5)
     private bool _overlayScrollbarVisible = true;
-    public bool OverlayScrollbarVisible { get => _overlayScrollbarVisible; set { if (SetProperty(ref _overlayScrollbarVisible, value)) QueueSave(); } }
+    public bool OverlayScrollbarVisible
+    {
+        get => _overlayScrollbarVisible;
+        set
+        {
+            if (!SetProperty(ref _overlayScrollbarVisible, value)) return;
+            // Enabling the scrollbar explicitly switches off Auto-Fit trimming so overflowing cards can scroll.
+            if (value && _autoFitNotificationCount)
+            {
+                _autoFitNotificationCount = false;
+                OnPropertyChanged(nameof(AutoFitNotificationCount));
+            }
+            OnPropertyChanged(nameof(IsScrollbarSuppressedByAutoFit));
+            QueueSave();
+        }
+    }
 
     private double _overlayScrollbarWidth = 8;
     public double OverlayScrollbarWidth { get => _overlayScrollbarWidth; set { if (SetProperty(ref _overlayScrollbarWidth, Math.Clamp(value, 4, 20))) QueueSave(); } }
@@ -1787,6 +1809,7 @@ public partial class SettingsViewModel : BaseViewModel
     public ICommand MatchScreenHeightCommand { get; }
     public ICommand ToggleOverlayResizeModeCommand { get; }
     public ICommand DisableReduceMotionCommand { get; }
+    public ICommand DisableAutoFitForScrollingCommand { get; }
     public ICommand OpenWindowsNotificationsSettingsCommand { get; }
     public ICommand AddHighlightKeywordCommand { get; }
     public ICommand RemoveHighlightKeywordCommand { get; }
@@ -1920,6 +1943,7 @@ public partial class SettingsViewModel : BaseViewModel
             _toggleOverlayResizeModeAction?.Invoke();
         });
         DisableReduceMotionCommand = new RelayCommand(_ => RespectReduceMotion = false);
+        DisableAutoFitForScrollingCommand = new RelayCommand(_ => AutoFitNotificationCount = false);
         OpenWindowsNotificationsSettingsCommand = new RelayCommand(_ => OpenWindowsNotificationsSettings());
         AddHighlightKeywordCommand = new RelayCommand(_ => AddHighlightKeyword());
         RemoveHighlightKeywordCommand = new RelayCommand(RemoveHighlightKeyword);
@@ -2109,6 +2133,7 @@ public partial class SettingsViewModel : BaseViewModel
         {
             _autoFitNotificationCount = s.AutoFitNotificationCount;
             OnPropertyChanged(nameof(AutoFitNotificationCount));
+            OnPropertyChanged(nameof(IsScrollbarSuppressedByAutoFit));
         }
 
         var normalizedOverflowMode = OverlayHeightModeHelper.NormalizeFitOverflowMode(s.FitOverflowMode);
@@ -2366,6 +2391,7 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(OverlayHeightSliderLabel));
         OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
         OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
+        OnPropertyChanged(nameof(IsScrollbarSuppressedByAutoFit));
     }
 
     private void QueueSave()

@@ -124,7 +124,7 @@
   "OverlayMaxHeight": 480,
   "AutoFitMonitorHeight": true,
   "OverlayHeightMode": "Auto-Fit Content",
-  "AutoFitNotificationCount": true,
+  "AutoFitNotificationCount": false,
   "FitOverflowMode": "Replace Oldest",
   "AllowManualResize": true,
   "MonitorIndex": 0,
