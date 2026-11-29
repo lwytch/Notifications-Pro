@@ -447,19 +447,11 @@ public class NotificationListener : IDisposable
         isIgnoredSelf = false;
         try
         {
-            var toastBinding = notification.Notification.Visual.GetBinding(
-                KnownNotificationBindings.ToastGeneric);
-            if (toastBinding == null) return null;
+            var rawTexts = ExtractWinRtRawTexts(notification.Notification.Visual);
+            if (rawTexts.Count == 0) return null;
 
-            var textElements = toastBinding.GetTextElements();
-            var texts = textElements
-                .Select(t => NormalizeText(t.Text))
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var appName = NormalizeText(notification.AppInfo?.DisplayInfo?.DisplayName ?? string.Empty);
-            var fields = BuildNotificationFields(texts, appName, assumeLeadingAppNameWhenUnknown: false);
+            var appName = NormalizeSingleLineText(notification.AppInfo?.DisplayInfo?.DisplayName ?? string.Empty);
+            var fields = BuildNotificationFields(rawTexts, appName, assumeLeadingAppNameWhenUnknown: false);
             if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
             {
                 isIgnoredSelf = true;
@@ -479,6 +471,39 @@ public class NotificationListener : IDisposable
         {
             return null;
         }
+    }
+
+    private static List<string> ExtractWinRtRawTexts(NotificationVisual? visual)
+    {
+        if (visual == null)
+            return new List<string>();
+
+        var bestTexts = new List<string>();
+        var genericBinding = visual.GetBinding(KnownNotificationBindings.ToastGeneric);
+        if (genericBinding != null)
+        {
+            bestTexts = genericBinding.GetTextElements()
+                .Select(t => t.Text ?? string.Empty)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+        }
+
+        // Fall back to other visual bindings (e.g. ToastText02 / ToastImageAndText02 / ToastText04)
+        // when ToastGeneric is absent or carries fewer text elements than another binding.
+        if (bestTexts.Count < 2 && visual.Bindings != null)
+        {
+            foreach (var binding in visual.Bindings)
+            {
+                var candidateTexts = binding.GetTextElements()
+                    .Select(t => t.Text ?? string.Empty)
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .ToList();
+                if (candidateTexts.Count > bestTexts.Count)
+                    bestTexts = candidateTexts;
+            }
+        }
+
+        return bestTexts;
     }
 
     private void TrimSeenIdsIfNeeded()
@@ -591,20 +616,44 @@ public class NotificationListener : IDisposable
             var element = AutomationElement.FromHandle(hwnd);
             if (element == null) return;
 
-            // When multiple toasts are stacked in the same host window they can appear as
-            // Pane/Group/ListItem containers depending on Windows build. Search these
-            // container types at several depths so simultaneous notifications (e.g. Reddit + X)
-            // are captured as separate cards.
-            var splitContainers = FindNotificationSplitContainers(element);
+            // When multiple toasts are stacked in the same host window they appear as distinct
+            // notification containers (each carrying its own title + body and collectively covering
+            // all toast text). Guard against splitting internal header/body/footer groups of a
+            // single Windows 11 toast, which would drop sibling body text or let ReplaceMode
+            // overwrite the card with a partial fragment.
+            var rootTexts = ExtractRawTextsFromAutomationElement(element);
+            var splitContainers = FindNotificationSplitContainers(element, rootTexts);
+            var allFields = new List<(string AppName, string Title, string Body)>();
             if (splitContainers.Count >= 2)
             {
                 foreach (var container in splitContainers)
-                    ExtractAndDispatchFromElement(container);
+                    allFields.AddRange(BuildAccessibilityFields(ExtractRawTextsFromAutomationElement(container)));
             }
             else
             {
-                ExtractAndDispatchFromElement(element);
+                allFields.AddRange(BuildAccessibilityFields(rootTexts));
             }
+
+            if (allFields.Count == 0)
+                return;
+
+            // Best-effort dismissal in accessibility mode when Suppress Toast Popups is enabled:
+            // dismiss once AFTER all text from the toast host is safely in RAM.
+            if (_settingsManager.Settings.SuppressToastPopups)
+                TryDismissAccessibilityToast(element);
+
+            _dispatcher.InvokeAsync(() =>
+            {
+                foreach (var fields in allFields)
+                {
+                    if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
+                        continue;
+
+                    _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
+                    _capturedCount++;
+                }
+                UpdateAccessibilityStatus();
+            });
         }
         catch
         {
@@ -613,39 +662,115 @@ public class NotificationListener : IDisposable
     }
 
     /// <summary>
-    /// Searches for notification container boundaries at depth 1 then depth 2/3.
-    /// Returns the list of split containers when ≥2 found, or an empty list when the
-    /// notification appears to be a single item.
+    /// Searches for stacked multi-toast container boundaries at depth 1 then depth 2/3.
+    /// Only splits when at least 2 sibling containers each look like a complete notification
+    /// (≥2 distinct text entries) AND together cover all relevant text in the host window,
+    /// preventing internal layout groups inside a single Windows 11 toast from dropping body text.
     /// </summary>
-    private static List<AutomationElement> FindNotificationSplitContainers(AutomationElement root)
+    private static List<AutomationElement> FindNotificationSplitContainers(
+        AutomationElement root,
+        IReadOnlyList<string> rootRawTexts)
     {
+        var listItemCondition = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem);
         var containerCondition = new OrCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Pane),
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Group),
-            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+            listItemCondition);
 
-        // Depth 1 — most common case
-        var depth1 = FilterContainersWithRelevantText(root.FindAll(TreeScope.Children, containerCondition));
-        if (depth1.Count >= 2)
-            return depth1;
+        // Prefer explicit ListItem toast entries first when multiple stacked toasts exist.
+        var listItems = TrySelectValidSplitContainers(root.FindAll(TreeScope.Descendants, listItemCondition), rootRawTexts);
+        if (listItems.Count >= 2)
+            return listItems;
 
+        // Depth 1 — most common stacked layout
+        var depth1Raw = root.FindAll(TreeScope.Children, containerCondition);
+        var depth1Split = TrySelectValidSplitContainers(depth1Raw, rootRawTexts);
+        if (depth1Split.Count >= 2)
+            return depth1Split;
+
+        var depth1WithText = FilterContainersWithRelevantText(depth1Raw);
         // Depth 2 — notifications nested inside a single intermediate pane
-        if (depth1.Count == 1)
+        if (depth1WithText.Count == 1)
         {
-            var depth2 = FilterContainersWithRelevantText(depth1[0].FindAll(TreeScope.Children, containerCondition));
-            if (depth2.Count >= 2)
-                return depth2;
+            var depth2Raw = depth1WithText[0].FindAll(TreeScope.Children, containerCondition);
+            var depth2Split = TrySelectValidSplitContainers(depth2Raw, rootRawTexts);
+            if (depth2Split.Count >= 2)
+                return depth2Split;
 
+            var depth2WithText = FilterContainersWithRelevantText(depth2Raw);
             // Depth 3 — one more level of nesting (seen on some Windows 11 builds)
-            if (depth2.Count == 1)
+            if (depth2WithText.Count == 1)
             {
-                var depth3 = FilterContainersWithRelevantText(depth2[0].FindAll(TreeScope.Children, containerCondition));
-                if (depth3.Count >= 2)
-                    return depth3;
+                var depth3Raw = depth2WithText[0].FindAll(TreeScope.Children, containerCondition);
+                var depth3Split = TrySelectValidSplitContainers(depth3Raw, rootRawTexts);
+                if (depth3Split.Count >= 2)
+                    return depth3Split;
             }
         }
 
         return new List<AutomationElement>();
+    }
+
+    private static List<AutomationElement> TrySelectValidSplitContainers(
+        AutomationElementCollection candidates,
+        IReadOnlyList<string> rootRawTexts)
+    {
+        var nonEmptyContainers = new List<AutomationElement>();
+        var containerTextSets = new List<IReadOnlyList<string>>();
+
+        foreach (AutomationElement candidate in candidates)
+        {
+            var texts = ExtractRawTextsFromAutomationElement(candidate);
+            if (texts.Count > 0)
+            {
+                nonEmptyContainers.Add(candidate);
+                containerTextSets.Add(texts);
+            }
+        }
+
+        return ShouldSplitContainerTexts(rootRawTexts, containerTextSets)
+            ? nonEmptyContainers
+            : new List<AutomationElement>();
+    }
+
+    internal static bool ShouldSplitContainerTexts(
+        IReadOnlyList<string> rootRawTexts,
+        IReadOnlyList<IReadOnlyList<string>> containerTextSets)
+    {
+        if (containerTextSets.Count < 2)
+            return false;
+
+        // Every split container must resemble a complete notification (at least 2 distinct
+        // non-ignored text entries, e.g. Title + Body or AppName + Title), not a single-label
+        // header/footer layout group inside one toast.
+        var coveredTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var set in containerTextSets)
+        {
+            var distinct = set
+                .Select(NormalizeSingleLineText)
+                .Where(t => !string.IsNullOrWhiteSpace(t) && !IsIgnoredUiAutomationText(t))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (distinct.Count < 2)
+                return false;
+
+            foreach (var text in distinct)
+                coveredTexts.Add(text);
+        }
+
+        // Splitting must not silently drop sibling body/title text that sits outside the child containers.
+        foreach (var rootText in rootRawTexts)
+        {
+            var normalized = NormalizeSingleLineText(rootText);
+            if (string.IsNullOrWhiteSpace(normalized) || IsIgnoredUiAutomationText(normalized))
+                continue;
+
+            if (!coveredTexts.Contains(normalized))
+                return false;
+        }
+
+        return true;
     }
 
     private static List<AutomationElement> FilterContainersWithRelevantText(AutomationElementCollection candidates)
@@ -661,6 +786,12 @@ public class NotificationListener : IDisposable
 
     private static bool HasRelevantTextDescendants(AutomationElement element)
     {
+        return ExtractRawTextsFromAutomationElement(element).Count > 0;
+    }
+
+    private static List<string> ExtractRawTextsFromAutomationElement(AutomationElement element)
+    {
+        var texts = new List<string>();
         try
         {
             var textCondition = new PropertyCondition(
@@ -668,9 +799,39 @@ public class NotificationListener : IDisposable
             var textElements = element.FindAll(TreeScope.Descendants, textCondition);
             foreach (AutomationElement textEl in textElements)
             {
-                var text = NormalizeText(textEl.Current.Name);
-                if (!string.IsNullOrWhiteSpace(text) && !IsIgnoredUiAutomationText(text))
-                    return true;
+                var raw = ReadAutomationElementText(textEl);
+                var singleLine = NormalizeSingleLineText(raw);
+                if (!string.IsNullOrWhiteSpace(singleLine) && !IsIgnoredUiAutomationText(singleLine))
+                    texts.Add(raw);
+            }
+
+            // Fallback for custom/rich toast bodies exposed via Document or Edit controls when
+            // standard ControlType.Text yielded fewer than 2 entries (e.g. title only).
+            if (texts.Count < 2)
+            {
+                var richTextCondition = new OrCondition(
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+                var richElements = element.FindAll(TreeScope.Descendants, richTextCondition);
+                foreach (AutomationElement richEl in richElements)
+                {
+                    var raw = ReadAutomationElementText(richEl);
+                    var singleLine = NormalizeSingleLineText(raw);
+                    if (!string.IsNullOrWhiteSpace(singleLine) && !IsIgnoredUiAutomationText(singleLine))
+                        texts.Add(raw);
+                }
+            }
+
+            // Last-resort fallback: if child elements only exposed 0-1 entries, inspect the container's
+            // own multi-line UIA Name (some Windows 11 toast hosts populate it with title + body).
+            if (texts.Count < 2)
+            {
+                var rootName = element.Current.Name ?? string.Empty;
+                var rootLines = SplitNormalizedLines(rootName)
+                    .Where(l => !IsIgnoredUiAutomationText(l))
+                    .ToList();
+                if (rootLines.Count > texts.Count)
+                    texts.AddRange(rootLines);
             }
         }
         catch
@@ -678,63 +839,60 @@ public class NotificationListener : IDisposable
             // Ignore stale/disposed accessibility elements.
         }
 
-        return false;
+        return texts;
     }
 
-    private void ExtractAndDispatchFromElement(AutomationElement element)
+    private static string ReadAutomationElementText(AutomationElement element)
     {
-        var textCondition = new PropertyCondition(
-            AutomationElement.ControlTypeProperty, ControlType.Text);
-        var textElements = element.FindAll(TreeScope.Descendants, textCondition);
-
-        var texts = new List<string>();
-        foreach (AutomationElement textEl in textElements)
+        try
         {
-            var text = NormalizeText(textEl.Current.Name);
-            if (!string.IsNullOrWhiteSpace(text) && !IsIgnoredUiAutomationText(text))
-                texts.Add(text);
+            var name = element.Current.Name;
+            if (!string.IsNullOrWhiteSpace(name))
+                return name;
+
+            if (element.TryGetCurrentPattern(ValuePattern.Pattern, out var valueObj)
+                && valueObj is ValuePattern valuePattern
+                && !string.IsNullOrWhiteSpace(valuePattern.Current.Value))
+            {
+                return valuePattern.Current.Value;
+            }
+
+            if (element.TryGetCurrentPattern(TextPattern.Pattern, out var textObj)
+                && textObj is TextPattern textPattern)
+            {
+                var docText = textPattern.DocumentRange?.GetText(-1);
+                if (!string.IsNullOrWhiteSpace(docText))
+                    return docText;
+            }
+        }
+        catch
+        {
+            // Ignore transient UIA property/pattern access failures.
         }
 
-        if (texts.Count == 0) return;
+        return string.Empty;
+    }
+
+    private static List<(string AppName, string Title, string Body)> BuildAccessibilityFields(IReadOnlyList<string> rawTexts)
+    {
+        var results = new List<(string AppName, string Title, string Body)>();
+        if (rawTexts.Count == 0)
+            return results;
 
         // Try to split merged browser notifications from a single accessibility host
         // (e.g., simultaneous Reddit + X toasts from Chrome).
-        var splitFields = SplitCombinedBrowserToasts(texts);
-        var fieldsToDispatch = new List<(string AppName, string Title, string Body)>();
-
+        var splitFields = SplitCombinedBrowserToasts(rawTexts);
         if (splitFields.Count >= 2)
         {
-            fieldsToDispatch.AddRange(splitFields);
-        }
-        else
-        {
-            var distinctTexts = texts.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var fields = BuildNotificationFields(distinctTexts, appName: string.Empty, assumeLeadingAppNameWhenUnknown: true);
-            if (!string.IsNullOrWhiteSpace(fields.Title) || !string.IsNullOrWhiteSpace(fields.Body))
-                fieldsToDispatch.Add(fields);
+            results.AddRange(splitFields);
+            return results;
         }
 
-        if (fieldsToDispatch.Count == 0)
-            return;
+        var fields = BuildNotificationFields(rawTexts, appName: string.Empty, assumeLeadingAppNameWhenUnknown: true);
+        if (!string.IsNullOrWhiteSpace(fields.Title) || !string.IsNullOrWhiteSpace(fields.Body))
+            results.Add(fields);
 
-        // Best-effort dismissal in accessibility mode when Suppress Toast Popups is enabled:
-        // Windows has already drawn the toast before UI Automation can read it, so invoking its
-        // Dismiss/Close button immediately after extraction shortens duplicate visibility.
-        if (_settingsManager.Settings.SuppressToastPopups)
-            TryDismissAccessibilityToast(element);
-
-        _dispatcher.InvokeAsync(() =>
-        {
-            foreach (var fields in fieldsToDispatch)
-            {
-                if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
-                    continue;
-
-                _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
-                _capturedCount++;
-            }
-            UpdateAccessibilityStatus();
-        });
+        return results;
     }
 
     private static void TryDismissAccessibilityToast(AutomationElement element)
@@ -958,6 +1116,9 @@ public class NotificationListener : IDisposable
     private string? _lastAccessibilityClassName;
 
     private static string NormalizeText(string value)
+        => NormalizeSingleLineText(value);
+
+    private static string NormalizeSingleLineText(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
         var normalized = value
@@ -966,6 +1127,26 @@ public class NotificationListener : IDisposable
             .Replace("\t", " ", StringComparison.Ordinal)
             .Trim();
         return normalized;
+    }
+
+    private static List<string> SplitNormalizedLines(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return new List<string>();
+
+        return value
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace("\r", "\n", StringComparison.Ordinal)
+            .Split('\n')
+            .Select(line => line.Replace("\t", " ", StringComparison.Ordinal).Trim())
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .ToList();
+    }
+
+    private static string NormalizeMultiLineText(string value)
+    {
+        var lines = SplitNormalizedLines(value);
+        return lines.Count == 0 ? string.Empty : string.Join("\n", lines);
     }
 
     private static bool IsIgnoredUiAutomationText(string text)
@@ -978,21 +1159,39 @@ public class NotificationListener : IDisposable
             || text.Equals("Do not disturb", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static (string AppName, string Title, string Body) BuildNotificationFields(
+    internal static (string AppName, string Title, string Body) BuildNotificationFields(
         IReadOnlyList<string> texts, string appName, bool assumeLeadingAppNameWhenUnknown)
     {
-        var normalizedAppName = NormalizeText(appName);
-        var parts = texts
-            .Select(NormalizeText)
-            .Where(t => !string.IsNullOrWhiteSpace(t))
-            .ToList();
+        var normalizedAppName = NormalizeSingleLineText(appName);
+        var parts = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var raw in texts)
+        {
+            var multiLine = NormalizeMultiLineText(raw);
+            if (string.IsNullOrWhiteSpace(multiLine))
+                continue;
+
+            var singleKey = NormalizeSingleLineText(multiLine);
+            if (seen.Add(singleKey))
+                parts.Add(multiLine);
+        }
 
         if (parts.Count == 0)
             return (normalizedAppName, string.Empty, string.Empty);
 
+        // If the entire notification arrived in a single multi-line text element (common for
+        // Electron/Chromium/scripted toasts), split lines so Title and Body are separated cleanly.
+        if (parts.Count == 1)
+        {
+            var singleElementLines = SplitNormalizedLines(parts[0]);
+            if (singleElementLines.Count >= 2)
+                parts = singleElementLines;
+        }
+
         if (!string.IsNullOrWhiteSpace(normalizedAppName)
             && parts.Count > 1
-            && parts[0].Equals(normalizedAppName, StringComparison.OrdinalIgnoreCase))
+            && NormalizeSingleLineText(parts[0]).Equals(normalizedAppName, StringComparison.OrdinalIgnoreCase))
         {
             parts.RemoveAt(0);
         }
@@ -1000,14 +1199,14 @@ public class NotificationListener : IDisposable
                  && assumeLeadingAppNameWhenUnknown
                  && parts.Count >= 3)
         {
-            normalizedAppName = parts[0];
+            normalizedAppName = NormalizeSingleLineText(parts[0]);
             parts.RemoveAt(0);
         }
 
         if (parts.Count == 0)
             return (normalizedAppName, string.Empty, string.Empty);
 
-        var title = parts[0];
+        var title = NormalizeSingleLineText(parts[0]);
         var body = parts.Count > 1
             ? string.Join("\n", parts.Skip(1))
             : string.Empty;
