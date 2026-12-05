@@ -32,13 +32,14 @@ Shared cross-cutting helpers include `DpiCoordinateHelper` (per-monitor DPI phys
 
 ## Settings Surface
 
-The current settings UI is organized into twelve sections:
+The current settings UI is organized into thirteen sections:
 
-- Appearance
-- Behavior
+- Appearance — card themes, content/display, stacked/banner styling and per-app tint
+- Overlay — independently styled optional idle placeholder, size/fit/resize and fullscreen backdrop
+- Behavior — timing, animations and window interaction
 - Filtering
 - Apps
-- Layout
+- Layout — monitor, position and snapping
 - Sounds
 - Streaming
 - Accessibility
@@ -72,7 +73,8 @@ Accessibility capture is no longer just a passive fallback for odd unpackaged ru
 
 The main overlay is rendered by `OverlayWindow` and `OverlayViewModel`, which handle:
 
-- Stacked cards and single-line banner mode
+- Stacked cards and single-line banners share field typography, card spacing and shape; banners add field-gap spacing and largest-field-aware wrapped height
+- Independently styled idle placeholders can be hidden; explicit resize mode temporarily reveals idle guidance without changing the saved visibility preference
 - `OverlayHeightMode` (`Auto-Fit Content` vs `Fixed Size` without snap-back on vertical/corner drags) and live `AutoFitNotificationCount` (`OverlayFitCalculator` + `QueueManager.EnforceMeasuredFitLimit` supporting `Replace Oldest` and `Count Overflow`)
 - Native OS-level `alpha = 0` empty-interior click-through (`OverlayContentGrid` / `NotificationScrollViewer` with `{x:Null}` background) paired with `#01` alpha perimeter resize grips (`ResizeThumbsLayer`) and card surfaces, plus `Ctrl + Mouse Wheel` card scaling (`OverlayCardScaleHelper`) and a WCAG contrast-checked overlay context menu
 - Grouping, timestamps, typography, scrollbars, live search filtering, and global click-through behavior
@@ -99,7 +101,7 @@ Notifications Pro does use bounded in-memory caches for local rendering assets s
 Persistent data lives under `%AppData%\NotificationsPro\`:
 
 - `settings.json` - app preferences, rule definitions, app-level overrides, and settings-window state
-- `themes\*.json` - named custom overlay themes
+- `themes\*.json` - named custom card themes
 - `profiles\*.json` - full `AppSettings` snapshots for profile save/load
 - `icons\` - managed user-provided icon files
 - `sounds\` - managed user-provided WAV files

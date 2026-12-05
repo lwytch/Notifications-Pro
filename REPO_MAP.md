@@ -75,14 +75,14 @@ This file is the quick orientation guide for AI agents and maintainers working i
 `Views/`
   WPF windows and templates.
   `OverlayWindow.xaml(.cs)`     — Notification rendering surface, DPI-aware monitor/fullscreen/hover bounds, card animations, hit-testing, and overlay interaction.
-  `SettingsWindow.xaml(.cs)`    — Multi-tab settings UI with `Alt+key` mnemonics, dynamic DWM title-bar theming, collapsible rule cards, placeholders, tooltips, and window/popup behavior.
+  `SettingsWindow.xaml(.cs)`    — Thirteen-tab settings UI (Appearance card/banner styling; Overlay idle/size/backdrop; Behavior interaction; Layout position) with `Alt+key` mnemonics, dynamic DWM title-bar theming, collapsible rule cards, placeholders, tooltips, and window/popup behavior.
 
   `Helpers/`
   Focused normalization, DPI, matching, and formatting helpers used across settings, rendering, and tests.
   Includes `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `OverlayFitCalculator`, `OverlayHeightModeHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `NotificationCaptureModeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `CardBackgroundModeHelper`, `CardBackgroundImageFitModeHelper`, `CardBackgroundImagePlacementHelper`, `ImageVerticalFocusHelper`, `NarrationRuleActionHelper`, `NarrationTriggerModeHelper`, `SpokenNotificationTextFormatter`, `TimestampTextFormatter`, `VoiceAccessTextFormatter`, `IconHelper`, `AppTintHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
 
 `Converters/`
-  WPF value converters for colors, icons, timestamps, one-line content, Voice Access labels, and card background image sources.
+  WPF value converters for colors, icons, timestamps, one-line content, Voice Access labels, and card background image sources. `NotificationBannerGapConverter.cs` hides spacing for empty/disabled banner fields.
 
 `Resources/Theme.xaml`
   Shared visual resource dictionary for the app and settings window (themed `CheckBox`, dynamic `ToggleSwitch`, placeholder-aware `SettingsTextBox`, compact sidebar `SettingsTabControl`).
@@ -121,6 +121,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
 - `Milestone20RegressionTests.cs` — Regression coverage for HiDPI conversion, HotkeyManager teardown, Undo >50 ordering, duplicate multi-app rules, `BreakThroughDnd`, Hover-to-Pause remaining duration, `NotificationRuleMatcher` word boundaries, `FullscreenHelper` aliases, clamping/reserved filenames, and asset confinement.
 - `ThemeTests.cs` — Theme preset behavior, JSON import/export coverage, and oversized custom-theme load guardrails.
 - `ProfileManagerTests.cs` — Full-profile round-trip coverage.
+- `OverlayControlsRegressionTests.cs` — Idle visibility/resize recovery, banner rendering, settings/profile/import persistence and bounds.
 - `OverlayViewModelTests.cs` — Overlay-facing state, scrollbar visibility, and computed-behavior checks.
 - `OverlayMouseWheelHelperTests.cs` — Overlay mouse-wheel routing delta checks.
 - `SettingsTabNavigationHelperTests.cs` — Tab-header and `AccessText` mnemonic navigation coverage.

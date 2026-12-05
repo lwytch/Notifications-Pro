@@ -1,9 +1,10 @@
 # Status
 
 ## What Works
-- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full 316-test xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), passes `scripts/check-repo-sync.ps1 -CheckReleaseNotes`, and `v1.1.10.38` is packed, locally signed (`AppPackages\NotificationsPro.msix` + `AppPackages\NotificationsPro.cer`), and installed via MSIX (`IsDevelopmentMode = False`) for on-machine verification before any public release
+- Overlay controls and settings ownership (source changes awaiting manual review): new Overlay tab for idle placeholder styling/visibility, size and fullscreen backdrop; Behavior owns window interaction; Appearance owns content/display, stacked/banner layout and per-app tint, with Card Themes / Custom Card Themes naming. Banners share per-field typography and card styling, add text-gap spacing, wrap using the largest enabled font, use available width before truncating, and render in the settings preview. Full-settings profiles and JSON retain these preferences.
+- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), passes `scripts/check-repo-sync.ps1 -CheckReleaseNotes`, and `v1.1.10.38` is packed, locally signed (`AppPackages\NotificationsPro.msix` + `AppPackages\NotificationsPro.cer`), and installed via MSIX (`IsDevelopmentMode = False`) for on-machine verification before any public release
 - **Milestone 20 reliability, HiDPI, highlight, and UX upgrades** (awaiting user manual testing before release):
-  - Fixed Size overlay zone (`OverlayHeightMode`), explicit toggleable **Resize Mode** (all resize chrome, dashed outline, and edge handles stay completely hidden during normal active and idle use; enable via overlay right-click → `Resize Overlay`, tray → `Resize Overlay`, or `Settings → Layout → Resize Overlay Now`, exit via `Done`, `Esc`, or right-click → `Done Resizing Overlay`), scrollable-by-default overflow (`AutoFitNotificationCount` defaults to `false`, custom scrollbar with track page-click repeat buttons, drag/capture hover protection, accurate `OuterMargin * 2` scroll height, and top alignment during overflow) plus opt-in measured card-count fitting (`AutoFitNotificationCount` with `Replace Oldest` / `Count Overflow` modes via `OverlayFitCalculator` and `QueueManager.EnforceMeasuredFitLimit` without false scrollbar flashes, pausing auto-trim during active Search and measuring against `MaxHeight` in `Auto-Fit Content` mode), native `alpha = 0` empty-interior click-through to desktop/apps underneath, smooth `WM_MOVING` drag-to-move on cards and idle placeholder, reliable right-click context menu, bottom-anchored card alignment, live `~N cards` drag HUD, and upgraded overlay right-click menu (`Pause/Resume`, `Resize Overlay`, `Overlay Size`, `Card Size`, `Position`, `Send Test`, `Click-Through`, `Open Settings`)
+  - Fixed Size overlay zone (`OverlayHeightMode`), explicit toggleable **Resize Mode** (all resize chrome, dashed outline, and edge handles stay completely hidden during normal active and idle use; enable via overlay right-click → `Resize Overlay`, tray → `Resize Overlay`, or `Settings → Overlay → Resize Overlay Now`, exit via `Done`, `Esc`, or right-click → `Done Resizing Overlay`), scrollable-by-default overflow (`AutoFitNotificationCount` defaults to `false`, custom scrollbar with track page-click repeat buttons, drag/capture hover protection, accurate `OuterMargin * 2` scroll height, and top alignment during overflow) plus opt-in measured card-count fitting (`AutoFitNotificationCount` with `Replace Oldest` / `Count Overflow` modes via `OverlayFitCalculator` and `QueueManager.EnforceMeasuredFitLimit` without false scrollbar flashes, pausing auto-trim during active Search and measuring against `MaxHeight` in `Auto-Fit Content` mode), native `alpha = 0` empty-interior click-through to desktop/apps underneath, smooth `WM_MOVING` drag-to-move on cards and idle placeholder, reliable right-click context menu, bottom-anchored card alignment, live `~N cards` drag HUD, and upgraded overlay right-click menu (`Pause/Resume`, `Resize Overlay`, `Overlay Size`, `Card Size`, `Position`, `Send Test`, `Click-Through`, `Open Settings`)
   - Entrance animation & Reduce Motion fixes: smooth opacity fade easing separated from `Bounce` / `Elastic` spatial and scale motion (eliminating opacity flicker), clean initial offsets for horizontal (`Left`/`Right`), vertical (`Top`/`Bottom`), and `Pop` + `Bounce`/`Elastic` animations, non-highlighted entrance protection during highlight sync, and an inline `Settings → Behavior → Animations` notice (`Allow Overlay Motion`) plus automatic Reduce Motion release when explicitly picking motion styles/directions/easings while Windows Animation Effects are disabled
   - Live body-text capture hardening: WinRT extraction falls back across all `Visual.Bindings` and splits single multi-line payloads cleanly into `Title` + `Body` while preserving multi-line body line breaks; Accessibility capture prevents `FindNotificationSplitContainers` from falsely splitting internal groups of a single Windows 11 toast (preventing dropped sibling body text and `Replace Mode` partial overwrites) and adds `ValuePattern`/`TextPattern`/`Document`/`Edit` fallbacks
   - Fast Windows toast suppression: WinRT `OnNotificationChanged` fetches and removes toasts synchronously on arrival without prematurely poisoning `_seenIds` on transient extract misses, accelerates fallback WinRT polling to `150 ms` whenever `Suppress Toast Popups` is active (with throttled status updates), speeds up Accessibility dismissal (`120 ms` + `WindowPattern.Close()` fallback), paired with a clean Notification Access status card (status dot, plain-English guidance, collapsible diagnostics/build details, Windows Do Not Disturb shortcut) and tidied tray `Notification Access` submenu
@@ -40,7 +41,7 @@
 - Resizing while near the right edge now keeps the right edge anchored/snapped more reliably
 - Top-right and other non-bottom overlay placements now keep their original vertical anchor when tall stacks temporarily hit the monitor-height limit and later shrink after expiry, instead of snapping down to the bottom edge
 - Click-through hit testing now returns transparent hit results so mouse input passes through consistently
-- Settings window: twelve sections (Appearance, Behavior, Filtering, Apps, Layout, Sounds, Streaming, Accessibility, Settings Window, System, Profiles, Help) with a Windows-style dark default theme
+- Settings window: thirteen sections (Appearance, Overlay, Behavior, Filtering, Apps, Layout, Sounds, Streaming, Accessibility, Settings Window, System, Profiles, Help) with a Windows-style dark default theme
 - Settings navigation now uses a left sidebar layout for reliable section access in popup mode
 - Settings Window popup-mode theme sliders now keep their live value readouts in sync while dragging opacity, surface, element, and corner-radius controls
 - Apps tab now loads its per-app sound/icon/background controls through stable root-window bindings instead of popup-sensitive combo-box ancestor lookups
@@ -51,16 +52,16 @@
 - Startup defaults repair now follows schema version 5 and only fires for the real legacy-default signature, so installs that were already stamped during the earlier broken migration still self-correct from the old `3` visible notifications / `0-300ms` animation / `480px` height startup state on the next launch without overriding intentional later choices
 - Overlay scrollbars now receive real client hit-testing over the scrollbar/search areas, so dragging still works across the cards while the scrollbar itself remains clickable and draggable
 - Mouse-wheel scrolling now moves the retained notification stack while the pointer is over the overlay scroll region, including card content, instead of dropping that wheel input on the draggable overlay shell
-- Appearance now includes overlay scrollbar style controls for track color, thumb color, hover color, inset padding, card-to-scrollbar gap, and corner radius, and overlay themes carry those scrollbar settings with the rest of the visual palette
+- Appearance now includes overlay scrollbar style controls for track color, thumb color, hover color, inset padding, card-to-scrollbar gap, and corner radius, and card themes carry those scrollbar settings with the rest of the visual palette
 - Overlay scrollbars now start enabled by default for fresh installs, stay hidden while the idle `Waiting for notifications...` placeholder is showing, and only appear when the currently retained cards really overflow the overlay height
 - Overflow wording now makes the privacy boundary explicit: scrollbars only apply to currently retained cards, while notifications beyond the retained limit are discarded immediately and represented only as `+N not shown`
 - Settings information architecture refreshed so each tab owns a single concern:
   - Appearance now focuses on visual styling only
-  - Behavior now holds content/display behavior, timing, deduplication, quiet hours, and burst protection
+  - Behavior holds timing, animations, deduplication, quiet hours, burst protection and window interaction; content/display controls live in Appearance
   - Filtering now owns mute/highlight/narration targeting only
   - Apps now owns per-app sound, icon, narration, and card-background overrides, with search and `Only modified` filtering
-  - Layout now owns fullscreen backdrop controls plus overlay window interaction controls alongside monitor/size controls
-  - Streaming now owns presentation mode and per-app tinting
+  - Layout owns monitor, position and snapping; size/fullscreen backdrop are in Overlay and window interaction is in Behavior
+  - Streaming owns chroma key, OBS fixed-window capture and presentation mode; per-app tint lives in Appearance
   - Accessibility now owns the real global hotkey editor
   - Settings Window now owns quick tips plus settings-window display/theme controls
   - System now owns notification access recovery, capture diagnostics, toast suppression, session archive, and startup
@@ -100,21 +101,12 @@
 - Per-keyword highlight colors — each keyword can have its own color with inline color picker
 - Overlay default size uses a `380px` width and `AutoFitMonitorHeight` enabled by default so fresh installs adapt cleanly to the active monitor work area instead of clipping at `480px`
 - Settings window default height now uses a 740px baseline for the current sidebar layout
-- Behavior tab includes:
-  - configurable retained card count (1-1000)
-  - content field toggles (show app name, title, body)
-  - timestamp visibility toggle (show/hide)
-  - full-wrap stacked mode toggle (disable line clamping/truncation)
-  - per-field line count controls for app/title/body in stacked mode
-  - single-line banner toggle
-  - single-line wrap toggle, wrapped-banner max-lines control, and auto full-width toggle
-  - stacked-order toggle (newest at top vs newest at bottom)
-  - standard animation-style selector (`Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, `Pop`), motion direction for directional styles, and wider animation speed range (0-1200ms)
-  - stacked-only text-limit controls (hidden while single-line mode is enabled)
+- Behavior includes retained card count, timing, animations, deduplication, quiet hours, burst protection and window interaction.
+- Appearance includes content field/timestamp visibility, replace mode, stacking order, grouping, stacked text clamping and per-field line limits, plus banner wrapping/max lines/auto-width and text gap. Stacked text-limit controls hide while banner mode is enabled.
 - Layout tab includes quick preset buttons for top/side placement
 - Layout tab monitor controls now use a cleaner layout (monitor picker row + right-aligned action buttons)
 - Layout tab quick-position grid now includes top/middle/bottom left/center/right presets for better alignment workflows
-- Layout tab now includes overlay width and max-height controls, presets (1080p/2K/4K/8K), manual-resize toggle, and fullscreen backdrop controls (solid color or local image)
+- Overlay tab includes overlay width and max-height controls, presets (1080p/2K/4K/8K), manual-resize toggle, and fullscreen backdrop controls (solid color or local image)
 - Settings display mode now defaults to `Popup` for new installs/reset defaults
 - Retained-notification default increased to `40` (configurable 1-1000)
 - Fullscreen overlay mode now uses true monitor bounds (no taskbar/work-area clipping)
@@ -162,7 +154,7 @@
   - Context menu themed to match overlay colors
   - "Clear All Notifications" in tray menu
   - Optional timestamps on cards ("just now", clock time, or date+time) refreshed every 15s for relative mode
-  - Show Timestamp toggle in Settings > Behavior > Content, with timestamp appearance controls in Settings > Appearance > Timestamp Appearance
+  - Show Timestamp toggle in Settings > Appearance > Content & Display, with timestamp appearance controls in Settings > Appearance > Timestamp Appearance
 - **Filtering & Smart Control (Milestone 5)**:
   - Per-app muting — mute/unmute from card context menu, tray Quick Mute submenu, or Filtering settings tab
   - Keyword highlighting — notifications matching configured keywords get a colored accent stripe
@@ -182,10 +174,10 @@
 - Built-in core presets now include Windows Dark (default), Dark Purple, Light, Frosted Glass, High Contrast, Minimal, and Color-Blind Safe
   - One-click theme apply sets overlay visual properties (colors, opacity, corner radius, accent, border)
   - Optional "Link Overlay Theme to UI Theme" toggle in Settings Window controls whether theme apply also updates settings-window colors
-  - Overlay theme apply now explicitly preserves current settings-window theme/palette when link toggle is off
-  - Settings Window theme preset dropdown now uses the same named theme presets as overlay themes (plus System and Custom)
+  - Card theme apply now explicitly preserves current settings-window theme/palette when link toggle is off
+  - Settings Window theme preset dropdown now uses the same named theme presets as card themes (plus System and Custom)
   - Save current settings as a named custom theme (stored as JSON in %AppData%\NotificationsPro\themes\)
-  - Load, switch between, and delete custom themes from Settings > Appearance > Overlay Themes
+  - Load, switch between, and delete custom themes from Settings > Appearance > Card Themes
   - Export full settings to a shareable JSON file, using relative Notifications Pro asset references for managed custom sounds/icons/backgrounds
   - Import settings from a JSON file
   - Theme quick-switch submenu in tray menu (built-in + custom themes)
@@ -238,9 +230,9 @@
   - Default presentation apps: PowerPoint, Zoom, Google Meet, Microsoft Teams (user-configurable list)
   - Per-app color tinting — subtle deterministic background tint derived from app name hash (FNV-1a, 10-color palette)
   - Per-app tint intensity slider (5%-40%)
-  - Streaming tab includes Chroma Key, OBS Window Capture, Presentation Mode, and Per-App Tinting sections
+  - Streaming tab includes Chroma Key, OBS Window Capture and Presentation Mode; Per-App Color Tinting lives in Appearance
 - **Enhanced Settings, Sounds, Icons & Theming (Milestone 9.5)**:
-  - Width text input box in Layout tab for precise pixel entry alongside slider
+  - Width text input box in Overlay tab for precise pixel entry alongside slider
   - Accessibility master toggle — one-click enable of recommended accessibility bundle
   - Fullscreen overlay mode — fill-screen background with configurable opacity
   - Settings window dynamic theming — Windows Dark/Light, High Contrast, System, or Custom palette
@@ -255,7 +247,7 @@
   - Per-app notification icons — 10 built-in vector presets (Bell, Megaphone, Star, Warning, Info, Heart, Lightning, Fire, Chat, Checkmark) with icon size slider + custom image upload
   - Apps tab now hosts per-app sound, icon, and card-background assignment UI with a cleaner stacked layout
   - Fullscreen backdrop supports solid color or local image styling in Layout
-  - Fullscreen backdrop section now lives in Layout for logical grouping
+  - Fullscreen backdrop section lives in Overlay for logical grouping
   - IconService for icon resolution with in-memory cache (privacy safe)
   - All StaticResource brush references converted to DynamicResource for live theme switching
   - Primary button text foreground now auto-selects black/white for contrast against the active accent color (improves high-contrast readability)
@@ -291,7 +283,7 @@
   - Dyslexia-friendly font preset: bundled OpenDyslexic font with quick-select buttons in Appearance > Typography
   - Undo/redo for settings: Ctrl+Z/Ctrl+Y with 50-entry history stack, undo/redo buttons in settings header
   - Named profiles: save/load/delete named configuration profiles in Profiles tab, tray menu "Switch Profile" submenu
-  - Notification grouping by app: toggle in Behavior tab groups overlay notifications under themed app headers, and Appearance now lets you switch between Framed Group, Header Chip, and Minimal Label styles with optional counts
+  - Notification grouping by app: toggle in Appearance tab groups overlay notifications under themed app headers, and Appearance now lets you switch between Framed Group, Header Chip, and Minimal Label styles with optional counts
   - Keyboard navigation audit: tab mnemonics (Alt+key), Escape closes settings, TabControl cycle navigation
   - Screen reader audit: AutomationProperties.Name on settings window, tab control, all tabs, notification cards
 - Current xUnit coverage includes QueueManager (scoped highlight/mute/narration rules, live highlight re-evaluation, per-rule highlight styling, preview-notification injection, app-specific card backgrounds, regex keywords, Session Archive, persistent/auto-duration, overflow summary semantics, and per-notification narration overrides), SettingsManager (round-trip, corruption, deep-copy, legacy normalization, startup schema tracking, animation-style migration, scrollbar-gap persistence, highlight/easing normalization, rule/background-image persistence, and oversized startup-file rejection), ThemeManager/ProfileManager import-load behavior (including oversized local-file guardrails), spoken-notification trigger logic, background-image path/cache hardening, startup default migration, SnapHelper, one-line text shaping, ThemePreset, ContrastHelper, HotkeyManager parsing, accessibility defaults, VoiceAccessTextFormatter, UX polish, system integration, streaming/presentation helpers, and browser-toast split extraction
@@ -302,7 +294,7 @@
 ## Known Issues / Troubleshooting
 - **UserNotificationListener** may report "Allowed" but not deliver notifications reliably on some systems. Workaround: open Windows Settings > Privacy > Notifications, ensure the app has access, then use tray `Notification Access → Retry Access Check`. If test notifications work but live ones do not, open `Settings > System > Notification Access`, expand `Show Details`, and switch `Capture Mode Override` to `Force Accessibility`.
 - Some voices shown in Windows Narrator are not exposed to third-party app speech APIs. Notifications Pro now merges both the Windows app speech list and the desktop speech list, but a Narrator voice can still be missing if Windows keeps it Narrator-only on that machine.
-- If overlay cannot be dragged, check click-through state first. Click-through intentionally blocks mouse interaction; disable the tray `Click-Through` item or `Settings > Layout > Click-Through Mode`.
+- If overlay cannot be dragged, check click-through state first. Click-through intentionally blocks mouse interaction; disable the tray `Click-Through` item or `Settings > Behavior > Click-Through Mode`.
 - The tray status line shows diagnostic info (WinRT poll metrics or accessibility captured/candidate/event counters) to help debug listener visibility.
 
 ## How to Test
@@ -331,6 +323,10 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] "Show App Name / Show Title / Show Body Text" toggles update cards immediately
 - [ ] "Limit Text Lines (Truncate)" off shows full multi-line wrapped text in stacked mode
 - [ ] App/Title/Body line-count sliders constrain stacked card text height
+- [ ] At compact settings width, inspect Appearance, Overlay and Behavior; moved controls, colour pickers and sliders remain readable; Alt+O opens Overlay and Alt+R opens Profiles
+- [ ] Change waiting-card styles and hints, hide it, receive/dismiss a test notification, enter/exit Resize Overlay from the tray, and verify the saved hidden preference survives restart
+- [ ] Compare stacked and banner modes with different app/title/body font sizes and weights, zero/large text gaps, hidden fields, wrapping and timestamps; check shared padding/card-gap/border controls and preview
+- [ ] Save/load a profile and export/import JSON containing idle and banner settings; verify undo/redo and reset restore the expected values
 - [ ] "Single-Line Banner Mode" compacts each notification into one line
 - [ ] In single-line mode, "Wrap Banner Text" preserves long content without truncating critical text
 - [ ] In single-line mode, "Banner Max Lines" controls wrapped card height and visible card density
@@ -387,7 +383,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [x] Profiles: loading a profile restores all settings
 - [x] Profiles: tray menu "Switch Profile" lists saved profiles
 - [x] Profiles: loading from both Settings and tray preserves custom settings-window palette/opacity values instead of reverting to a preset
-- [ ] Group by App: toggle in Behavior groups notifications under app name headers
+- [ ] Group by App: toggle in Appearance groups notifications under app name headers
 - [ ] Keyboard: Alt+key mnemonics navigate to correct tabs
 - [ ] Keyboard: Escape closes settings window
 - [ ] Screen reader: Windows Narrator announces tab names and control labels
@@ -404,7 +400,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Right-click a card shows context menu (Dismiss, Copy Text, Clear All)
 - [ ] "Copy Text" copies card app/title/body to clipboard
 - [ ] "Clear All Notifications" in tray menu removes all visible cards
-- [ ] "Show Timestamp" toggle in Behavior > Content displays timestamp text on each stacked card
+- [ ] "Show Timestamp" toggle in Appearance > Content & Display displays timestamp text on each stacked card
 - [ ] Timestamp style selector in Appearance > Timestamp Appearance switches between Relative, Time, and DateTime formats
 - [ ] Timestamp size slider in Appearance > Timestamp Appearance updates timestamp readability without affecting title/body sizes
 - [ ] Timestamp font-weight selector and color picker in Appearance > Timestamp Appearance update timestamp styling immediately
@@ -425,8 +421,8 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Focus mode (tray menu) pauses notifications for selected duration with countdown
 - [ ] Quick Mute App submenu in tray menu shows seen apps with mute/unmute toggles
 - [ ] With `Suppress Toast Popups` enabled in WinRT mode, Windows toasts are removed early enough that they no longer visibly flash before the overlay card in normal use
-- [ ] Appearance tab exposes built-in and custom overlay theme controls
-- [ ] Settings Window theme preset dropdown lists System + overlay theme names + Custom
+- [ ] Appearance tab exposes built-in and custom card theme controls
+- [ ] Settings Window theme preset dropdown lists System + card theme names + Custom
 - [ ] Clicking a built-in theme applies its colors/shape to the overlay immediately
 - [ ] Saving a custom theme creates a file and it appears in the custom themes list
 - [ ] Deleting a custom theme removes it from the list and from disk
@@ -454,7 +450,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Focus indicators visible when tabbing through settings controls
 - [ ] Toggle switches have minimum 44dp hit area
 - [ ] Live preview card in settings updates in real-time as sliders/pickers change
-- [ ] Empty overlay shows "Waiting for notifications..." ghost card when no cards visible
+- [ ] Overlay > Empty Overlay can hide/show the waiting card and hints; independently style its colours, opacity, font size, padding, corners and border, and verify Resize Overlay temporarily reveals guidance
 - [ ] First-run tray balloon appears on first launch
 - [ ] First-run tip bar appears in settings on first open and can be dismissed
 - [ ] "Reset to Defaults" shows a confirmation dialog before resetting
@@ -468,7 +464,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Selecting a different monitor and clicking "Move" repositions the overlay on that monitor
 - [ ] "Refresh" button updates the monitor list after connecting/disconnecting a display
 - [ ] Position presets (top/middle/bottom left/center/right) target the selected monitor
-- [ ] Layout tab exposes overlay width/max-height sliders, numeric width entry, fullscreen backdrop controls, and 1080p/2K/4K/8K preset buttons
+- [ ] Overlay tab exposes overlay width/max-height sliders, numeric width entry, fullscreen backdrop controls, and 1080p/2K/4K/8K preset buttons
 - [ ] Start with Windows toggle enables the packaged Windows Startup Task
 - [ ] Disabling Start with Windows disables the packaged Windows Startup Task
 - [ ] App launches at Windows startup when the toggle is on

@@ -471,6 +471,8 @@ public class OverlayViewModel : BaseViewModel
 
     private void OnResizeModeVisualPropertiesChanged()
     {
+        UpdateEmptyState();
+        OnPropertyChanged(nameof(IdleHintVisibility));
         OnPropertyChanged(nameof(CanEnableResizeMode));
         OnPropertyChanged(nameof(ShowResizeHandles));
         OnPropertyChanged(nameof(ResizeHandlesVisibility));
@@ -616,6 +618,31 @@ public class OverlayViewModel : BaseViewModel
         }
     }
 
+    // Independent idle appearance and banner spacing
+    private bool _showIdlePlaceholder = true;
+    public bool ShowIdlePlaceholder { get => _showIdlePlaceholder; set { if (SetProperty(ref _showIdlePlaceholder, value)) UpdateEmptyState(); } }
+    private bool _showIdleHint = true;
+    public bool ShowIdleHint { get => _showIdleHint; set { if (SetProperty(ref _showIdleHint, value)) OnPropertyChanged(nameof(IdleHintVisibility)); } }
+    private string _idleBackgroundColor = "#202020";
+    public string IdleBackgroundColor { get => _idleBackgroundColor; set => SetProperty(ref _idleBackgroundColor, value); }
+    private string _idleTextColor = "#E6E6E6";
+    public string IdleTextColor { get => _idleTextColor; set => SetProperty(ref _idleTextColor, value); }
+    private double _idleOpacity = 0.42;
+    public double IdleOpacity { get => _idleOpacity; set => SetProperty(ref _idleOpacity, value); }
+    private double _idleFontSize = 14;
+    public double IdleFontSize { get => _idleFontSize; set => SetProperty(ref _idleFontSize, value); }
+    private double _idlePadding = 16;
+    public double IdlePadding { get => _idlePadding; set => SetProperty(ref _idlePadding, value); }
+    private double _idleCornerRadius = 20;
+    public double IdleCornerRadius { get => _idleCornerRadius; set => SetProperty(ref _idleCornerRadius, value); }
+    private string _idleBorderColor = "#3A3A3A";
+    public string IdleBorderColor { get => _idleBorderColor; set => SetProperty(ref _idleBorderColor, value); }
+    private double _idleBorderThickness = 0;
+    public double IdleBorderThickness { get => _idleBorderThickness; set => SetProperty(ref _idleBorderThickness, value); }
+    private double _singleLineTextGap = 8;
+    public double SingleLineTextGap { get => _singleLineTextGap; set => SetProperty(ref _singleLineTextGap, value); }
+    public Visibility IdleHintVisibility => ShowIdleHint || ShowResizeHandles ? Visibility.Visible : Visibility.Collapsed;
+
     // Display mode
     private bool _singleLineMode;
     public bool SingleLineMode
@@ -700,7 +727,8 @@ public class OverlayViewModel : BaseViewModel
     public double AppNameEffectiveMaxHeight => LimitTextLines ? AppNameMaxHeight : double.PositiveInfinity;
     public double TitleEffectiveMaxHeight => LimitTextLines ? TitleMaxHeight : double.PositiveInfinity;
     public double BodyEffectiveMaxHeight => LimitTextLines ? BodyMaxHeight : double.PositiveInfinity;
-    public double SingleLineWrappedMaxHeight => Math.Max(4, SingleLineMaxLines * BodyLineHeight);
+    public double BannerLineHeight => Math.Max(ShowAppName ? AppNameFontSize : 0, Math.Max(ShowNotificationTitle ? TitleFontSize : 0, Math.Max(ShowNotificationBody ? FontSize : 0, ShowTimestamp ? TimestampFontSize : 0))) * LineSpacing;
+    public double SingleLineWrappedMaxHeight => Math.Max(4, SingleLineMaxLines * BannerLineHeight);
 
     // Computed — layout
     public Thickness CardMargin => new Thickness(0, 0, 0, CardGap);
@@ -1028,6 +1056,17 @@ public class OverlayViewModel : BaseViewModel
         MaxAppNameLines = s.MaxAppNameLines;
         MaxTitleLines = s.MaxTitleLines;
         MaxBodyLines = s.MaxBodyLines;
+        ShowIdlePlaceholder = s.ShowIdlePlaceholder;
+        ShowIdleHint = s.ShowIdleHint;
+        IdleBackgroundColor = s.IdleBackgroundColor;
+        IdleTextColor = s.IdleTextColor;
+        IdleOpacity = s.IdleOpacity;
+        IdleFontSize = s.IdleFontSize;
+        IdlePadding = s.IdlePadding;
+        IdleCornerRadius = s.IdleCornerRadius;
+        IdleBorderColor = s.IdleBorderColor;
+        IdleBorderThickness = s.IdleBorderThickness;
+        SingleLineTextGap = s.SingleLineTextGap;
         SingleLineMode = s.SingleLineMode;
         SingleLineWrapText = s.SingleLineWrapText;
         SingleLineMaxLines = Math.Max(1, s.SingleLineMaxLines);
@@ -1055,6 +1094,7 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(AppNameLineHeight));
         OnPropertyChanged(nameof(TitleLineHeight));
         OnPropertyChanged(nameof(BodyLineHeight));
+        OnPropertyChanged(nameof(BannerLineHeight));
         OnPropertyChanged(nameof(AppNameMaxHeight));
         OnPropertyChanged(nameof(TitleMaxHeight));
         OnPropertyChanged(nameof(BodyMaxHeight));
@@ -1087,7 +1127,7 @@ public class OverlayViewModel : BaseViewModel
     private void UpdateEmptyState()
     {
         var isEmpty = _queueManager.VisibleNotifications.Count == 0;
-        EmptyStateVisibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyStateVisibility = isEmpty && (ShowIdlePlaceholder || ShowResizeHandles) ? Visibility.Visible : Visibility.Collapsed;
         OnPropertyChanged(nameof(FixedIdleFrameVisibility));
         if (isEmpty)
             SetScrollableOverflow(false);

@@ -93,6 +93,42 @@ public partial class SettingsViewModel : BaseViewModel
     private string _titleFontWeight = "SemiBold";
     public string TitleFontWeight { get => _titleFontWeight; set { if (SetProperty(ref _titleFontWeight, value)) QueueSave(); } }
 
+    // Independent idle appearance and banner spacing
+    private bool _showIdlePlaceholder = true;
+    public bool ShowIdlePlaceholder { get => _showIdlePlaceholder; set { if (SetProperty(ref _showIdlePlaceholder, value)) QueueSave(); } }
+    private bool _showIdleHint = true;
+    public bool ShowIdleHint { get => _showIdleHint; set { if (SetProperty(ref _showIdleHint, value)) QueueSave(); } }
+    private string _idleBackgroundColor = "#202020";
+    public string IdleBackgroundColor { get => _idleBackgroundColor; set { if (SetProperty(ref _idleBackgroundColor, value)) QueueSave(); } }
+    private string _idleTextColor = "#E6E6E6";
+    public string IdleTextColor { get => _idleTextColor; set { if (SetProperty(ref _idleTextColor, value)) QueueSave(); } }
+    private double _idleOpacity = 0.42;
+    public double IdleOpacity { get => _idleOpacity; set { if (SetProperty(ref _idleOpacity, value)) QueueSave(); } }
+    private double _idleFontSize = 14;
+    public double IdleFontSize { get => _idleFontSize; set { if (SetProperty(ref _idleFontSize, value)) QueueSave(); } }
+    private double _idlePadding = 16;
+    public double IdlePadding { get => _idlePadding; set { if (SetProperty(ref _idlePadding, value)) QueueSave(); } }
+    private double _idleCornerRadius = 20;
+    public double IdleCornerRadius { get => _idleCornerRadius; set { if (SetProperty(ref _idleCornerRadius, value)) QueueSave(); } }
+    private string _idleBorderColor = "#3A3A3A";
+    public string IdleBorderColor { get => _idleBorderColor; set { if (SetProperty(ref _idleBorderColor, value)) QueueSave(); } }
+    private double _idleBorderThickness = 0;
+    public double IdleBorderThickness { get => _idleBorderThickness; set { if (SetProperty(ref _idleBorderThickness, value)) QueueSave(); } }
+    private double _singleLineTextGap = 8;
+    public double SingleLineTextGap { get => _singleLineTextGap; set { if (SetProperty(ref _singleLineTextGap, value)) QueueSave(); } }
+
+    public Visibility BannerCompactVisibility => SingleLineWrapText ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility BannerWrappedVisibility => SingleLineWrapText ? Visibility.Visible : Visibility.Collapsed;
+    public double PreviewBannerLineHeight => Math.Max(ShowAppName ? AppNameFontSize : 0, Math.Max(ShowNotificationTitle ? TitleFontSize : 0, Math.Max(ShowNotificationBody ? FontSize : 0, ShowTimestamp ? TimestampFontSize : 0))) * LineSpacing;
+    public double PreviewBannerMaxHeight => Math.Max(4, SingleLineMaxLines * PreviewBannerLineHeight);
+    private void NotifyBannerPreview()
+    {
+        OnPropertyChanged(nameof(BannerCompactVisibility));
+        OnPropertyChanged(nameof(BannerWrappedVisibility));
+        OnPropertyChanged(nameof(PreviewBannerLineHeight));
+        OnPropertyChanged(nameof(PreviewBannerMaxHeight));
+    }
+
     // Colors
     private string _textColor = "#E6E6E6";
     public IEnumerable<string> AvailableTextAlignments => new[] { "Left", "Center", "Right" };
@@ -1297,6 +1333,17 @@ public partial class SettingsViewModel : BaseViewModel
             MaxAppNameLines = Math.Max(1, MaxAppNameLines),
             MaxTitleLines = Math.Max(1, MaxTitleLines),
             MaxBodyLines = Math.Max(1, MaxBodyLines),
+            ShowIdlePlaceholder = ShowIdlePlaceholder,
+            ShowIdleHint = ShowIdleHint,
+            IdleBackgroundColor = IdleBackgroundColor,
+            IdleTextColor = IdleTextColor,
+            IdleOpacity = IdleOpacity,
+            IdleFontSize = IdleFontSize,
+            IdlePadding = IdlePadding,
+            IdleCornerRadius = IdleCornerRadius,
+            IdleBorderColor = IdleBorderColor,
+            IdleBorderThickness = IdleBorderThickness,
+            SingleLineTextGap = SingleLineTextGap,
             SingleLineMode = SingleLineMode,
             SingleLineWrapText = SingleLineWrapText,
             SingleLineMaxLines = Math.Max(1, SingleLineMaxLines),
@@ -2231,6 +2278,17 @@ public partial class SettingsViewModel : BaseViewModel
             _maxAppNameLines = s.MaxAppNameLines;
             _maxTitleLines = s.MaxTitleLines;
             _maxBodyLines = s.MaxBodyLines;
+            _showIdlePlaceholder = s.ShowIdlePlaceholder;
+            _showIdleHint = s.ShowIdleHint;
+            _idleBackgroundColor = s.IdleBackgroundColor;
+            _idleTextColor = s.IdleTextColor;
+            _idleOpacity = s.IdleOpacity;
+            _idleFontSize = s.IdleFontSize;
+            _idlePadding = s.IdlePadding;
+            _idleCornerRadius = s.IdleCornerRadius;
+            _idleBorderColor = s.IdleBorderColor;
+            _idleBorderThickness = s.IdleBorderThickness;
+            _singleLineTextGap = s.SingleLineTextGap;
             _singleLineMode = s.SingleLineMode;
             _singleLineWrapText = s.SingleLineWrapText;
             _singleLineMaxLines = Math.Max(1, s.SingleLineMaxLines);
@@ -2396,6 +2454,7 @@ public partial class SettingsViewModel : BaseViewModel
 
     private void QueueSave()
     {
+        NotifyBannerPreview();
         _saveDebounce.Stop();
         _saveDebounce.Start();
     }

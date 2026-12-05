@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+- Overlay tab with independent waiting-card visibility, hints, colours, opacity, font size, padding, corner radius and border styling, plus an idle preview. Explicit Resize Overlay temporarily reveals hidden idle guidance.
+- Banner Text Gap spacing between visible fields; banners now honour per-field typography, wrap to the largest enabled font and use the available width before truncating. Settings preview follows banner mode.
+
+### Changed
+- Moved size/fit/resize and fullscreen backdrop to Overlay, window interaction to Behavior, and content/display, stacked/banner controls and per-app tint to Appearance. Renamed theme sections Card Themes / Custom Card Themes; Layout retains monitor, position and snapping. Added Alt+O for Overlay and moved Profiles to Alt+R.
+- Idle and banner settings round-trip through settings, profiles and JSON, with bounded import values and legacy defaults. Notification content remains RAM-only.
+
 ## [v1.1.10.38] - 2026-11-27
 
 ### Security

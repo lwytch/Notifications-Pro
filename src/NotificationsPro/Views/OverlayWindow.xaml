@@ -19,6 +19,7 @@
         <converters:AppTintBrushConverter x:Key="AppTintBrush"/>
         <converters:NotificationBackgroundImageSourceConverter x:Key="NotificationBackgroundImageSource"/>
         <converters:NotificationTextVisibilityConverter x:Key="NotificationTextVisibility"/>
+        <converters:NotificationBannerGapConverter x:Key="NotificationBannerGap"/>
         <converters:NotificationOneLineContentConverter x:Key="NotificationOneLineContent"/>
         <converters:AppIconConverter x:Key="AppIconConverter"/>
         <converters:TimestampTextConverter x:Key="TimestampText"/>
@@ -313,10 +314,9 @@
                                    FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                    FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                    FontWeight="{Binding DataContext.FontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   VerticalAlignment="Center">
-                            <Run Foreground="{Binding DataContext.AppNameColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                                   VerticalAlignment="Center"><Run FontSize="{Binding DataContext.AppNameFontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.AppNameFontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.AppNameColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:app" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:app;full;plain" Mode="OneWay">
                                         <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
@@ -325,29 +325,76 @@
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <Run Foreground="{Binding DataContext.TitleColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="app">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><Run
+                                FontSize="{Binding DataContext.TitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.TitleFontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.TitleColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:title" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:title;full;plain" Mode="OneWay">
+                                        <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="Title"/>
                                         <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <Run Foreground="{Binding DataContext.TextColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="title">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><Run
+                                FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.FontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.TextColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:body" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:body;full;plain" Mode="OneWay">
+                                        <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="Title"/>
                                         <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <Run Text=" " />
-                            <InlineUIContainer BaselineAlignment="Center">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="body">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><InlineUIContainer BaselineAlignment="Center">
                                 <TextBlock Visibility="{Binding DataContext.TimestampVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
                                            FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                            FontSize="{Binding DataContext.TimestampFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -362,8 +409,7 @@
                                         </MultiBinding>
                                     </TextBlock.Text>
                                 </TextBlock>
-                            </InlineUIContainer>
-                        </TextBlock>
+                            </InlineUIContainer></TextBlock>
 
                         <TextBlock x:Name="SingleLineWrappedText"
                                    Visibility="{Binding DataContext.SingleLineWrappedVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -374,12 +420,11 @@
                                    FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                    FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                    FontWeight="{Binding DataContext.FontWeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   LineHeight="{Binding DataContext.BodyLineHeight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                   LineHeight="{Binding DataContext.BannerLineHeight, RelativeSource={RelativeSource AncestorType=Window}}"
                                    MaxHeight="{Binding DataContext.SingleLineWrappedMaxHeight, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   ClipToBounds="True">
-                            <Run Foreground="{Binding DataContext.AppNameColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                                   ClipToBounds="True"><Run FontSize="{Binding DataContext.AppNameFontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.AppNameFontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.AppNameColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:app;full" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:app;full;plain" Mode="OneWay">
                                         <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
@@ -388,10 +433,25 @@
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <Run Foreground="{Binding DataContext.TitleColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="app">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><Run
+                                FontSize="{Binding DataContext.TitleFontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.TitleFontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.TitleColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:title;full" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:title;full;plain" Mode="OneWay">
                                         <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
@@ -400,10 +460,25 @@
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <Run Foreground="{Binding DataContext.TextColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="title">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><Run
+                                FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}" FontWeight="{Binding DataContext.FontWeight, RelativeSource={RelativeSource AncestorType=Window}}" Foreground="{Binding DataContext.TextColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}">
                                 <Run.Text>
-                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:body;full" Mode="OneWay">
+                                    <MultiBinding Converter="{StaticResource NotificationOneLineContent}" ConverterParameter="segment:body;full;plain" Mode="OneWay">
                                         <Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                         <Binding Path="AppName"/>
                                         <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
@@ -412,10 +487,22 @@
                                         <Binding Path="Body"/>
                                     </MultiBinding>
                                 </Run.Text>
-                            </Run>
-                            <!-- Inline Timestamp -->
-                            <Run Text=" " />
-                            <InlineUIContainer BaselineAlignment="Center">
+                            </Run><InlineUIContainer
+                                BaselineAlignment="Center">
+                                <Border Width="{Binding DataContext.SingleLineTextGap, RelativeSource={RelativeSource AncestorType=Window}}" Height="1">
+                                    <Border.Visibility>
+                                        <MultiBinding Converter="{StaticResource NotificationBannerGap}" ConverterParameter="body">
+<Binding Path="DataContext.ShowAppName" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="AppName"/>
+                                        <Binding Path="DataContext.ShowNotificationTitle" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Title"/>
+                                        <Binding Path="DataContext.ShowNotificationBody" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        <Binding Path="Body"/>
+                                            <Binding Path="DataContext.ShowTimestamp" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </Border.Visibility>
+                                </Border>
+                            </InlineUIContainer><InlineUIContainer BaselineAlignment="Center">
                                 <TextBlock Visibility="{Binding DataContext.TimestampVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
                                            FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                            FontSize="{Binding DataContext.TimestampFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -430,8 +517,7 @@
                                         </MultiBinding>
                                     </TextBlock.Text>
                                 </TextBlock>
-                            </InlineUIContainer>
-                        </TextBlock>
+                            </InlineUIContainer></TextBlock>
                     </Grid>
                     </Grid>
                     </Grid>
@@ -741,27 +827,24 @@
                 Visibility="{Binding EmptyStateVisibility}"
                 VerticalAlignment="{Binding IdleCardVerticalAlignment}"
                 Margin="{Binding CardMargin}"
-                CornerRadius="{Binding CornerRadius}"
-                Opacity="0.42"
-                Padding="{Binding Padding}">
-            <Border.Background>
-                <MultiBinding Converter="{StaticResource ColorToOpacityBrush}">
-                    <Binding Path="BackgroundColor"/>
-                    <Binding Path="BackgroundOpacity"/>
-                </MultiBinding>
-            </Border.Background>
+                CornerRadius="{Binding IdleCornerRadius}"
+                Opacity="{Binding IdleOpacity}"
+                Padding="{Binding IdlePadding}"
+                BorderBrush="{Binding IdleBorderColor, Converter={StaticResource ColorToBrush}}"
+                BorderThickness="{Binding IdleBorderThickness}"
+                Background="{Binding IdleBackgroundColor, Converter={StaticResource ColorToBrush}}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <TextBlock Text="Waiting for notifications..."
+                <TextBlock Text="Waiting for notifications..." TextWrapping="Wrap"
                            FontFamily="{Binding FontFamily}"
-                           FontSize="{Binding FontSize}"
-                           Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                           FontSize="{Binding IdleFontSize}"
+                           Foreground="{Binding IdleTextColor, Converter={StaticResource ColorToBrush}}"
                            Opacity="0.78"
                            HorizontalAlignment="Center"
                            TextAlignment="Center"/>
-                <TextBlock Text="{Binding IdleHintText}"
+                <TextBlock Text="{Binding IdleHintText}" Visibility="{Binding IdleHintVisibility}"
                            FontFamily="{Binding FontFamily}"
                            FontSize="11"
-                           Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                           Foreground="{Binding IdleTextColor, Converter={StaticResource ColorToBrush}}"
                            Opacity="0.58"
                            Margin="0,4,0,0"
                            TextWrapping="Wrap"

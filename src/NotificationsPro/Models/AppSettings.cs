@@ -50,6 +50,19 @@ public class AppSettings
     public string BorderColor { get; set; } = "#3A3A3A";
     public double BorderThickness { get; set; } = 1;
 
+    // Overlay idle appearance and banner spacing
+    public bool ShowIdlePlaceholder { get; set; } = true;
+    public bool ShowIdleHint { get; set; } = true;
+    public string IdleBackgroundColor { get; set; } = "#202020";
+    public string IdleTextColor { get; set; } = "#E6E6E6";
+    public double IdleOpacity { get; set; } = 0.42;
+    public double IdleFontSize { get; set; } = 14;
+    public double IdlePadding { get; set; } = 16;
+    public double IdleCornerRadius { get; set; } = 20;
+    public string IdleBorderColor { get; set; } = "#3A3A3A";
+    public double IdleBorderThickness { get; set; } = 0;
+    public double SingleLineTextGap { get; set; } = 8;
+
     // Behavior
     public double NotificationDuration { get; set; } = 5;
     public int MaxVisibleNotifications { get; set; } = DefaultMaxVisibleNotifications;

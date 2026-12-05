@@ -135,6 +135,19 @@ public class SettingsManager
         SettingsChanged?.Invoke();
     }
 
+    private static string NormalizeIdleColor(string? value, string fallback)
+    {
+        try
+        {
+            return System.Windows.Media.ColorConverter.ConvertFromString(value ?? "") is System.Windows.Media.Color
+                ? value! : fallback;
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
+
     internal static void NormalizeLoadedSettings(
         AppSettings settings,
         bool hasCardBackgroundMode,
@@ -175,6 +188,15 @@ public class SettingsManager
         settings.MaxAppNameLines = Math.Clamp(settings.MaxAppNameLines, 1, 20);
         settings.MaxTitleLines = Math.Clamp(settings.MaxTitleLines, 1, 20);
         settings.MaxBodyLines = Math.Clamp(settings.MaxBodyLines, 1, 50);
+        settings.IdleOpacity = ClampFinite(settings.IdleOpacity, 0.05, 1, 0.42);
+        settings.IdleFontSize = ClampFinite(settings.IdleFontSize, 6, 72, 14);
+        settings.IdlePadding = ClampFinite(settings.IdlePadding, 0, 64, 16);
+        settings.IdleCornerRadius = ClampFinite(settings.IdleCornerRadius, 0, 100, 20);
+        settings.IdleBorderThickness = ClampFinite(settings.IdleBorderThickness, 0, 12, 0);
+        settings.SingleLineTextGap = ClampFinite(settings.SingleLineTextGap, 0, 64, 8);
+        settings.IdleBackgroundColor = NormalizeIdleColor(settings.IdleBackgroundColor, "#202020");
+        settings.IdleTextColor = NormalizeIdleColor(settings.IdleTextColor, "#E6E6E6");
+        settings.IdleBorderColor = NormalizeIdleColor(settings.IdleBorderColor, "#3A3A3A");
         settings.SingleLineMaxLines = Math.Clamp(settings.SingleLineMaxLines, 1, 12);
         settings.AnimationDurationMs = ClampFinite(settings.AnimationDurationMs, 0, 3000, 1200);
         settings.DeduplicationWindowSeconds = ClampFinite(settings.DeduplicationWindowSeconds, 0, 60, 2);

@@ -17,6 +17,7 @@ public class NotificationOneLineContentConverter : IMultiValueConverter
             return string.Empty;
 
         var options = ParseOptions(parameter);
+        var separator = parameter?.ToString()?.Contains("plain", StringComparison.OrdinalIgnoreCase) == true ? string.Empty : Separator;
         var index = 0;
         var includeApp = false;
         var showApp = false;
@@ -57,8 +58,8 @@ public class NotificationOneLineContentConverter : IMultiValueConverter
         {
             return options.Segment switch
             {
-                "app" => hasApp ? app + (hasTitle || hasBody ? Separator : string.Empty) : string.Empty,
-                "title" => hasTitle ? title + (hasBody ? Separator : string.Empty) : string.Empty,
+                "app" => hasApp ? app + (hasTitle || hasBody ? separator : string.Empty) : string.Empty,
+                "title" => hasTitle ? title + (hasBody ? separator : string.Empty) : string.Empty,
                 "body" => hasBody ? body : string.Empty,
                 _ => string.Empty
             };

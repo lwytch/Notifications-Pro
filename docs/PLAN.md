@@ -3,7 +3,7 @@
 ## Active Handoff
 
 - **Current Version:** `1.1.10.38` (locally signed MSIX `AppPackages\NotificationsPro.msix` + matching public `AppPackages\NotificationsPro.cer` installed on maintainer machine with `IsDevelopmentMode = False` — held strictly local, NOT pushed or published publicly until maintainer sign-off)
-- **Active Focus:** Local signed `v1.1.10.38` MSIX installed and verified launching cleanly from Start menu with animation fixes, explicit toggleable `Resize Overlay` mode, scrollable-by-default overflow + Auto-Fit scrollbar fixes, live body-text capture hardening (WinRT binding/multi-line + Windows 11 Accessibility split guard), and fast `150 ms` WinRT / `120 ms` Accessibility toast suppression — awaiting maintainer verification before public push/release
+- **Active Focus:** Overlay controls and settings ownership are implemented in source: independent waiting-card visibility/styling, new Overlay tab, Appearance/Behavior moves, and shared banner typography with field gaps. Build, full regression suite and repo sync pass; awaiting manual testing. The installed MSIX remains v1.1.10.38; no package/version change was made.
 - **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1 -CheckReleaseNotes`
 - **Release Gate:** Do not `git push` or publish publicly until the maintainer finishes testing the local installed MSIX and explicitly approves going public.
 
@@ -523,7 +523,17 @@ Post-redesign process guardrails:
 - [x] Local test build `v1.1.10.38` packed, signed locally (`AppPackages\NotificationsPro.msix` + exported public `AppPackages\NotificationsPro.cer`), installed cleanly via MSIX (`IsDevelopmentMode = False`) with packaged user settings preserved, and verified launching from the Start menu shortcut (kept strictly local — no remote push or public release yet).
 - [ ] Public release sign-off: publish/push only after maintainer confirms packaged MSIX testing passes.
 
+### Milestone 21: Overlay Controls & Card/Banner Settings Ownership
+**Status: Implemented — Ready for Manual Testing**
+
+- [x] Overlay tab: independently style/show/hide the idle waiting card and hints, with a preview; own size/fit/resize and fullscreen backdrop controls here.
+- [x] Settings ownership: Appearance owns content/display, stacked/banner controls and per-app tint; Behavior owns window interaction; Layout owns monitor/position/snapping; rename Card Themes and Custom Card Themes.
+- [x] Banner styling: share field typography and card styling, add text-gap spacing without empty-field gaps, use the available width before truncating, and clamp wrapped height using the largest enabled font; match the settings preview.
+- [x] Persistence and verification: legacy defaults, numeric/colour normalization, SettingsViewModel, profile and export/import round-trips, idle resize recovery and actual banner-template rendering covered; build has zero warnings/errors, all 326 tests pass, repo sync and public-repo scans pass.
+- [ ] Manual review: toggle/style/hide the waiting card, receive/dismiss test notifications, enter/exit resize mode, compare stacked/banner styles and wrapping, use compact settings, and confirm restart/profile/import/undo/reset behaviour before requesting a packaged build.
+
 ## Current Focus
+- [x] Overlay controls and settings ownership: add an Overlay tab for size, fullscreen backdrop and independently styled/optional idle placeholder; move window interaction to Behavior and presentation controls/tint to Appearance, rename card themes, and repair banner typography/spacing with persistence coverage.
 - [x] Overlay mouse-wheel scrolling fix: routed wheel input into the overlay scroll viewer even when the card stack is still treated as draggable caption chrome, added focused wheel-delta regression coverage, and rebuilt plus reinstalled a local packaged review build for testing.
 - [x] Settings-window position retention fix: stopped live settings saves from re-centering the open Settings window on the primary monitor, restored saved popup/window coordinates on reopen and shell rebuilds, and added targeted placement regression coverage.
 - [x] Local error-surface hardening: sanitized user-facing exception dialogs so unexpected errors, narration preview failures, notification-access recovery failures, and background-image copy failures no longer show raw exception text, and aligned the public privacy docs to describe RAM-only handling as a persistence boundary rather than a process-isolation claim.

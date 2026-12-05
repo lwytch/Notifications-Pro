@@ -26,7 +26,10 @@ public static class OverlayFitCalculator
         double contentHeight;
         if (settings.SingleLineMode)
         {
-            var bodyLine = Math.Clamp(settings.FontSize, 6, 72) * lineSpacing;
+            var largestFont = Math.Max(settings.ShowAppName ? settings.AppNameFontSize : 0,
+                Math.Max(settings.ShowNotificationTitle ? settings.TitleFontSize : 0,
+                    Math.Max(settings.ShowNotificationBody ? settings.FontSize : 0, settings.ShowTimestamp ? settings.TimestampFontSize : 0)));
+            var bodyLine = Math.Clamp(largestFont, 6, 72) * lineSpacing;
             var lines = settings.SingleLineWrapText
                 ? Math.Clamp(Math.Min(2, settings.SingleLineMaxLines), 1, 10)
                 : 1;

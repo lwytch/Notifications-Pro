@@ -68,28 +68,33 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Multi-monitor support** — place the overlay on any connected display (including mixed-DPI and left/above secondary displays); it remembers which monitor and adapts to the target display height.
 - **Quick position + monitor move** — `Settings > Layout` can move the overlay directly to a selected monitor and snap it to common corners/edges without manual dragging.
 - **Edge snapping** — configurable snap distance; overlay aligns smoothly to screen edges via Win32 `WM_MOVING` when dragged nearby and detaches cleanly across monitor seams.
-- **Explicit Resize Mode (`Resize Overlay`)** — during normal use (both when notifications are visible and when idle), all resize borders and edge handles stay completely hidden. Right-click the overlay (or tray icon) and choose **Resize Overlay** — or click **Resize Overlay Now** in `Settings > Layout` — to show the dashed zone outline, 8-way edge/corner grips, and floating `W × H px · ~N cards` + **Done** bar (works whether notifications are displayed or idle). Dragging a top, bottom, or corner edge locks into `Fixed Size` (no snap-back); click **Done**, press **Esc**, or right-click → **Done Resizing Overlay** to hide the frame again. Resize anchors to the edge it is near so right/bottom-aligned overlays do not jump.
+- **Explicit Resize Mode (`Resize Overlay`)** — during normal use (both when notifications are visible and when idle), all resize borders and edge handles stay completely hidden. Right-click the overlay (or tray icon) and choose **Resize Overlay** — or click **Resize Overlay Now** in `Settings > Overlay` — to show the dashed zone outline, 8-way edge/corner grips, and floating `W × H px · ~N cards` + **Done** bar (works whether notifications are displayed or idle). Dragging a top, bottom, or corner edge locks into `Fixed Size` (no snap-back); click **Done**, press **Esc**, or right-click → **Done Resizing Overlay** to hide the frame again. Resize anchors to the edge it is near so right/bottom-aligned overlays do not jump.
 - **Fullscreen overlay mode** — expands the overlay to cover an entire monitor with a configurable semi-transparent backdrop (solid colour or local image, with opacity and fit controls). Useful as a dedicated notification monitor or for focus sessions.
 - **OBS fixed-window mode** — locks the overlay to a precise width/height for predictable window-capture in OBS/streaming tools.
 
 <p align="center"><img src="docs/screenshots/02-full-screen-alerts.webp" alt="Full-screen alert mode: a critical alert takes over the monitor with a dimmed backdrop" width="100%"></p>
 
 ### Layout Modes
+
+- **Overlay controls** — `Settings > Overlay` contains size, Auto-Fit/Fixed Size, count fitting, resizing and fullscreen backdrop controls. `Layout` owns monitor/position/snapping; `Behavior > Window Interaction` owns always-on-top and click-through.
+- **Empty overlay** — `Overlay > Empty Overlay > Show Waiting Card` hides or shows the idle placeholder (shown by default). Style its background/text/border colours, opacity, text size, padding, corners and border independently from notification cards; hide hints separately. Resize mode temporarily reveals positioning guidance. Fullscreen backdrop and tray Show/Hide Overlay remain separate controls.
 - **Stacked cards** — each notification is a separate card, and the optional scrollbar applies when the currently visible cards need more vertical space.
-- **Single-line banner mode** — a compact banner-style layout. Keep each notification to one line, or allow wrapping up to a configurable max-line count. Timestamps can render inline when enabled.
+- **Single-line banner mode** — configure in `Appearance > Banner Mode`. Share app-name/title/body font sizes, weights and colours, card padding/gap, borders and accents with stacked cards. Adjust `Banner Text Gap` between visible fields, and line spacing/max lines for wrapping; hidden or empty fields leave no gaps. Text uses the available width before ellipsis. Timestamps render inline and card images remain stacked-only. The settings preview follows the selected mode.
 - **Replace mode** — globally available text-replacement rendering that works across all layout modes.
 - **Text alignment** — choose Left / Center / Right alignment for stacked cards, wrapped banner cards, and the live preview.
 - **Newest-on-top** toggle — controls whether new notifications appear at the top or bottom.
 - **Retained notifications** — configurable 1–1000 retained cards, with new installs/reset defaults now starting at `40`. Extra notifications increment a `+N not shown` summary instead of being retained, and clicking that summary can raise the limit for future cards. The themed scrollbar is enabled by default for fresh installs but only appears when the retained cards overflow the overlay height; it does not resurrect discarded overflow items.
-- **Fixed overlay zone & scrollable vs auto-fit overflow** — turn on **Resize Overlay** to drag any edge or corner and define an exact `Width × Height` zone (vertical/corner drags lock into `Fixed Size` with no snap-back and pass clicks straight through empty interior space). By default, notifications extending beyond the overlay height stay retained (up to `Retained Notifications`) and scroll cleanly with the themed scrollbar (supporting thumb drag, track page-up/down clicks, and mouse-wheel scrolling). You can also switch `When Full` to **Auto-Fit** (`Replace Oldest` or `Count Overflow`, via `Settings > Layout > Auto-Adjust Count to Fit Height` or right-click `Overlay Size`) to measure real rendered card heights and trim cleanly to complete cards without scrolling or flashing a scrollbar.
+- **Fixed overlay zone & scrollable vs auto-fit overflow** — turn on **Resize Overlay** to drag any edge or corner and define an exact `Width × Height` zone (vertical/corner drags lock into `Fixed Size` with no snap-back and pass clicks straight through empty interior space). By default, notifications extending beyond the overlay height stay retained (up to `Retained Notifications`) and scroll cleanly with the themed scrollbar (supporting thumb drag, track page-up/down clicks, and mouse-wheel scrolling). You can also switch `When Full` to **Auto-Fit** (`Replace Oldest` or `Count Overflow`, via `Settings > Overlay > Auto-Adjust Count to Fit Height` or right-click `Overlay Size`) to measure real rendered card heights and trim cleanly to complete cards without scrolling or flashing a scrollbar.
 - **Upgraded overlay right-click menu** — right-click any card or the overlay to dismiss, copy, mute/configure an app, Pause/Resume, Search, switch `Overlay Size` (`Fixed Size` / `Auto-Fit Content` / `Auto-Adjust Count` / `Match Screen Height`), adjust `Card Size` (`Ctrl+Scroll` or Compact/Comfortable/Spacious), snap to screen corners (`Position`), send a test notification, toggle Click-Through, or open Settings.
 - **Width / height presets** — quick buttons for Match Screen / 1080p / 2K / 4K / 8K display sizes, with a `380 px` default width.
 
 <p align="center"><img src="docs/screenshots/06-layouts-and-density.webp" alt="Single-line banner mode alongside Compact and Spacious density presets" width="100%"></p>
 
 ### Appearance & Theming
+
+- **Card themes** and **Custom Card Themes** style notification cards and scrollbars. Waiting-card styling lives separately in `Overlay`. Content & Display, Stacked Layout, Banner Mode and Per-App Color Tinting now live in `Appearance`.
 - **Built-in theme presets** — select from a dropdown and apply in one click.
-- **Custom themes** — save your current overlay look by name; re-apply or delete any time.
+- **Custom themes** — save your current card look by name; re-apply or delete any time.
 - **Import / export** — share a complete settings profile as a JSON file. Filtering rules, settings-window theme state, settings-window display mode, and compact-window mode round-trip cleanly, while managed custom assets are stored as relative Notifications Pro references instead of machine-specific absolute paths.
 - **Named profiles** — save, load, and delete full profile snapshots from the Profiles tab or tray menu, including filtering rules, settings-window styling, popup/window behavior, and the same portable managed-asset references used by settings export/import.
 - **Typography** — independently configure font family, size, and weight for app name, title, and body text. Line spacing control.
@@ -102,7 +107,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Accent stripe** — 3 px coloured bar on the left edge of each card.
 - **Optional border** — thin border around each card, configurable colour and thickness.
 - **Highlight styling** — matched highlight rules can add configurable tint opacity, explicit highlight border width, choose a full border / accent-side-only (left accent edge) / no-border frame, optionally break through Pause/Quiet Hours, optionally play `Flash`, `Pulse`, or `Shake`, and individual highlight rules can override those treatments directly from `Settings > Filtering`. `Send Highlight Preview` lets you verify the current highlight styling locally without waiting for a real toast.
-- **Per-app tint** — subtle colour tint on each card based on the source app name.
+- **Per-app tint** — subtle colour tint on each card based on the source app name, configured in `Appearance > Per-App Color Tinting`.
 - **Icons** — optional per-app icons using 10 built-in vector presets (Bell, Megaphone, Star, Warning, Info, Heart, Lightning, Fire, Chat, Checkmark) or your own image files. Icon size configurable 16–48 px.
 - **Dyslexia-friendly font** — bundled OpenDyslexic typeface with one-click preset buttons in `Appearance > Typography`. It is packaged as an app-local Notifications Pro resource rather than installed into Windows system fonts. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Apps tab overrides** — assign per-app `Read aloud`, sound, icon, and card-background overrides once Notifications Pro has seen that app, with app search, `Only modified`, and one-click reset.
@@ -116,7 +121,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 
 ### Behaviour & Control
 - **Notification duration** — configurable display time in seconds; each card has its own timer.
-- **App grouping** — optional grouping by source app, with a separate appearance control so the grouping behaviour lives in `Behavior` and the styling lives in `Appearance`.
+- **App grouping** — optional grouping by source app, with a separate appearance control with grouping and its styling together in `Appearance`.
 - **Persistent notifications** — disable auto-expiry; cards stay until manually dismissed.
 - **Auto-duration** — extends display time based on notification length (configurable base seconds + seconds-per-line).
 - **Animations** — choose from `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, or `Pop`; directional styles respect Left / Right / Top / Bottom, duration is configurable up to `1200ms`, and motion easing can use `EaseOut`, `Bounce`, `Elastic`, or `Linear` (opacity fades always stay smooth without bouncing/flickering). If Windows Animation Effects are off while `Respect Reduce Motion` is enabled, `Settings > Behavior > Animations` displays an inline notice with a one-click `Allow Overlay Motion` button and automatically honors explicit motion-style/direction/easing selections.
@@ -155,7 +160,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Tray listener health** — tray tooltip surfaces the active listener mode plus current status details for faster troubleshooting.
 - **Global hotkeys** — register system-wide keyboard shortcuts for: toggle overlay visibility, dismiss all notifications, toggle Do Not Disturb.
 - **Settings undo/redo** — Ctrl+Z and Ctrl+Y with a 50-entry history stack, plus undo/redo buttons in the settings header.
-- **Settings window theming** — Dark / Light / System / any named overlay theme. Colours are fully customisable (background, surface, text, accent, border), and you can link the overlay theme and settings-window theme when you want both to move together.
+- **Settings window theming** — Dark / Light / System / any named card theme. Colours are fully customisable (background, surface, text, accent, border), and you can link the card theme and settings-window theme when you want both to move together.
 - **Settings popup mode** — settings window can open as a normal resizable window or as a popup shell, with optional auto-close, a compact-width layout, and remembered placement so live setting changes do not yank it back to the primary display.
 - **Quick tips toggle** — `Settings > Settings Window` can turn the first-run guidance banner on or off without affecting notification capture.
 
@@ -169,7 +174,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Microsoft Voice Access labels** — choose `Off`, `Body Only`, or `Title + Body + Timestamp` for the card-level UI Automation label used by Voice Access and similar assistive tools.
 - **Keyboard navigation** — Alt-key mnemonics for every settings tab, Escape to close, and full tab-cycle navigation across all controls.
 - **Scrollable overlay** — when visible cards exceed the max height, a clickable themed scrollbar keeps those visible cards readable without giving up drag-anywhere behavior on the rest of the overlay. It stays hidden while the idle `Waiting for notifications...` placeholder is showing.
-- **Overlay scrollbar customisation** — show/hide scrollbar, configurable width, opacity, track/thumb colours, inset padding, card-to-scrollbar gap, and corner radius, all carried by overlay themes.
+- **Overlay scrollbar customisation** — show/hide scrollbar, configurable width, opacity, track/thumb colours, inset padding, card-to-scrollbar gap, and corner radius, all carried by card themes.
 - **Bundled accessibility font notice** — OpenDyslexic is included only for Notifications Pro itself and is not registered system-wide. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license details.
 
 ### Automation & Scheduling
@@ -292,7 +297,7 @@ Under `%AppData%\NotificationsPro\`:
 | Path | Contents |
 |------|----------|
 | `settings.json` | App preferences and app-level overrides, including muted app names, but no notification title/body content |
-| `themes\*.json` | Named custom overlay themes |
+| `themes\*.json` | Named custom card themes |
 | `profiles\*.json` | Named full-settings profiles (no notification title/body content) |
 | `backgrounds\` | Optional user-provided background image files for cards and fullscreen backdrops |
 | `icons\` | Optional user-provided icon image files |
@@ -359,6 +364,8 @@ Right-click the tray icon to access: `Notification Access` submenu (status, Open
 | Drag edges / corners | Resize width and height live; dragging a top/bottom/corner locks `Fixed Size` (no snap-back, empty interior passes clicks through) and auto-fits complete cards |
 
 ### Settings
+The tabs are Appearance, Overlay, Behavior, Filtering, Apps, Layout, Sounds, Streaming, Accessibility, Settings Window, System, Profiles and Help. Use Alt+O for Overlay and Alt+R for Profiles.
+
 Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to preview general styling without waiting for a real notification, and use **Settings > Filtering > Send Highlight Preview** when you want a local highlighted card for filter-specific styling checks. The header also exposes undo/redo, and **Reset to Defaults** asks for confirmation before replacing your current settings.
 
 <details>
@@ -374,7 +381,7 @@ Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to
 <td width="50%"><img src="docs/screenshots/11-settings-apps.webp" alt="Apps tab: per-app icon, sound, colour and card background overrides" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/12-settings-layout.webp" alt="Layout tab: target monitor, quick position grid and overlay size" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/12-settings-layout.webp" alt="Earlier Layout tab with target monitor and quick position; size controls now live in Overlay" width="100%"></td>
 <td width="50%"><img src="docs/screenshots/13-settings-sounds.webp" alt="Sounds tab: notification sounds, default sound and custom sound files" width="100%"></td>
 </tr>
 <tr>
@@ -452,7 +459,7 @@ If live notifications stop appearing while preview/test notifications still work
 |---------|-----|
 | MSIX won't install or Windows says the package is untrusted | Download the matching **`.msix`** and **`.cer`** from the same GitHub release. Install the **`.cer`** into **Trusted Root Certification Authorities**, and if Windows still says the signature is not trusted, add the same certificate to **Trusted People** and retry. |
 | No notifications captured | First confirm Windows is actually surfacing notifications for that app and that the tray menu is not showing `Resume Notifications` (meaning capture is paused). Then use tray **Notification Access → Retry Access Check**. If test notifications work but live ones do not, open **Settings > System > Notification Access**, use **Open Windows Privacy → Notifications** if needed, expand **Show Details**, run **Run Capture Diagnostic**, and switch **Capture Mode Override** to `Force Accessibility`. |
-| Can't drag the overlay | Click-through is on. Turn off the tray **Click-Through** item or disable **Settings > Layout > Click-Through Mode**. |
+| Can't drag the overlay | Click-through is on. Turn off the tray **Click-Through** item or disable **Settings > Behavior > Click-Through Mode**. |
 | Windows toasts stop appearing | If you want both native Windows toasts and the overlay, turn off **Settings > System > Suppress Toast Popups**. When enabled, Notifications Pro intentionally removes captured native toasts while it is running. |
 | Several Windows sound choices sound identical or very similar | Notifications Pro lists the distinct WAV files Windows currently exposes for its default sound events, but Windows can still map multiple event names to the same or very similar audio. Use **Settings > Sounds > Test** to preview the current choice, or **Browse Custom Sound...** if you want a clearly distinct alert. |
 | The app is running in the tray but I can't see the overlay | Use the tray **Show Overlay** item first. If the overlay appears off-screen, open **Settings > Layout** and use **Quick Position** presets to move it back. |
