@@ -1,20 +1,26 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>1.1.10.38</Version>
+    <Version>1.1.10.39</Version>
     <AssemblyTitle>Notifications Pro</AssemblyTitle>
     <Product>Notifications Pro</Product>
     <Description>Privacy-first Windows tray app that mirrors toast notifications into a customizable always-on-top overlay with smart filtering, optional narration, and per-app overrides</Description>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NotificationsPro.Tests" />
+    <!-- WPF owns the default UI types; WinForms/System.Drawing use explicit aliases. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Fonts\OpenDyslexic-Regular.otf" />
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\licenses\OpenDyslexic-OFL-1.1.txt" Link="licenses\OpenDyslexic-OFL-1.1.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

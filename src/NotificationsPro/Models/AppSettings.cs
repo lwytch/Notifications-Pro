@@ -92,6 +92,11 @@ public class AppSettings
     public string SlideInDirection { get; set; } = "Left";
     public double AnimationDurationMs { get; set; } = 1200;
     public string AnimationEasing { get; set; } = AnimationEasingHelper.EaseOut;
+    public bool UseSeparateExitAnimation { get; set; } = false;
+    public string ExitAnimationStyle { get; set; } = NotificationAnimationStyleHelper.SlideFade;
+    public string ExitSlideDirection { get; set; } = "Left";
+    public double ExitAnimationDurationMs { get; set; } = 1200;
+    public string ExitAnimationEasing { get; set; } = AnimationEasingHelper.EaseOut;
     public bool NotificationsPaused { get; set; } = false;
     public bool DeduplicationEnabled { get; set; } = true;
     public double DeduplicationWindowSeconds { get; set; } = 2;

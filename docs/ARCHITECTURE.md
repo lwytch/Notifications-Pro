@@ -2,7 +2,7 @@
 
 ## Overview
 
-Notifications Pro is a .NET 8 WPF tray application that mirrors Windows toast notification text into a highly configurable always-on-top overlay. The design is text-first and privacy-first: notification title/body content stays RAM-only by default, while settings, themes, profiles, and user-provided local assets persist under `%AppData%\NotificationsPro\`.
+Notifications Pro is a .NET 10 WPF tray application that mirrors Windows toast notification text into a highly configurable always-on-top overlay. The design is text-first and privacy-first: notification title/body content stays RAM-only by default, while settings, themes, profiles, and user-provided local assets persist under `%AppData%\NotificationsPro\`.
 
 The packaged MSIX build is the primary runtime because package identity improves notification access and startup integration. The source app project can still be built and run directly for development and test work.
 
@@ -73,6 +73,7 @@ Accessibility capture is no longer just a passive fallback for odd unpackaged ru
 
 The main overlay is rendered by `OverlayWindow` and `OverlayViewModel`, which handle:
 
+- Entry and automatic-expiry animations share controls by default, with optional independent exit style/direction/duration/easing. OverlayWindow subscribes to visible-card expiry with weak events and detaches on unload; QueueManager removes content after the effective exit duration, while manual dismiss stays immediate.
 - Stacked cards and single-line banners share field typography, card spacing and shape; banners add field-gap spacing and largest-field-aware wrapped height
 - Independently styled idle placeholders can be hidden; explicit resize mode temporarily reveals idle guidance without changing the saved visibility preference
 - `OverlayHeightMode` (`Auto-Fit Content` vs `Fixed Size` without snap-back on vertical/corner drags) and live `AutoFitNotificationCount` (`OverlayFitCalculator` + `QueueManager.EnforceMeasuredFitLimit` supporting `Replace Oldest` and `Count Overflow`)
@@ -121,6 +122,8 @@ Local JSON loads are guarded defensively:
 All of those paths apply a 1 MB file-size cap before loading.
 
 ## Packaging and Startup
+
+Release distribution pairs the signed MSIX with its matching public CER and SHA256SUMS.txt; private signing material stays outside the repo. Self-signed trust uses Local Computer > Trusted People. The v1.1.10.39 local candidate retains package publisher/identity for in-place upgrades, while its replacement certificate requires a new trust import for older public users. The app targets .NET 10 LTS and the self-contained release bundles the supported runtime; public publication is gated on manual verification.
 
 Notifications Pro ships through:
 

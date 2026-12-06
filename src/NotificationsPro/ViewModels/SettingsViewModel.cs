@@ -376,6 +376,79 @@ public partial class SettingsViewModel : BaseViewModel
         }
     }
 
+    // Independent exit animation (off means Match Entry)
+    private bool _useSeparateExitAnimation = false;
+    public bool UseSeparateExitAnimation
+    {
+        get => _useSeparateExitAnimation;
+        set
+        {
+
+            if (!SetProperty(ref _useSeparateExitAnimation, value)) return;
+
+            OnPropertyChanged(nameof(SelectedExitAnimationStyleUsesDirection));
+            QueueSave();
+        }
+    }
+
+    private string _exitAnimationStyle = NotificationAnimationStyleHelper.SlideFade;
+    public string ExitAnimationStyle
+    {
+        get => _exitAnimationStyle;
+        set
+        {
+            value = NotificationAnimationStyleHelper.Normalize(value);
+            if (!SetProperty(ref _exitAnimationStyle, value)) return;
+            if (value != NotificationAnimationStyleHelper.Fade)
+                ClearReduceMotionOverrideIfNeeded();
+            OnPropertyChanged(nameof(SelectedExitAnimationStyleUsesDirection));
+            QueueSave();
+        }
+    }
+
+    private string _exitSlideDirection = "Left";
+    public string ExitSlideDirection
+    {
+        get => _exitSlideDirection;
+        set
+        {
+
+            if (!SetProperty(ref _exitSlideDirection, value)) return;
+            ClearReduceMotionOverrideIfNeeded();
+            OnPropertyChanged(nameof(SelectedExitAnimationStyleUsesDirection));
+            QueueSave();
+        }
+    }
+
+    private double _exitAnimationDurationMs = 1200;
+    public double ExitAnimationDurationMs
+    {
+        get => _exitAnimationDurationMs;
+        set
+        {
+
+            if (!SetProperty(ref _exitAnimationDurationMs, value)) return;
+
+            OnPropertyChanged(nameof(SelectedExitAnimationStyleUsesDirection));
+            QueueSave();
+        }
+    }
+
+    private string _exitAnimationEasing = AnimationEasingHelper.EaseOut;
+    public string ExitAnimationEasing
+    {
+        get => _exitAnimationEasing;
+        set
+        {
+            value = AnimationEasingHelper.Normalize(value);
+            if (!SetProperty(ref _exitAnimationEasing, value)) return;
+            ClearReduceMotionOverrideIfNeeded();
+            OnPropertyChanged(nameof(SelectedExitAnimationStyleUsesDirection));
+            QueueSave();
+        }
+    }
+    public bool SelectedExitAnimationStyleUsesDirection => NotificationAnimationStyleHelper.UsesDirection(ExitAnimationStyle);
+
     // Deduplication
     private bool _deduplicationEnabled = true;
     public bool DeduplicationEnabled { get => _deduplicationEnabled; set { if (SetProperty(ref _deduplicationEnabled, value)) QueueSave(); } }
@@ -1362,6 +1435,11 @@ public partial class SettingsViewModel : BaseViewModel
             NotificationAnimationStyle = NotificationAnimationStyleHelper.Normalize(NotificationAnimationStyle),
             SlideInDirection = SlideInDirection,
             AnimationDurationMs = Math.Max(0, AnimationDurationMs),
+            UseSeparateExitAnimation = UseSeparateExitAnimation,
+            ExitAnimationStyle = ExitAnimationStyle,
+            ExitSlideDirection = ExitSlideDirection,
+            ExitAnimationDurationMs = ExitAnimationDurationMs,
+            ExitAnimationEasing = ExitAnimationEasing,
             AnimationEasing = AnimationEasingHelper.Normalize(AnimationEasing),
             DeduplicationEnabled = DeduplicationEnabled,
             DeduplicationWindowSeconds = DeduplicationWindowSeconds,
@@ -2307,6 +2385,11 @@ public partial class SettingsViewModel : BaseViewModel
             _fadeOnlyAnimation = NotificationAnimationStyleHelper.IsLegacyFadeOnly(_notificationAnimationStyle);
             _slideInDirection = s.SlideInDirection;
             _animationDurationMs = s.AnimationDurationMs;
+            _useSeparateExitAnimation = s.UseSeparateExitAnimation;
+            _exitAnimationStyle = s.ExitAnimationStyle;
+            _exitSlideDirection = s.ExitSlideDirection;
+            _exitAnimationDurationMs = s.ExitAnimationDurationMs;
+            _exitAnimationEasing = s.ExitAnimationEasing;
             _animationEasing = AnimationEasingHelper.Normalize(s.AnimationEasing);
             _deduplicationEnabled = s.DeduplicationEnabled;
             _deduplicationWindowSeconds = s.DeduplicationWindowSeconds;

@@ -259,11 +259,8 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _animationsEnabled, value)) return;
             OnPropertyChanged(nameof(EnterOffset));
-            OnPropertyChanged(nameof(ExitOffset));
             OnPropertyChanged(nameof(EntryMotionDuration));
             OnPropertyChanged(nameof(EntryFadeDuration));
-            OnPropertyChanged(nameof(ExitMotionDuration));
-            OnPropertyChanged(nameof(ExitFadeDuration));
         }
     }
 
@@ -278,7 +275,6 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _fadeOnlyAnimation, value)) return;
             OnPropertyChanged(nameof(EnterOffset));
-            OnPropertyChanged(nameof(ExitOffset));
         }
     }
 
@@ -300,7 +296,6 @@ public class OverlayViewModel : BaseViewModel
             }
 
             OnPropertyChanged(nameof(EnterOffset));
-            OnPropertyChanged(nameof(ExitOffset));
         }
     }
 
@@ -313,8 +308,6 @@ public class OverlayViewModel : BaseViewModel
             if (!SetProperty(ref _animationDurationMs, value)) return;
             OnPropertyChanged(nameof(EntryMotionDuration));
             OnPropertyChanged(nameof(EntryFadeDuration));
-            OnPropertyChanged(nameof(ExitMotionDuration));
-            OnPropertyChanged(nameof(ExitFadeDuration));
         }
     }
 
@@ -480,6 +473,21 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(IdleCardVerticalAlignment));
         OnPropertyChanged(nameof(IdleHintText));
     }
+
+    private bool _useSeparateExitAnimation = false;
+    public bool UseSeparateExitAnimation { get => _useSeparateExitAnimation; set => SetProperty(ref _useSeparateExitAnimation, value); }
+    private string _exitAnimationStyle = NotificationAnimationStyleHelper.SlideFade;
+    public string ExitAnimationStyle { get => _exitAnimationStyle; set => SetProperty(ref _exitAnimationStyle, value); }
+    private string _exitSlideDirection = "Left";
+    public string ExitSlideDirection { get => _exitSlideDirection; set => SetProperty(ref _exitSlideDirection, value); }
+    private double _exitAnimationDurationMs = 1200;
+    public double ExitAnimationDurationMs { get => _exitAnimationDurationMs; set => SetProperty(ref _exitAnimationDurationMs, value); }
+    private string _exitAnimationEasing = AnimationEasingHelper.EaseOut;
+    public string ExitAnimationEasing { get => _exitAnimationEasing; set => SetProperty(ref _exitAnimationEasing, value); }
+    public string EffectiveExitAnimationStyle => UseSeparateExitAnimation ? ExitAnimationStyle : NotificationAnimationStyle;
+    public string EffectiveExitSlideDirection => UseSeparateExitAnimation ? ExitSlideDirection : SlideInDirection;
+    public double EffectiveExitAnimationDurationMs => UseSeparateExitAnimation ? ExitAnimationDurationMs : AnimationDurationMs;
+    public string EffectiveExitAnimationEasing => UseSeparateExitAnimation ? ExitAnimationEasing : AnimationEasing;
 
     // Scrollbar
     private bool _overlayScrollbarVisible;
@@ -748,11 +756,8 @@ public class OverlayViewModel : BaseViewModel
 
     // Computed — animations
     public double EnterOffset => AnimationsEnabled && NotificationAnimationStyleHelper.UsesDirection(NotificationAnimationStyle) ? -(OverlayWidth + 40) : 0;
-    public double ExitOffset => AnimationsEnabled && NotificationAnimationStyleHelper.UsesDirection(NotificationAnimationStyle) ? 50 : 0;
     public Duration EntryMotionDuration => DurationFor(AnimationDurationMs);
     public Duration EntryFadeDuration => DurationFor(AnimationDurationMs * 0.75);
-    public Duration ExitMotionDuration => DurationFor(AnimationDurationMs);
-    public Duration ExitFadeDuration => DurationFor(AnimationDurationMs);
 
     // Streaming (M10)
     private bool _obsFixedWindowMode;
@@ -1025,6 +1030,11 @@ public class OverlayViewModel : BaseViewModel
             : NotificationAnimationStyleHelper.Normalize(s.NotificationAnimationStyle);
         SlideInDirection = s.SlideInDirection;
         AnimationDurationMs = s.AnimationDurationMs;
+        UseSeparateExitAnimation = s.UseSeparateExitAnimation;
+        ExitAnimationStyle = reduceMotion ? NotificationAnimationStyleHelper.Fade : NotificationAnimationStyleHelper.Normalize(s.ExitAnimationStyle);
+        ExitSlideDirection = s.ExitSlideDirection;
+        ExitAnimationDurationMs = s.ExitAnimationDurationMs;
+        ExitAnimationEasing = s.ExitAnimationEasing;
         AnimationEasing = s.AnimationEasing;
         OverlayWidth = s.OverlayWidth;
         OverlayMaxHeight = s.OverlayMaxHeight;
@@ -1113,11 +1123,8 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(SingleLineWrappedVisibility));
         OnPropertyChanged(nameof(TimestampVisibility));
         OnPropertyChanged(nameof(EnterOffset));
-        OnPropertyChanged(nameof(ExitOffset));
         OnPropertyChanged(nameof(EntryMotionDuration));
         OnPropertyChanged(nameof(EntryFadeDuration));
-        OnPropertyChanged(nameof(ExitMotionDuration));
-        OnPropertyChanged(nameof(ExitFadeDuration));
         OnPropertyChanged(nameof(IsFixedHeightMode));
         OnPropertyChanged(nameof(FixedIdleFrameVisibility));
         OnPropertyChanged(nameof(IdleCardVerticalAlignment));

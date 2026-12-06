@@ -1,3 +1,5 @@
+using NotificationsPro.Models;
+
 namespace NotificationsPro.Helpers;
 
 public static class NotificationAnimationStyleHelper
@@ -51,6 +53,13 @@ public static class NotificationAnimationStyleHelper
 
     public static bool ShouldDelayHighlight(string? mode)
         => Normalize(mode) != Fade;
+
+    public static double GetExitDurationMs(AppSettings settings)
+    {
+        if (!settings.AnimationsEnabled) return 0;
+        var duration = settings.UseSeparateExitAnimation ? settings.ExitAnimationDurationMs : settings.AnimationDurationMs;
+        return double.IsFinite(duration) ? Math.Clamp(duration, 0, 3000) : 1200;
+    }
 
     public static bool IsLegacyFadeOnly(string? mode)
         => Normalize(mode) == Fade;

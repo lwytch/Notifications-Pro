@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -1030,6 +1031,22 @@ public partial class OverlayWindow : Window
     {
         if (sender is not Border card) return;
         if (DataContext is not OverlayViewModel vm) return;
+        OnCardUnloaded(card, e);
+        if (card.DataContext is NotificationItem observedItem)
+        {
+            EventHandler<PropertyChangedEventArgs> handler = (_, args) =>
+            {
+                if (args.PropertyName == nameof(NotificationItem.IsExpiring) && observedItem.IsExpiring && card.IsLoaded)
+                    PlayExitAnimation(card, vm);
+            };
+            card.Tag = (observedItem, handler);
+            PropertyChangedEventManager.AddHandler(observedItem, handler, nameof(NotificationItem.IsExpiring));
+        }
+        if (card.DataContext is NotificationItem { IsExpiring: true })
+        {
+            PlayExitAnimation(card, vm);
+            return;
+        }
         var durationMs = vm.AnimationDurationMs;
         PlayEntranceAnimation(card, vm);
 
@@ -1042,6 +1059,100 @@ public partial class OverlayWindow : Window
                 : TimeSpan.Zero;
             await PlayHighlightAnimationAsync(card, vm, delay);
         }
+    }
+
+    private void OnCardUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Border card && card.Tag is ValueTuple<NotificationItem, EventHandler<PropertyChangedEventArgs>> subscription)
+        {
+            PropertyChangedEventManager.RemoveHandler(subscription.Item1, subscription.Item2, nameof(NotificationItem.IsExpiring));
+            card.Tag = null;
+        }
+    }
+
+    /// <summary>Expiry honours the selected style/direction and the queue's removal duration.</summary>
+    internal static Storyboard? PlayExitAnimation(Border card, OverlayViewModel vm)
+    {
+        var (scale, translate) = EnsureMutableCardTransforms(card);
+        // Preserve an in-flight entrance/highlight pose so short-lived cards do not jump.
+        var opacity = card.Opacity;
+        var scaleX = scale.ScaleX;
+        var scaleY = scale.ScaleY;
+        var x = translate.X;
+        var y = translate.Y;
+        ResetCardTransforms(scale, translate);
+        card.BeginAnimation(UIElement.OpacityProperty, null);
+        card.Opacity = opacity;
+        scale.ScaleX = scaleX;
+        scale.ScaleY = scaleY;
+        translate.X = x;
+        translate.Y = y;
+
+        if (!vm.AnimationsEnabled || vm.EffectiveExitAnimationDurationMs <= 0)
+        {
+            card.Opacity = 0;
+            return null;
+        }
+
+        var storyboard = new Storyboard();
+        var duration = new Duration(TimeSpan.FromMilliseconds(vm.EffectiveExitAnimationDurationMs));
+        var motionEasing = CreateEntranceEasing(vm.EffectiveExitAnimationEasing);
+        if (motionEasing is EasingFunctionBase exitEasing)
+            exitEasing.EasingMode = EasingMode.EaseIn;
+        var fadeEasing = CreateFadeEasing(vm.EffectiveExitAnimationEasing);
+        if (fadeEasing is EasingFunctionBase exitFadeEasing)
+            exitFadeEasing.EasingMode = EasingMode.EaseIn;
+
+        void AddAnimation(DependencyObject target, DependencyProperty property, AnimationTimeline animation)
+        {
+            Storyboard.SetTarget(animation, target);
+            Storyboard.SetTargetProperty(animation, new PropertyPath(property));
+            storyboard.Children.Add(animation);
+            // Animate the live mutable transform directly; storyboard targeting can clone
+            // template Freezables and leave the card's actual transform unchanged.
+            if (target is UIElement element)
+                element.BeginAnimation(property, animation);
+            else if (target is Animatable animatable)
+                animatable.BeginAnimation(property, animation);
+        }
+
+        var style = NotificationAnimationStyleHelper.Normalize(vm.EffectiveExitAnimationStyle);
+        if (style != NotificationAnimationStyleHelper.Slide)
+            AddAnimation(card, UIElement.OpacityProperty,
+                new DoubleAnimation(opacity, 0, duration) { EasingFunction = fadeEasing });
+
+        if (NotificationAnimationStyleHelper.UsesDirection(style))
+        {
+            var offset = GetDirectionalOffset(card, vm, style == NotificationAnimationStyleHelper.DriftFade ? 0.28 : 1.0, vm.EffectiveExitSlideDirection);
+            AddAnimation(translate, TranslateTransform.XProperty,
+                new DoubleAnimation(x, offset.X, duration) { EasingFunction = motionEasing });
+            AddAnimation(translate, TranslateTransform.YProperty,
+                new DoubleAnimation(y, offset.Y, duration) { EasingFunction = motionEasing });
+        }
+        else if (style == NotificationAnimationStyleHelper.ZoomFade)
+        {
+            AddAnimation(scale, ScaleTransform.ScaleXProperty,
+                new DoubleAnimation(scaleX, 0.84, duration) { EasingFunction = motionEasing });
+            AddAnimation(scale, ScaleTransform.ScaleYProperty,
+                new DoubleAnimation(scaleY, 0.84, duration) { EasingFunction = motionEasing });
+        }
+        else if (style == NotificationAnimationStyleHelper.Pop)
+        {
+            DoubleAnimationUsingKeyFrames PopScale(double from)
+            {
+                var animation = new DoubleAnimationUsingKeyFrames { Duration = duration };
+                animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+                animation.KeyFrames.Add(new EasingDoubleKeyFrame(1.05,
+                    KeyTime.FromPercent(0.3), motionEasing));
+                animation.KeyFrames.Add(new EasingDoubleKeyFrame(0.88,
+                    KeyTime.FromPercent(1.0), motionEasing));
+                return animation;
+            }
+            AddAnimation(scale, ScaleTransform.ScaleXProperty, PopScale(scaleX));
+            AddAnimation(scale, ScaleTransform.ScaleYProperty, PopScale(scaleY));
+        }
+
+        return storyboard;
     }
 
     internal static void PlayEntranceAnimation(Border card, OverlayViewModel vm)
@@ -1162,7 +1273,7 @@ public partial class OverlayWindow : Window
         }
     }
 
-    internal static Vector GetDirectionalOffset(Border card, OverlayViewModel vm, double factor)
+    internal static Vector GetDirectionalOffset(Border card, OverlayViewModel vm, double factor, string? directionOverride = null)
     {
         var widthBasis = card.ActualWidth > 1 ? card.ActualWidth : vm.EffectiveOverlayWidth;
         var heightBasis = card.ActualHeight > 1
@@ -1170,7 +1281,7 @@ public partial class OverlayWindow : Window
             : (card.DesiredSize.Height > 1 ? card.DesiredSize.Height : 96);
         var horizontalDistance = Math.Max(widthBasis + 36, 120) * factor;
         var verticalDistance = Math.Max(heightBasis + 36, 120) * factor;
-        var direction = vm.SlideInDirection?.Trim();
+        var direction = (directionOverride ?? vm.SlideInDirection)?.Trim();
 
         return direction switch
         {
@@ -1278,7 +1389,7 @@ public partial class OverlayWindow : Window
         if (delay > TimeSpan.Zero)
             await Task.Delay(delay);
 
-        if (!card.IsLoaded)
+        if (!card.IsLoaded || item.IsExpiring)
             return;
 
         switch (highlightAnimation)

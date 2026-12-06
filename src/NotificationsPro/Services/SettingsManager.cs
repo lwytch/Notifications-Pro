@@ -198,6 +198,13 @@ public class SettingsManager
         settings.IdleTextColor = NormalizeIdleColor(settings.IdleTextColor, "#E6E6E6");
         settings.IdleBorderColor = NormalizeIdleColor(settings.IdleBorderColor, "#3A3A3A");
         settings.SingleLineMaxLines = Math.Clamp(settings.SingleLineMaxLines, 1, 12);
+        settings.ExitAnimationDurationMs = ClampFinite(settings.ExitAnimationDurationMs, 0, 3000, 1200);
+        settings.ExitAnimationStyle = NotificationAnimationStyleHelper.Normalize(settings.ExitAnimationStyle);
+        settings.ExitAnimationEasing = AnimationEasingHelper.Normalize(settings.ExitAnimationEasing);
+        settings.ExitSlideDirection = settings.ExitSlideDirection?.Trim() switch
+        {
+            "Right" => "Right", "Top" => "Top", "Bottom" => "Bottom", _ => "Left"
+        };
         settings.AnimationDurationMs = ClampFinite(settings.AnimationDurationMs, 0, 3000, 1200);
         settings.DeduplicationWindowSeconds = ClampFinite(settings.DeduplicationWindowSeconds, 0, 60, 2);
         settings.BurstLimitCount = Math.Clamp(settings.BurstLimitCount, 1, 100);

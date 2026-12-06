@@ -28,7 +28,7 @@ If you discover a security vulnerability in Notifications Pro, please report it 
 
 ## Security Design
 
-- **No external dependencies** — the app uses only .NET 8 framework libraries (WPF, WinForms, WinRT). No third-party NuGet packages in the main application.
+- **No external dependencies** — the app uses only .NET 10 framework libraries (WPF, WinForms, WinRT). No third-party NuGet packages in the main application.
 - **No network access** — the app makes no outbound connections. No telemetry, analytics, or update checks.
 - **No elevated privileges** — runs as a standard user process. Registry access is limited to read-only Windows metadata queries under current-user/local-machine hives for sound and speech discovery, and notification content is never written to the registry.
 - **Input validation** — startup settings, profile/import payloads, and custom theme JSON are size-limited to 1 MB where Notifications Pro loads them, numeric values are clamped to valid ranges, and custom asset paths are validated to stay within the designated AppData directory.
@@ -43,3 +43,17 @@ Notifications Pro reads all Windows toast notifications via the WinRT `UserNotif
 - Notifications Pro does not claim special process-memory isolation beyond the normal Windows process boundary; its main guardrails are minimizing retention and avoiding persistence, transmission, and logging of notification content.
 - An attacker who compromises this process could read notification text currently displayed in the overlay.
 - The app does **not** store, transmit, or log notification content, limiting the window of exposure to what is currently visible on screen (or retained in RAM while the opt-in Session Archive is enabled for the current session).
+
+
+## Release security review — 6 December 2026
+
+Scope: the working tree, tracked files, reachable Git history, NuGet dependencies, notification-content persistence boundaries, local asset/import handling, and signing/distribution guidance for the v1.1.10.39 local candidate.
+
+- **Credential and repository hygiene checks passed:** credential-pattern scan of over 1,300 reachable historical text blobs found no matches; current tracked files contain no personal settings, private keys/certificates, local packaging scripts, assistant state, build output or workflow files. Ignore coverage was checked for these local/sensitive paths. This is a scoped pattern scan and code review, not a guarantee against every possible vulnerability.
+- **Dependency advisory check passed:** both projects reported no known vulnerable direct/transitive NuGet packages using the explicit nuget.org source. The application declares no third-party NuGet dependencies. The machine had no configured NuGet sources, so the default SDK audit failed; the successful check used `--source https://api.nuget.org/v3/index.json` without changing global configuration.
+- **Privacy review passed for this change:** persistence/export paths serialize settings, profiles and themes, not notification title/body text. Visible cards and the opt-in Session Archive remain RAM-only; overflow remains count-only. The CLI pipe is restricted to the current user, regex matching has timeouts, and asset paths/JSON loads retain their existing confinement/size checks.
+- **License distribution checked:** build/publish output now includes the GPL license, third-party notices and OpenDyslexic OFL license. Current settings screenshots use synthetic sample notifications with isolated empty profile/theme stores.
+- **Distribution guidance corrected:** self-signed package trust belongs in Local Computer > Trusted People, with matching certificate/publisher/hash checks. This signing certificate should not be installed as a root CA. The private key is non-exportable and remains outside the repository; release assets include only the signed MSIX, public CER and checksums. See [Microsoft's trust guidance](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide#certificate-not-trusted-0x800b0109).
+- **Runtime lifecycle finding resolved:** .NET 8 reached end of support on 10 November 2026. The app and tests now target supported .NET 10 LTS; SDK 10.0.404 selects .NET / Windows Desktop 10.0.15 for the self-contained package. Updated test tooling remains development-only; the application adds no third-party NuGet dependencies. [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy) confirms the supported line. Older system runtimes remain installed for other applications and are not used by this self-contained release.
+
+Manual checks still cover live WinRT/accessibility capture, mixed-DPI/monitor interaction, certificate trust on a clean machine and SmartScreen reputation. The local installation is a review build; public publishing still requires maintainer manual verification.

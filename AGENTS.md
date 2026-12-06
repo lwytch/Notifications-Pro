@@ -4,7 +4,7 @@ Tool-agnostic guidance for any AI coding agent working in this repository (**Ant
 
 ## What This Project Is
 
-Notifications Pro: a Windows tray app (C# .NET 8 + WPF) that mirrors Windows toast notification text into a customizable always-on-top overlay. Text-first (no rich notification content), optional user-configured per-app icons/sounds/backgrounds, and no clickable links.
+Notifications Pro: a Windows tray app (C# .NET 10 + WPF) that mirrors Windows toast notification text into a customizable always-on-top overlay. Text-first (no rich notification content), optional user-configured per-app icons/sounds/backgrounds, and no clickable links.
 
 ## Commands
 

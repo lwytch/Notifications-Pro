@@ -23,10 +23,13 @@ This file is the quick orientation guide for AI agents and maintainers working i
   GPL v3 license for the project.
 
 `SECURITY.md`
-  Security and privacy posture for the public repository.
+  Security/privacy posture, dated release audit findings, certificate-trust guidance and runtime-support release gate.
 
 `CONTRIBUTING.md`
   Contributor workflow and repository expectations.
+
+`global.json`
+  Selects the supported .NET 10 SDK feature band/patch roll-forward for app and test builds.
 
 `settings.example.json`
   Example serialized settings payload; keep 1:1 field parity with `AppSettings.cs`.
@@ -121,6 +124,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
 - `Milestone20RegressionTests.cs` — Regression coverage for HiDPI conversion, HotkeyManager teardown, Undo >50 ordering, duplicate multi-app rules, `BreakThroughDnd`, Hover-to-Pause remaining duration, `NotificationRuleMatcher` word boundaries, `FullscreenHelper` aliases, clamping/reserved filenames, and asset confinement.
 - `ThemeTests.cs` — Theme preset behavior, JSON import/export coverage, and oversized custom-theme load guardrails.
 - `ProfileManagerTests.cs` — Full-profile round-trip coverage.
+- `ExitAnimationRegressionTests.cs` — Independent entry/exit controls, actual-template expiry, queue removal duration, Reduce Motion and persistence coverage.
 - `OverlayControlsRegressionTests.cs` — Idle visibility/resize recovery, banner rendering, settings/profile/import persistence and bounds.
 - `OverlayViewModelTests.cs` — Overlay-facing state, scrollbar visibility, and computed-behavior checks.
 - `OverlayMouseWheelHelperTests.cs` — Overlay mouse-wheel routing delta checks.

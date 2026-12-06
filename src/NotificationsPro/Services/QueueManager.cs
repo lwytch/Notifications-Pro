@@ -269,9 +269,7 @@ public class QueueManager : BaseViewModel
             state.Remaining = TimeSpan.Zero;
 
             var settings = _settingsManager.Settings;
-            var animDuration = settings.AnimationsEnabled
-                ? TimeSpan.FromMilliseconds(Math.Max(0, settings.AnimationDurationMs))
-                : TimeSpan.Zero;
+            var animDuration = TimeSpan.FromMilliseconds(NotificationAnimationStyleHelper.GetExitDurationMs(settings));
 
             if (animDuration <= TimeSpan.Zero)
             {
@@ -279,7 +277,7 @@ public class QueueManager : BaseViewModel
                 return;
             }
 
-            // Trigger fade-out animation
+            // Trigger the selected exit animation; retain the item only until its configured transition ends.
             item.IsExpiring = true;
 
             // After animation completes, remove from memory

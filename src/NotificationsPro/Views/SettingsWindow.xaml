@@ -2083,11 +2083,11 @@
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                           IsChecked="{Binding AnimationsEnabled}"
                                           ToolTip="Enable or disable slide and fade animations"/>
-                            <TextBlock Text="Enable Animations" Style="{StaticResource SettingLabel}" ToolTip="Smooth slide-in and fade-out transitions for notifications"/>
+                            <TextBlock Text="Enable Animations" Style="{StaticResource SettingLabel}" ToolTip="Enable entry and automatic-expiry transitions; manual dismiss still discards immediately."/>
                         </DockPanel>
 
-                        <TextBlock Text="Animation Style" Style="{StaticResource SettingLabel}"
-                                   ToolTip="Choose the entrance effect used for standard notifications. Slide-based styles respect Motion Direction, while Fade, Zoom + Fade, and Pop ignore it."/>
+                        <TextBlock Text="Entry Animation Style" Style="{StaticResource SettingLabel}"
+                                   ToolTip="Choose the entry effect. Exit matches these controls unless Customize Exit Animation is enabled. Slide-based styles respect Motion Direction, while Fade, Zoom + Fade, and Pop ignore it."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                   ItemsSource="{Binding AvailableNotificationAnimationStyles}"
@@ -2095,7 +2095,7 @@
                                   ToolTip="Slide + Fade matches the classic behavior. Drift + Fade is gentler, Zoom + Fade is centered, and Pop adds a short scale overshoot."
                                   Margin="0,4,0,8"/>
 
-                        <TextBlock Text="Motion Direction" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Entry Motion Direction" Style="{StaticResource SettingLabel}"
                                    ToolTip="Choose which side directional animation styles come from. Fade, Zoom + Fade, and Pop ignore this setting."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -2105,24 +2105,42 @@
                                   ToolTip="Which side directional animation styles enter from."
                                   Margin="0,4,0,0"/>
 
-                        <TextBlock Text="Animation Speed" Style="{StaticResource SettingLabel}" ToolTip="Default is 1200ms. 0 means instant transitions; higher values feel smoother and make the entry animation easier to notice."/>
+                        <TextBlock Text="Entry Duration" Style="{StaticResource SettingLabel}" ToolTip="Default is 1200ms. 0 means instant transitions; higher values lengthen entry motion."/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                 <Run Text="{Binding AnimationDurationMs, StringFormat='{}{0:0}'}"/><Run Text="ms"/>
                             </TextBlock>
                             <Slider Style="{StaticResource SettingsSlider}"
-                                    Minimum="0" Maximum="1200" Value="{Binding AnimationDurationMs}"
+                                    Minimum="0" Maximum="3000" Value="{Binding AnimationDurationMs}"
                                     TickFrequency="25" IsSnapToTickEnabled="True"
                                     ToolTip="Duration of slide/fade animations in milliseconds. 1200ms is the recommended default."/>
                         </DockPanel>
 
-                        <TextBlock Text="Animation Easing" Style="{StaticResource SettingLabel}" ToolTip="How the entrance animation accelerates and settles into place."/>
+                        <TextBlock Text="Entry Easing" Style="{StaticResource SettingLabel}" ToolTip="How entry motion accelerates and settles into place."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                   ItemsSource="{Binding AvailableAnimationEasings}"
                                   SelectedItem="{Binding AnimationEasing}"
                                   ToolTip="EaseOut is the default. Bounce and Elastic are more playful, while Linear stays mechanical."
                                   Margin="0,4,0,0"/>
+
+                        <DockPanel Margin="0,12,0,8">
+                            <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" IsChecked="{Binding UseSeparateExitAnimation}"/>
+                            <TextBlock Text="Customize Exit Animation" Style="{StaticResource SettingLabel}" ToolTip="Off: exit matches the entry style, direction, duration and easing. On: configure automatic expiry separately below. Manual dismissal remains immediate."/>
+                        </DockPanel>
+                        <StackPanel Visibility="{Binding UseSeparateExitAnimation, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Exit Animation Style" Style="{StaticResource SettingLabel}"/>
+                            <ComboBox Style="{StaticResource SettingsComboBox}" ItemContainerStyle="{StaticResource SettingsComboBoxItem}" ItemsSource="{Binding AvailableNotificationAnimationStyles}" SelectedItem="{Binding ExitAnimationStyle}" Margin="0,4,0,8"/>
+                            <TextBlock Text="Exit Motion Direction" Style="{StaticResource SettingLabel}" ToolTip="The side the card exits toward. Fade, Zoom + Fade and Pop ignore direction."/>
+                            <ComboBox Style="{StaticResource SettingsComboBox}" ItemContainerStyle="{StaticResource SettingsComboBoxItem}" ItemsSource="{Binding AvailableSlideDirections}" SelectedItem="{Binding ExitSlideDirection}" IsEnabled="{Binding SelectedExitAnimationStyleUsesDirection}" Margin="0,4,0,8"/>
+                            <TextBlock Text="Exit Duration" Style="{StaticResource SettingLabel}" ToolTip="Milliseconds before the expired card is discarded; zero removes it immediately."/>
+                            <DockPanel Margin="0,4,0,8">
+                                <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}" Text="{Binding ExitAnimationDurationMs, StringFormat='{}{0:0} ms'}"/>
+                                <Slider Style="{StaticResource SettingsSlider}" Minimum="0" Maximum="3000" Value="{Binding ExitAnimationDurationMs}" TickFrequency="25" IsSnapToTickEnabled="True"/>
+                            </DockPanel>
+                            <TextBlock Text="Exit Easing" Style="{StaticResource SettingLabel}" ToolTip="Motion easing as the card leaves. Opacity always uses a smooth fade to avoid flicker."/>
+                            <ComboBox Style="{StaticResource SettingsComboBox}" ItemContainerStyle="{StaticResource SettingsComboBoxItem}" ItemsSource="{Binding AvailableAnimationEasings}" SelectedItem="{Binding ExitAnimationEasing}" Margin="0,4,0,8"/>
+                        </StackPanel>
 
                         <Border Margin="0,10,0,0"
                                 Padding="10,8"
@@ -4040,7 +4058,7 @@
                         </Grid>
 
                         <TextBlock Text="Settings → Overlay → Empty Overlay controls the waiting card separately from notification cards: turn it off for a clear idle overlay or adjust its colours, opacity, text size, padding, corners and border. Hints can be hidden too. Resize Overlay temporarily reveals the waiting card and resize guidance. The fullscreen backdrop is controlled separately in Overlay; tray Show/Hide Overlay controls the whole window." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,12"/>
-                        <TextBlock Text="Settings → Appearance owns content visibility and Banner Mode. App-name, title and body typography, card padding, card gap, border and accent controls apply to both stacked cards and banners. Banner Text Gap controls space between visible fields; Line Spacing and Banner Max Lines control wrapped banners. Card images remain stacked-only. Overlay size and fullscreen backdrop are in Overlay, position/snapping in Layout, and window interaction in Behavior. Alt+O opens Overlay; Alt+R opens Profiles." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,12"/>
+                        <TextBlock Text="Behavior → Animations offers entry controls and optional independent exit style, side, duration and easing through Customize Exit Animation. With it off, expiry matches entry; Reduce Motion/off/zero duration apply, and manual dismissal remains immediate. Settings → Appearance owns content visibility and Banner Mode. App-name, title and body typography, card padding, card gap, border and accent controls apply to both stacked cards and banners. Banner Text Gap controls space between visible fields; Line Spacing and Banner Max Lines control wrapped banners. Card images remain stacked-only. Overlay size and fullscreen backdrop are in Overlay, position/snapping in Layout, and window interaction in Behavior. Alt+O opens Overlay; Alt+R opens Profiles." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,12"/>
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="SPOKEN NOTIFICATIONS" Style="{StaticResource SectionHeader}"/>
                         </Border>
@@ -4404,6 +4422,10 @@
                             <TextBlock Grid.Row="12" Grid.Column="1" Text="Usage, troubleshooting, privacy, shortcuts and project links" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                         </Grid>
 
+                        <Border Style="{StaticResource SectionHeaderPanel}">
+                            <TextBlock Text="INSTALLING UPDATES" Style="{StaticResource SectionHeader}"/>
+                        </Border>
+                        <TextBlock Text="Quit the tray app before installing an update, download the MSIX and public CER from the same release, and check the publisher, certificate thumbprint and release hashes. This release uses a replacement signing certificate: if Windows reports an untrusted package, install the matching CER through Install Certificate → Local Machine → Trusted People (administrator approval required), then retry. The publisher remains CN=LiamWytcherley; an in-place update is intended. Do not uninstall first, disable antivirus, or trust a certificate solely because its publisher name matches. The README includes the expected thumbprint and full installation steps." TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,12"/>
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="PRIVACY" Style="{StaticResource SectionHeader}"/>
                         </Border>

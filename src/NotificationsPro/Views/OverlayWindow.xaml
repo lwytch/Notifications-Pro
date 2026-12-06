@@ -36,7 +36,8 @@
                     BorderThickness="{Binding DataContext.CardBorderThickness, RelativeSource={RelativeSource AncestorType=Window}}"
                     Opacity="1"
                     RenderTransformOrigin="0.5,0.5"
-                    Loaded="OnCardLoaded">
+                    Loaded="OnCardLoaded"
+                    Unloaded="OnCardUnloaded">
                 <Border.RenderTransform>
                     <TransformGroup>
                         <ScaleTransform ScaleX="1" ScaleY="1"/>
@@ -540,28 +541,6 @@
                             Value="{Binding HighlightColor, Converter={StaticResource ColorToBrush}}"/>
                     <Setter TargetName="Card" Property="BorderThickness"
                             Value="{Binding HighlightCardBorderThickness}"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsExpiring}" Value="True">
-                    <DataTrigger.EnterActions>
-                        <BeginStoryboard>
-                            <Storyboard>
-                                <DoubleAnimation Storyboard.TargetName="Card"
-                                                 Storyboard.TargetProperty="Opacity"
-                                                 To="0" Duration="0:0:0.3">
-                                    <DoubleAnimation.EasingFunction>
-                                        <CubicEase EasingMode="EaseIn"/>
-                                    </DoubleAnimation.EasingFunction>
-                                </DoubleAnimation>
-                                <DoubleAnimation Storyboard.TargetName="Card"
-                                                 Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.X)"
-                                                 To="50" Duration="0:0:0.3">
-                                    <DoubleAnimation.EasingFunction>
-                                        <CubicEase EasingMode="EaseIn"/>
-                                    </DoubleAnimation.EasingFunction>
-                                </DoubleAnimation>
-                            </Storyboard>
-                        </BeginStoryboard>
-                    </DataTrigger.EnterActions>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>

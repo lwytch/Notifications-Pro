@@ -1,8 +1,10 @@
 # Status
 
 ## What Works
+- Independent exit animations: Customize Exit Animation defaults off (Match Entry), with separate outgoing style/side/duration/easing when enabled. Removed hardcoded expiry motion, synchronized queue removal to exit duration, and guarded delayed highlight motion during expiry.
+- Release v1.1.10.39 local review preparation: cumulative notes since public v1.1.10.37, matching replacement-certificate fingerprint/checksums, Local Computer > Trusted People installation guidance, source/history/ignore/privacy scans and explicit-source NuGet audit. The source now targets .NET 10 LTS with updated test tooling and all 342 regressions passing; public publication is gated on manual testing. See SECURITY.md.
 - Overlay controls and settings ownership (source changes awaiting manual review): new Overlay tab for idle placeholder styling/visibility, size and fullscreen backdrop; Behavior owns window interaction; Appearance owns content/display, stacked/banner layout and per-app tint, with Card Themes / Custom Card Themes naming. Banners share per-field typography and card styling, add text-gap spacing, wrap using the largest enabled font, use available width before truncating, and render in the settings preview. Full-settings profiles and JSON retain these preferences.
-- App project targets .NET 8 WPF (`net8.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), passes `scripts/check-repo-sync.ps1 -CheckReleaseNotes`, and `v1.1.10.38` is packed, locally signed (`AppPackages\NotificationsPro.msix` + `AppPackages\NotificationsPro.cer`), and installed via MSIX (`IsDevelopmentMode = False`) for on-machine verification before any public release
+- App project targets .NET 10 WPF (`net10.0-windows10.0.19041.0`), builds cleanly via `dotnet build src/NotificationsPro/NotificationsPro.csproj` (0 warnings, 0 errors), passes the full xUnit suite (`dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`), passes `scripts/check-repo-sync.ps1 -CheckReleaseNotes`, and `v1.1.10.38` is packed, locally signed (`AppPackages\NotificationsPro.msix` + `AppPackages\NotificationsPro.cer`), and installed via MSIX (`IsDevelopmentMode = False`) for on-machine verification before any public release
 - **Milestone 20 reliability, HiDPI, highlight, and UX upgrades** (awaiting user manual testing before release):
   - Fixed Size overlay zone (`OverlayHeightMode`), explicit toggleable **Resize Mode** (all resize chrome, dashed outline, and edge handles stay completely hidden during normal active and idle use; enable via overlay right-click → `Resize Overlay`, tray → `Resize Overlay`, or `Settings → Overlay → Resize Overlay Now`, exit via `Done`, `Esc`, or right-click → `Done Resizing Overlay`), scrollable-by-default overflow (`AutoFitNotificationCount` defaults to `false`, custom scrollbar with track page-click repeat buttons, drag/capture hover protection, accurate `OuterMargin * 2` scroll height, and top alignment during overflow) plus opt-in measured card-count fitting (`AutoFitNotificationCount` with `Replace Oldest` / `Count Overflow` modes via `OverlayFitCalculator` and `QueueManager.EnforceMeasuredFitLimit` without false scrollbar flashes, pausing auto-trim during active Search and measuring against `MaxHeight` in `Auto-Fit Content` mode), native `alpha = 0` empty-interior click-through to desktop/apps underneath, smooth `WM_MOVING` drag-to-move on cards and idle placeholder, reliable right-click context menu, bottom-anchored card alignment, live `~N cards` drag HUD, and upgraded overlay right-click menu (`Pause/Resume`, `Resize Overlay`, `Overlay Size`, `Card Size`, `Position`, `Send Test`, `Click-Through`, `Open Settings`)
   - Entrance animation & Reduce Motion fixes: smooth opacity fade easing separated from `Bounce` / `Elastic` spatial and scale motion (eliminating opacity flicker), clean initial offsets for horizontal (`Left`/`Right`), vertical (`Top`/`Bottom`), and `Pop` + `Bounce`/`Elastic` animations, non-highlighted entrance protection during highlight sync, and an inline `Settings → Behavior → Animations` notice (`Allow Overlay Motion`) plus automatic Reduce Motion release when explicitly picking motion styles/directions/easings while Windows Animation Effects are disabled
@@ -144,7 +146,7 @@
   - fallback extraction now splits repeated browser-host markers so simultaneous Chrome toasts (for example Reddit + X) dispatch as separate cards
 - Tray menu includes a click-through toggle so drag can be restored quickly without opening settings
 - No DropShadowEffect on notification cards (causes severe WPF perf issues with AllowsTransparency)
-- Standard entrance animations now support six styles (`Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, `Pop`) plus direction where relevant, configurable duration, and easing (`EaseOut`, `Bounce`, `Elastic`, `Linear`)
+- Entry and automatic-expiry animations support six styles (`Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, `Pop`) plus direction where relevant, configurable duration, and easing (`EaseOut`, `Bounce`, `Elastic`, `Linear`)
 - `Suppress Toast Popups` now removes WinRT toasts before forwarding them to the overlay queue, reducing the visible system-toast flash when suppression is enabled, and Notifications Pro ignores its own startup/self toasts so the first post-launch interaction is not replaced by a mirrored app notification
 - Card load animations now ensure mutable transforms to avoid frozen-transform startup crashes
 - **Card interaction (Milestone 4)**:
@@ -222,7 +224,7 @@
   - Move overlay to selected monitor with one click
   - Refresh button to re-detect monitors without restarting
   - Position presets (top-left, center, etc.) target the selected monitor
-  - Per-monitor DPI awareness handled by .NET 8 WPF per-monitor V2 defaults
+  - Per-monitor DPI awareness handled by .NET 10 WPF per-monitor V2 defaults
 - **Streaming & Presentation (Milestone 10)**:
   - Chroma key background — solid green/blue/magenta background for OBS chroma key capture with preset color buttons
   - OBS-friendly fixed window mode — fixed-size window (width/height sliders) that captures cleanly in OBS window capture
@@ -348,9 +350,10 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 - [ ] Overlay Width can be set beyond 1400px and preset buttons apply 1080p/2K/4K/8K values
 - [ ] Max Overlay Height can be set beyond 1200px and preset buttons apply 1080p/2K/4K/8K values
 - [ ] Changing font size does not reset manually resized overlay width in single-line mode
-- [ ] Behavior > Animations > Animation Style offers `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, and `Pop`
-- [ ] Behavior > Animations > Motion Direction changes the entry side for directional styles (`Slide + Fade`, `Slide`, `Drift + Fade`)
-- [ ] Behavior > Animations > Animation Easing changes the card entrance feel (`EaseOut`, `Bounce`, `Elastic`, `Linear`)
+- [ ] Behavior > Animations > Entry Animation Style offers `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, and `Pop`
+- [ ] Enable Customize Exit Animation and verify entry and exit can use different styles, sides, timings and easing; turning it off restores Match Entry, and Reduce Motion/off/zero duration work for both
+- [ ] Behavior > Animations > Entry Motion Direction changes the entry side for directional styles (`Slide + Fade`, `Slide`, `Drift + Fade`)
+- [ ] Behavior > Animations > Entry Easing changes the card entrance feel (`EaseOut`, `Bounce`, `Elastic`, `Linear`)
 - [ ] Toggle switches animate smoothly
 - [ ] "Hide Overlay" / "Show Overlay" toggles the overlay window
 - [ ] "Pause Notifications" / "Resume Notifications" pauses/resumes

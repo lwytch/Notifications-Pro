@@ -10,7 +10,7 @@
   [![Status](https://img.shields.io/badge/Status-Active_Development-orange.svg)](docs/STATUS.md)
 </div>
 
-A privacy-first Windows tray app (C# .NET 8 + WPF) that captures native Windows toast notifications and mirrors them into a fully customisable, always-on-top overlay. It is especially useful on 4K, 5K, ultrawide, and multi-monitor setups where default Windows toasts are easy to miss. Filter noise, style cards per app, narrate only the alerts that matter, and keep notification text RAM-only by default. If you explicitly enable Session Archive, Notifications Pro also keeps a temporary in-memory archive for the current app session so you can review or copy recent captured notifications; it is never written to disk and is cleared when the app closes.
+A privacy-first Windows tray app (C# .NET 10 + WPF) that captures native Windows toast notifications and mirrors them into a fully customisable, always-on-top overlay. It is especially useful on 4K, 5K, ultrawide, and multi-monitor setups where default Windows toasts are easy to miss. Filter noise, style cards per app, narrate only the alerts that matter, and keep notification text RAM-only by default. If you explicitly enable Session Archive, Notifications Pro also keeps a temporary in-memory archive for the current app session so you can review or copy recent captured notifications; it is never written to disk and is cleared when the app closes.
 
 <p align="center"><img src="docs/screenshots/01-never-miss-what-matters.webp" alt="Always-on-top Notifications Pro overlay showing stacked notification cards over a Windows desktop" width="100%"></p>
 
@@ -124,7 +124,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **App grouping** — optional grouping by source app, with a separate appearance control with grouping and its styling together in `Appearance`.
 - **Persistent notifications** — disable auto-expiry; cards stay until manually dismissed.
 - **Auto-duration** — extends display time based on notification length (configurable base seconds + seconds-per-line).
-- **Animations** — choose from `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, or `Pop`; directional styles respect Left / Right / Top / Bottom, duration is configurable up to `1200ms`, and motion easing can use `EaseOut`, `Bounce`, `Elastic`, or `Linear` (opacity fades always stay smooth without bouncing/flickering). If Windows Animation Effects are off while `Respect Reduce Motion` is enabled, `Settings > Behavior > Animations` displays an inline notice with a one-click `Allow Overlay Motion` button and automatically honors explicit motion-style/direction/easing selections.
+- **Animations** — entry and automatic expiry can use different styles, sides, durations and easing: enable `Behavior > Animations > Customize Exit Animation`, or leave it off to match entry. Manual dismissal discards immediately. Choose from `Slide + Fade`, `Slide`, `Fade`, `Drift + Fade`, `Zoom + Fade`, or `Pop`; directional styles respect Left / Right / Top / Bottom, duration is configurable up to `3000ms`, and motion easing can use `EaseOut`, `Bounce`, `Elastic`, or `Linear` (opacity fades always stay smooth without bouncing/flickering). If Windows Animation Effects are off while `Respect Reduce Motion` is enabled, `Settings > Behavior > Animations` displays an inline notice with a one-click `Allow Overlay Motion` button and automatically honors explicit motion-style/direction/easing selections.
 - **Deduplication** — suppress identical notifications within a configurable time window.
 - **Quiet hours** — block all notifications between configurable start/end times (supports overnight ranges).
 - **Burst protection** — cap the number of notifications accepted in a sliding time window to avoid floods.
@@ -308,9 +308,12 @@ Under `%AppData%\NotificationsPro\`:
 ## Requirements
 
 - Windows 10 or Windows 11
-- .NET 8 SDK (to build from source) or .NET 8 Runtime (to run a published build)
+- .NET 10 SDK for source builds; `global.json` selects SDK 10.0.404 with compatible patch roll-forward. The distributed x64 MSIX is self-contained and bundles .NET / Windows Desktop 10.0.15; users do not install a separate runtime.
+- .NET 10 is the supported LTS line used by this release. Existing system .NET versions can stay installed for other applications. See [Microsoft support policy](https://dotnet.microsoft.com/en-us/platform/support/policy) and [SECURITY.md](SECURITY.md).
 
 ## Build / Run / Test
+
+Check `dotnet --list-sdks` for the .NET 10 SDK selected by `global.json`. If you use a per-user SDK installation, put its installation folder on PATH before running these commands.
 
 ```bash
 dotnet restore src/NotificationsPro/NotificationsPro.csproj
@@ -323,7 +326,7 @@ dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj
 ## Publish (self-contained)
 
 ```bash
-dotnet publish src/NotificationsPro -c Release -r win-x64 --self-contained
+dotnet publish src/NotificationsPro/NotificationsPro.csproj -c Release -r win-x64 --self-contained
 ```
 
 ---
@@ -332,18 +335,38 @@ dotnet publish src/NotificationsPro -c Release -r win-x64 --self-contained
 
 Notifications Pro is distributed as a native Windows App package (`.msix`). Because it relies on Windows package identity for the best notification-access behavior, the installer must be digitally signed. Current releases use a dedicated self-signed signing certificate for Notifications Pro.
 
-To install it for the first time:
-1. Download the matching **`.msix`** installer and **`.cer`** certificate from [GitHub Releases](https://github.com/lwytch/Notifications-Pro/releases).
-2. Review the release source and certificate details. Install the certificate only if you trust this release and want Windows to trust that package signature.
-   The public `.cer` may show subject `CN=LiamWytcherley`. That is the current package publisher / maintainer signing identity for Notifications Pro, and it is expected. The `.cer` contains only the public certificate used to verify the MSIX, not the private signing key.
-3. Right-click the `.cer` file, choose **Install Certificate**, and place it in **Trusted Root Certification Authorities**.
-4. If Windows still reports that the package signature is not trusted on your machine, import the same `.cer` into **Trusted People** as well, then retry the install.
-5. Double-click the `.msix` file to install Notifications Pro.
+### Certificate change for v1.1.10.39
 
-> **Note on Windows Defender / SmartScreen:** 
-> New self-signed binaries may trigger SmartScreen, Defender, or other antivirus reputation checks. Review the release source, publisher, and certificate before bypassing a warning. If you need an antivirus exclusion, keep it narrowly scoped to `NotificationsPro.exe` rather than broad folders or trust-wide changes.
-> 
-> How you manage trust and exclusions on your machine is your decision. Keep any exceptions as narrow as possible and avoid broad allowlists when a specific per-app rule will do.
+**Upgrading from the last public release (v1.1.10.37) requires the new matching certificate.** Download both files from the same release; an older certificate with the same publisher name is not interchangeable. The publisher remains `CN=LiamWytcherley`, so an in-place update is intended; uninstalling first is unnecessary.
+
+| Certificate detail | Expected value for v1.1.10.39 |
+|---|---|
+| Subject / publisher | `CN=LiamWytcherley` |
+| Thumbprint (certificate identifier) | `0C1D9A627D094CFFC18AE41FFF5FBAAC288CBEDF` |
+| Public `.cer` SHA-256 | `BF6E1F5225E372E82B43A19C2BCC5BA65AB9E297262BCB7F4818DE56F0517A53` |
+| Valid through | 30 November 2029 |
+
+The `.cer` contains the public verification certificate only. The private signing key is kept in the maintainer's Windows certificate store and is non-exportable.
+
+### Install or update
+
+1. If already installed, optionally export a backup through **Settings > Profiles > Export Settings**, then **Quit** Notifications Pro from its tray menu. The update retains the existing package identity and saved settings.
+2. Download **NotificationsPro.msix**, **NotificationsPro.cer** and **SHA256SUMS.txt** from the same [GitHub release](https://github.com/lwytch/Notifications-Pro/releases). Compare the file hashes with the release checksums, and check the certificate details above before trusting it.
+3. Right-click **NotificationsPro.cer** > **Install Certificate**. Choose **Local Machine**, approve the administrator prompt, then **Place all certificates in the following store** > **Browse** > **Trusted People**. Complete the wizard. If your organisation manages certificate trust, ask its administrator to perform this step.
+4. Double-click **NotificationsPro.msix** and choose **Install** or **Update**. Launch **Notifications Pro** from Start afterwards.
+5. Open **Settings > System > Notification Access**, grant/retry access if Windows requests it, and send a test notification. The new waiting-card controls are in **Settings > Overlay**.
+
+Administrator PowerShell alternative for the certificate step (run from the download folder):
+
+```powershell
+Import-Certificate -FilePath .\NotificationsPro.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+```
+
+Then install the package for your normal Windows account with App Installer, or run `Add-AppxPackage -Path .\NotificationsPro.msix` in that account's PowerShell. Windows trust errors such as `0x800B0109` usually mean the matching certificate is missing from **Local Computer > Trusted People**. Package-in-use errors require quitting the tray app and retrying.
+
+Use **Trusted People**, rather than adding this signing certificate to Trusted Root Certification Authorities. See [Microsoft's MSIX certificate-trust guidance](https://learn.microsoft.com/en-us/windows/msix/msix-troubleshooting-guide#certificate-not-trusted-0x800b0109). Previously trusting an old certificate does not trust this replacement. Remove an obsolete Notifications Pro certificate only after checking its exact thumbprint and whether any older packages still require it; do not delete certificates by publisher name alone.
+
+Self-signed releases can still trigger SmartScreen or antivirus reputation checks. Verify the source, publisher, signature and matching release hashes; do not disable protection or add broad exclusions to make an unverified package install.
 
 ---
 
@@ -357,11 +380,11 @@ Right-click the tray icon to access: `Notification Access` submenu (status, Open
 |--------|--------|
 | Left-click a card | Dismiss it |
 | Drag a card | Drag any notification card (or the idle card) to reposition the overlay on any monitor |
-| Hover | Pauses expiry timers at their remaining time and reveals subtle edge/corner resize grips |
+| Hover | Pauses expiry timers at their remaining time; resize handles appear only during explicit Resize Overlay mode |
 | Mouse wheel | Scroll through retained cards when they exceed max height |
 | Ctrl + Mouse wheel | Scale notification card typography, padding, and icons up or down proportionally |
 | Right-click overlay | Upgraded themed context menu (dismiss, copy, mute/configure app, Pause/Resume, Search, `Overlay Size`, `Card Size`, `Position` corners, Send Test, Click-Through, Settings) |
-| Drag edges / corners | Resize width and height live; dragging a top/bottom/corner locks `Fixed Size` (no snap-back, empty interior passes clicks through) and auto-fits complete cards |
+| Drag edges / corners | Enable Resize Overlay first, then resize width and height; vertical/corner drags select Fixed Size. Overflow stays scrollable by default, with count fitting optional. |
 
 ### Settings
 The tabs are Appearance, Overlay, Behavior, Filtering, Apps, Layout, Sounds, Streaming, Accessibility, Settings Window, System, Profiles and Help. Use Alt+O for Overlay and Alt+R for Profiles.
@@ -371,30 +394,35 @@ Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to
 <details>
 <summary>Settings tour</summary>
 
+<p>Current v1.1.10.39 settings, rendered with synthetic sample data and empty profile/theme stores.</p>
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/08-settings-appearance.webp" alt="Appearance tab: themes, custom themes, theme schedule and typography" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/09-settings-behavior.webp" alt="Behaviour tab: click-through, always on top, persistent cards and timing" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-appearance.png" alt="Appearance: card themes, typography and presentation controls" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-overlay.png" alt="Overlay: independent waiting-card visibility and styling, size and fullscreen backdrop" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/10-settings-filtering.webp" alt="Filtering tab: highlight rules with colour, scope, app filter, animation and border mode" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/11-settings-apps.webp" alt="Apps tab: per-app icon, sound, colour and card background overrides" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-behavior.png" alt="Behavior: timing, animation and window interaction" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-exit-animation.png" alt="Independent outgoing style, direction, duration and easing" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/12-settings-layout.webp" alt="Earlier Layout tab with target monitor and quick position; size controls now live in Overlay" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/13-settings-sounds.webp" alt="Sounds tab: notification sounds, default sound and custom sound files" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-filtering.png" alt="Filtering: mute, highlight and narration rules" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-apps.png" alt="Apps: overrides using a synthetic sample app" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/14-settings-streaming.webp" alt="Streaming tab: chroma key background, OBS fixed window and presentation mode" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/15-settings-accessibility.webp" alt="Accessibility tab: reduce motion, high contrast, text scaling, read aloud and Voice Access" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-layout.png" alt="Layout: target monitor, quick position and snapping" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-sounds.png" alt="Sounds: default and custom notification sounds" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/16-settings-settings-window.webp" alt="Settings Window tab: popup or window mode, theme, opacity and corner radius" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/17-settings-system.webp" alt="System tab: notification access, capture mode, toast suppression and session archive" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-streaming.png" alt="Streaming: chroma key, OBS size and presentation mode" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-accessibility.png" alt="Accessibility: narration, Windows integration and shortcuts" width="100%"></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/18-settings-profiles.webp" alt="Profiles tab: saved Work, Streaming and Focus profiles with import and export" width="100%"></td>
-<td width="50%"><img src="docs/screenshots/19-settings-help.webp" alt="Help tab: shortcuts, tips and built-in guides" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-settings-window.png" alt="Settings Window: shell mode and theme controls" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-system.png" alt="System: notification access and privacy options" width="100%"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/v39-profiles.png" alt="Profiles: full settings profiles and import/export" width="100%"></td>
+<td width="50%"><img src="docs/screenshots/v39-help.png" alt="Help: current usage, privacy and installation guidance" width="100%"></td>
 </tr>
 </table>
 
@@ -457,7 +485,7 @@ If live notifications stop appearing while preview/test notifications still work
 
 | Symptom | Fix |
 |---------|-----|
-| MSIX won't install or Windows says the package is untrusted | Download the matching **`.msix`** and **`.cer`** from the same GitHub release. Install the **`.cer`** into **Trusted Root Certification Authorities**, and if Windows still says the signature is not trusted, add the same certificate to **Trusted People** and retry. |
+| MSIX won't install or Windows says the package is untrusted | Download the matching **`.msix`** and **`.cer`** from the same release, verify the new certificate thumbprint, and install the **`.cer`** into **Local Computer > Trusted People**. See [installation and upgrade steps](#installation-msix). |
 | No notifications captured | First confirm Windows is actually surfacing notifications for that app and that the tray menu is not showing `Resume Notifications` (meaning capture is paused). Then use tray **Notification Access → Retry Access Check**. If test notifications work but live ones do not, open **Settings > System > Notification Access**, use **Open Windows Privacy → Notifications** if needed, expand **Show Details**, run **Run Capture Diagnostic**, and switch **Capture Mode Override** to `Force Accessibility`. |
 | Can't drag the overlay | Click-through is on. Turn off the tray **Click-Through** item or disable **Settings > Behavior > Click-Through Mode**. |
 | Windows toasts stop appearing | If you want both native Windows toasts and the overlay, turn off **Settings > System > Suppress Toast Popups**. When enabled, Notifications Pro intentionally removes captured native toasts while it is running. |
@@ -487,6 +515,21 @@ While extensively tested, this software hooks into Windows UI Automation and not
 
 <details>
 <summary><strong>Release Notes</strong></summary>
+
+### Release v1.1.10.39
+
+Local review candidate prepared on 6 December 2026. Public publishing awaits manual verification. Changes since the last public release, **v1.1.10.37**, include the local v1.1.10.38 work as well as these new controls:
+
+- **Empty overlay control:** the new **Overlay** tab can show/hide the waiting card and hints, with independent background/text/border colours, opacity, font size, padding, corners and border width. Resize mode temporarily reveals positioning guidance without changing the saved preference.
+- **Settings organisation:** size/fit/resize and fullscreen backdrop move to Overlay; content/display, stacked/banner controls and per-app tint move to Appearance; window interaction moves to Behavior. Theme sections are **Card Themes** and **Custom Card Themes**. Alt+O opens Overlay; Alt+R opens Profiles.
+- **Banner styling:** app-name/title/body typography now works in both layouts. Banner Text Gap controls spacing between visible fields, wrapping respects the largest enabled font, and text uses available width before truncating. The settings preview follows the chosen mode; card padding, gaps, borders and accents are shared.
+- **Overlay interaction since v1.1.10.37:** explicit Resize Overlay mode, Fixed Size zones, improved card/empty-space hit testing, scrollable-by-default overflow with optional measured count fitting, Ctrl+wheel card scaling, monitor/DPI fixes, and upgraded themed context menus.
+- **Capture and motion fixes since v1.1.10.37:** reliable WinRT multi-binding/body extraction and Accessibility split handling; faster best-effort native-toast suppression; smoother animation easing and clearer Reduce Motion behaviour.
+- **Reliability since v1.1.10.37:** dedicated hotkey window, current-user-only single-instance CLI forwarding, atomic settings saves, safer undo/rule handling, highlight and app-filter accuracy, remaining-time-preserving hover pause, OBS size protection, profile/theme/import synchronisation, and shutdown/recovery fixes. Help and public documentation are refreshed.
+- **Certificate replacement — action required:** trust the new matching public .cer in **Local Computer > Trusted People** before updating. Expected thumbprint: `0C1D9A627D094CFFC18AE41FFF5FBAAC288CBEDF`. [Install/update instructions](#installation-msix) include verification, trust and recovery steps; the private key is not distributed.
+- **Runtime and dependencies:** migrated from unsupported .NET 8 to .NET 10 LTS, bundling .NET / Windows Desktop 10.0.15. Builds select SDK 10.0.404. Test tooling updates to Microsoft.NET.Test.Sdk 18.12.0, coverlet.collector 10.1.1 and xunit.runner.visualstudio 4.0.2; xUnit 2.9.3 remains the latest stable compatible xUnit 2 package. No third-party runtime dependencies were added. Older system runtimes need no removal.
+- **Independent entry and exit:** Behavior > Animations now has separate outgoing style, side, duration and easing under Customize Exit Animation; the default matches entry. Fixed the hardcoded 300 ms / right-slide expiry effect, synchronized removal timing to exit duration and prevented delayed highlight motion from overriding expiry. Reduce Motion and animation-off/zero-duration settings are respected.
+- **Security review:** tracked files and reachable Git history were scanned for credential patterns; local tooling, personal settings and private signing material remain excluded. NuGet advisory checks and the runtime migration are recorded in [SECURITY.md](SECURITY.md#release-security-review--6-december-2026).
 
 ### Release v1.1.10.38
 - **Fixed Size overlay zone, explicit Resize Mode & scrollable vs auto-fit overflow:** All resize borders, dashed outlines, and perimeter grips now stay completely hidden during normal use (both active and idle). Right-click the overlay (or tray icon) and choose **Resize Overlay** — or use `Settings → Layout → Resize Overlay Now` — to reveal the 8-way resize frame and floating `W × H px · ~N cards` + **Done** bar whether notifications are visible or idle (press `Esc` or click `Done` to exit). Vertical/corner drags lock into `Fixed Size` with no snap-back, empty interior space natively passes clicks straight through to apps underneath, and overflowing stacks stay cleanly scrollable by default (with track page-click repeat buttons, hover/drag capture protection, and accurate outer-margin sizing) — or switch `When Full` in `Overlay Size` / `Settings → Layout` to opt-in `Auto-Adjust Count to Fit Height` (`Replace Oldest` or `Count Overflow`, with no false scrollbar flash).

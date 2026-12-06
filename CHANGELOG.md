@@ -2,9 +2,23 @@
 
 ## Unreleased
 
+## [v1.1.10.39] - 2026-12-06
+
+Local review candidate; public publication remains gated on manual verification. Includes all local v1.1.10.38 changes listed below, since the last public v1.1.10.37 release.
+
 ### Added
+- Independent outgoing animation style, direction, duration and easing under Behavior > Animations > Customize Exit Animation, with Match Entry as the default.
 - Overlay tab with independent waiting-card visibility, hints, colours, opacity, font size, padding, corner radius and border styling, plus an idle preview. Explicit Resize Overlay temporarily reveals hidden idle guidance.
 - Banner Text Gap spacing between visible fields; banners now honour per-field typography, wrap to the largest enabled font and use the available width before truncating. Settings preview follows banner mode.
+
+### Security
+- Included GPL license, third-party notices and the OpenDyslexic font license in build/publish output; refreshed settings screenshots from isolated synthetic data.
+- Updated self-signed certificate distribution guidance: users upgrading from public v1.1.10.37 must trust the matching replacement .cer in Local Computer > Trusted People. Removed broad Root-store/antivirus-exclusion advice, added fingerprint/checksum verification and in-place upgrade recovery steps. The current signing key remains non-exportable in the Windows certificate store.
+- Security sweep found no credential-pattern matches in over 1,300 reachable historical text blobs or sensitive/local-only tracked files. NuGet reported no known vulnerable packages from nuget.org; the app has no third-party NuGet dependencies.
+- Migrated the app/tests from unsupported .NET 8 to .NET 10 LTS, with SDK 10.0.404 and self-contained runtime/Windows Desktop 10.0.15. Updated Microsoft.NET.Test.Sdk to 18.12.0, coverlet.collector to 10.1.1 and xunit.runner.visualstudio to 4.0.2; retained current xUnit 2.9.3. Existing system runtimes remain available for other apps.
+
+### Fixed
+- Automatic expiry no longer ignores animation controls through a hardcoded 300 ms right-slide/fade. Exit motion honours its effective controls, Reduce Motion and animation-off/instant settings; queue removal follows exit duration and delayed highlights cannot overwrite exit motion. Manual dismissal remains immediate.
 
 ### Changed
 - Moved size/fit/resize and fullscreen backdrop to Overlay, window interaction to Behavior, and content/display, stacked/banner controls and per-app tint to Appearance. Renamed theme sections Card Themes / Custom Card Themes; Layout retains monitor, position and snapping. Added Alt+O for Overlay and moved Profiles to Alt+R.
