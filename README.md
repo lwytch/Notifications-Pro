@@ -518,7 +518,7 @@ While extensively tested, this software hooks into Windows UI Automation and not
 
 ### Release v1.1.10.39
 
-Local review candidate prepared on 6 December 2026. Public publishing awaits manual verification. Changes since the last public release, **v1.1.10.37**, include the local v1.1.10.38 work as well as these new controls:
+Local review candidate prepared and installed in place on 6 December 2026. Build, all 342 tests, signed-package verification and packaged launch pass; the running app uses bundled .NET 10.0.15. Public publishing awaits manual verification. Changes since the last public release, **v1.1.10.37**, include the local v1.1.10.38 work as well as these new controls:
 
 - **Empty overlay control:** the new **Overlay** tab can show/hide the waiting card and hints, with independent background/text/border colours, opacity, font size, padding, corners and border width. Resize mode temporarily reveals positioning guidance without changing the saved preference.
 - **Settings organisation:** size/fit/resize and fullscreen backdrop move to Overlay; content/display, stacked/banner controls and per-app tint move to Appearance; window interaction moves to Behavior. Theme sections are **Card Themes** and **Custom Card Themes**. Alt+O opens Overlay; Alt+R opens Profiles.
