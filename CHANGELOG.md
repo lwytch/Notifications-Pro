@@ -12,6 +12,7 @@ Local review candidate; public publication remains gated on manual verification.
 - Banner Text Gap spacing between visible fields; banners now honour per-field typography, wrap to the largest enabled font and use the available width before truncating. Settings preview follows banner mode.
 
 ### Security
+- Excluded application debug symbols from Release output so public MSIX packages do not carry source-location metadata.
 - Included GPL license, third-party notices and the OpenDyslexic font license in build/publish output; refreshed settings screenshots from isolated synthetic data.
 - Updated self-signed certificate distribution guidance: users upgrading from public v1.1.10.37 must trust the matching replacement .cer in Local Computer > Trusted People. Removed broad Root-store/antivirus-exclusion advice, added fingerprint/checksum verification and in-place upgrade recovery steps. The current signing key remains non-exportable in the Windows certificate store.
 - Security sweep found no credential-pattern matches in over 1,300 reachable historical text blobs or sensitive/local-only tracked files. NuGet reported no known vulnerable packages from nuget.org; the app has no third-party NuGet dependencies.
