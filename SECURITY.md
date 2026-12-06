@@ -47,7 +47,7 @@ Notifications Pro reads all Windows toast notifications via the WinRT `UserNotif
 
 ## Release security review — 6 December 2026
 
-Scope: the working tree, tracked files, reachable Git history, NuGet dependencies, notification-content persistence boundaries, local asset/import handling, and signing/distribution guidance for the v1.1.10.39 local candidate.
+Scope: the working tree, tracked files, reachable Git history, NuGet dependencies, notification-content persistence boundaries, local asset/import handling, and signing/distribution guidance for the v1.1.10.39 release.
 
 - **Credential and repository hygiene checks passed:** credential-pattern scan of over 1,300 reachable historical text blobs found no matches; current tracked files contain no personal settings, private keys/certificates, local packaging scripts, assistant state, build output or workflow files. Ignore coverage was checked for these local/sensitive paths. This is a scoped pattern scan and code review, not a guarantee against every possible vulnerability.
 - **Dependency advisory check passed:** both projects reported no known vulnerable direct/transitive NuGet packages using the explicit nuget.org source. The application declares no third-party NuGet dependencies. The machine had no configured NuGet sources, so the default SDK audit failed; the successful check used `--source https://api.nuget.org/v3/index.json` without changing global configuration.
@@ -59,4 +59,4 @@ Scope: the working tree, tracked files, reachable Git history, NuGet dependencie
 
 The final signed MSIX was verified for identity/version, matching public certificate, bundled .NET/Windows Desktop 10.0.15, included licenses and absence of personal settings/private-key/symbol files. Its in-place install and packaged launch were verified with Windows package status Ok.
 
-Manual checks still cover live WinRT/accessibility capture, mixed-DPI/monitor interaction, certificate trust on a clean machine and SmartScreen reputation. The local installation is a review build; public publishing still requires maintainer manual verification.
+Manual verification covers live WinRT/accessibility capture, mixed-DPI/monitor interaction, certificate trust on a clean machine and SmartScreen reputation.

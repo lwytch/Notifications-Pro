@@ -4,7 +4,7 @@
 
 ## [v1.1.10.39] - 2026-12-06
 
-Local review candidate; public publication remains gated on manual verification. Includes all local v1.1.10.38 changes listed below, since the last public v1.1.10.37 release.
+Public release covering all changes since v1.1.10.37 (including the v1.1.10.38 work listed below).
 
 ### Added
 - Independent outgoing animation style, direction, duration and easing under Behavior > Animations > Customize Exit Animation, with Match Entry as the default.

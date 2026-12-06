@@ -2,11 +2,11 @@
 
 ## Active Handoff
 
-- **Current Version:** `1.1.10.39` — signed MSIX installed in place, `IsDevelopmentMode = False`, Windows package status `Ok`; launched through the registered Start-menu identity and verified running from the installed package with bundled .NET 10.0.15. Public release remains held for manual sign-off.
-- **Active Focus:** Local v1.1.10.39 review build is installed and running. Overlay controls, independent entry/exit effects, .NET 10/dependency migration, cumulative release notes, certificate upgrade guidance, synthetic screenshots and security/payload checks are complete. All 342 tests pass; validate live capture, idle visibility/style, independent expiry effects, profile switching and mixed-DPI behaviour before publishing.
+- **Current Version:** `1.1.10.39` — signed MSIX verified and installed in place (`IsDevelopmentMode = False`, Windows package status `Ok`), running with bundled .NET 10.0.15, and prepared for public GitHub release.
+- **Active Focus:** Release `v1.1.10.39` is ready for maintainer push and GitHub Release upload (`AppPackages\NotificationsPro.msix`, `NotificationsPro.cer`, `SHA256SUMS.txt`, and `RELEASE_NOTES.md`). Overlay controls, independent entry/exit effects, .NET 10/dependency migration, cumulative release notes, certificate upgrade guidance, synthetic screenshots and security/payload checks are complete, and all 342 tests pass.
 - **Local Tooling:** .NET 10 SDK 10.0.404 is installed per-user under `%LOCALAPPDATA%\Microsoft\dotnet`; prepend that folder to the process PATH for verification/packaging. Older system runtimes and SDKs are retained.
 - **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1 -CheckReleaseNotes`
-- **Release Gate:** Do not `git push` or publish publicly until the maintainer finishes testing the local installed MSIX and explicitly approves going public.
+- **Release Gate:** Ready for maintainer `git push` and manual GitHub Release upload for `v1.1.10.39` (never `git push` automatically unless explicitly asked).
 
 ## Milestones
 
@@ -534,10 +534,10 @@ Post-redesign process guardrails:
 - [ ] Manual review: toggle/style/hide the waiting card, receive/dismiss test notifications, enter/exit resize mode, compare stacked/banner styles and wrapping, use compact settings, and confirm restart/profile/import/undo/reset behaviour before public publication.
 
 ## Current Focus
-- [x] Runtime/dependency and security verification: .NET 10 LTS SDK 10.0.404/runtime 10.0.15, current compatible stable test packages, explicit-source NuGet advisory checks, source/history secret scans, corrected certificate trust, and synthetic current-settings screenshots are ready for the local review package.
+- [x] Runtime/dependency and security verification: .NET 10 LTS SDK 10.0.404/runtime 10.0.15, current compatible stable test packages, explicit-source NuGet advisory checks, source/history secret scans, corrected certificate trust, and synthetic current-settings screenshots are verified for v1.1.10.39.
 - [x] Separate entry/exit animations: keep Match Entry as the default; add independent outgoing style, direction, duration and easing, preserve them in settings/profiles/export/import, synchronize queue removal timing, and verify actual card expiry.
 - [x] Supported runtime and outbound animation: migrate app/tests and local packaging to current .NET 10 LTS tooling, review/update dependencies, diagnose and repair outgoing animation style/direction, add focused regression coverage, and complete this before packaging/install. Older system runtimes remain installed for other apps.
-- [x] Release v1.1.10.39 preparation: document all work since public v1.1.10.37, verify source/history/dependencies/privacy, correct certificate trust and upgrade instructions, build/sign/install locally, and keep public publishing gated on manual testing.
+- [x] Release v1.1.10.39 preparation: document all work since public v1.1.10.37, verify source/history/dependencies/privacy, correct certificate trust and upgrade instructions, build/sign/install locally, and finalize public release wording and checksums.
 - [x] Overlay controls and settings ownership: add an Overlay tab for size, fullscreen backdrop and independently styled/optional idle placeholder; move window interaction to Behavior and presentation controls/tint to Appearance, rename card themes, and repair banner typography/spacing with persistence coverage.
 - [x] Overlay mouse-wheel scrolling fix: routed wheel input into the overlay scroll viewer even when the card stack is still treated as draggable caption chrome, added focused wheel-delta regression coverage, and rebuilt plus reinstalled a local packaged review build for testing.
 - [x] Settings-window position retention fix: stopped live settings saves from re-centering the open Settings window on the primary monitor, restored saved popup/window coordinates on reopen and shell rebuilds, and added targeted placement regression coverage.
@@ -561,5 +561,5 @@ Post-redesign process guardrails:
 - [x] Release v1.1.10.25: updated README release notes, reran the verification/build pipeline, and generated a fresh signed MSIX package after the audit work landed.
 
 ## Blocked
-- No implementation blockers. Public publication awaits maintainer manual sign-off on the installed v1.1.10.39 review build. The .NET 8 lifecycle finding is resolved by the verified .NET 10 package.
+- No blockers. `v1.1.10.39` is verified and ready for maintainer push and GitHub Release publishing. The .NET 8 lifecycle finding is resolved by the verified .NET 10 package.
 - Runtime note: (Unpackaged developer runs can still fall back to Accessibility capture if Windows withholds WinRT `UserNotificationListener` delivery without package identity; the packaged MSIX build remains the primary runtime.)

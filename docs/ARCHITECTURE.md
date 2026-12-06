@@ -123,7 +123,7 @@ All of those paths apply a 1 MB file-size cap before loading.
 
 ## Packaging and Startup
 
-Release distribution pairs the signed MSIX with its matching public CER and SHA256SUMS.txt; private signing material stays outside the repo. Self-signed trust uses Local Computer > Trusted People. The v1.1.10.39 local candidate retains package publisher/identity for in-place upgrades, while its replacement certificate requires a new trust import for older public users. The app targets .NET 10 LTS and the self-contained release bundles the supported runtime; public publication is gated on manual verification.
+Release distribution pairs the signed MSIX with its matching public CER and SHA256SUMS.txt; private signing material stays outside the repo. Self-signed trust uses Local Computer > Trusted People. Release v1.1.10.39 retains package publisher/identity for in-place upgrades, while its replacement certificate requires a new trust import for older public users. The app targets .NET 10 LTS and the self-contained release bundles the supported runtime.
 
 Notifications Pro ships through:
 
