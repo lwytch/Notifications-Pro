@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **MSIX `userNotificationListener` capability (`Package.appxmanifest`):** Declared `uap3:Capability Name="userNotificationListener"` alongside `runFullTrust` so packaged MSIX installs register properly with Windows **Privacy & security → Notifications**.
+- **`WinRT Only` capture mode:** Added `WinRT Only` to `Capture Mode` (`Settings → System`) so capture stops completely (entering explicit `Stopped` state with zero Accessibility hooks) whenever Windows Notification Access is denied, revoked mid-session, or unavailable.
+- **First-Time Setup Experience (`WelcomeSetupWindow`):** Added a 3-step privacy-first onboarding wizard for brand-new installs (`HasCompletedFirstRunSetup`). Capture stays paused until the user explicitly selects their capture route (`WinRT Only` pre-selected on fresh installs) and finishes setup, then shows a clear local First-Run Overlay Confirmation Card. Re-runnable anytime via **Run First-Time Setup...** in `Settings → System`, `Settings → Help`, tray **Notification Access**, or `--first-run-setup` (existing themes, layout, rules, and profiles stay preserved). Existing upgrading users keep their saved capture mode and see a one-time dismissible upgrade privacy notice in Settings.
+- **Pre-mute sensitive apps & unknown-app protection (`Settings → Filtering`):** Added a **Mute an app by name** input (`Add Muted App`) to exclude apps before their first notification arrives, plus **Block Unknown-App Notifications** (`BlockUnknownAppsWhenExclusionsActive`, default ON) to discard fallback toasts with an empty/unknown app name whenever muted apps or app-scoped mute rules are configured.
+
+### Security & Privacy
+- **Pre-suppression exclusion guard:** `NotificationListener` now evaluates `QueueManager.ShouldExcludeNotification` before removing/dismissing native Windows toasts when `Suppress Toast Popups` is on, so excluded/muted apps' native Windows notifications are never silently deleted from Action Center.
+- **Exact-match 2-part Accessibility attribution & safe title fallback:** Accessibility capture now recognizes exact/wildcard known/muted app names on 2-part toasts without false positives on short app names (`X`, `Mail`), and checks exact/prefixed muted-app titles before queuing.
+- **Diagnostics off by default:** `Capture Details & Diagnostics` remains collapsed/off by default and `Run Capture Diagnostic` runs only when explicitly clicked.
+
+### Changed
+- **UI polish & Help tab upgrades:** Promoted **Capture Mode** into the visible `Settings → System → Notification Access` card with a 3-state color badge (`WinRT` green / `Accessibility` amber / `Stopped` red) and live plain-English mode description; wrapped `Filtering → Per-App Muting` in a cohesive `RuleCard` with distinct empty vs no-filter-match messages; fixed tray tooltip/About dialog status labels when stopped; and significantly upgraded the Help tab (`Getting Started & First-Time Setup`, `Capture Modes: WinRT vs Accessibility`, `App Exclusions, Muting & Unknown-App Safety`, 4 new Troubleshooting rows, and 3 stale tab-path fixes).
+
+### Fixed
+- Added `NotificationCaptureMode` normalization and `MutedApps` whitespace/duplicate sanitization inside `SettingsManager.NormalizeLoadedSettings()` (covering `Load`, `Apply`, `ProfileManager`, and `ThemeManager.ImportSettings`).
+- Flushed pending debounced settings edits before mutating `MutedApps` in `ToggleMuteApp` and `AddMutedApp`.
+
 ## [v1.1.10.39] - 2026-12-06
 
 Public release consolidating all changes since **v1.1.10.37** (including the skipped internal v1.1.10.38 / Milestone 20 work).

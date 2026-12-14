@@ -13,6 +13,7 @@ public static class StartupSettingsMigrationHelper
     private const double OverlayMaxHeightMin = 200;
     private const double OverlayMaxHeightMax = 4320;
     private const int StartupDefaultsRepairSchemaVersion = 4;
+    private const int FirstRunSetupMigrationSchemaVersion = 6;
 
     public static bool Apply(AppSettings settings, double? primaryWorkAreaHeight, bool hadExistingSettingsFile)
     {
@@ -34,6 +35,12 @@ public static class StartupSettingsMigrationHelper
 
         if (schemaVersion < StartupDefaultsRepairSchemaVersion && LooksLikeLegacyStartupDefaults(settings))
             changed |= RepairStartupDefaults(settings, effectiveHeight);
+
+        if (schemaVersion < FirstRunSetupMigrationSchemaVersion && !settings.HasCompletedFirstRunSetup)
+        {
+            settings.HasCompletedFirstRunSetup = true;
+            changed = true;
+        }
 
         if (schemaVersion < SettingsManager.CurrentSettingsSchemaVersion)
             changed |= SetSchemaVersion(settings);

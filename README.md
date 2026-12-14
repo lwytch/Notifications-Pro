@@ -19,7 +19,7 @@ A privacy-first Windows tray app (C# .NET 10 + WPF) that captures native Windows
 1. Download the latest **`.msix`** package and matching **`.cer`** certificate from [GitHub Releases](https://github.com/lwytch/Notifications-Pro/releases).
 2. Install the certificate only if you trust the release and want Windows to trust that package signature, then install the `.msix`.
 3. Launch Notifications Pro and grant Windows notification access when prompted.
-4. If live notifications still do not appear, open `Settings > System > Notification Access`, use `Retry Access Check`, or expand `Capture Details & Diagnostics` (`Show Details`) and switch `Capture Mode Override` to `Force Accessibility`.
+4. On a fresh install, the **First-Time Setup** wizard walks you through choosing your capture route (`WinRT Only` pre-selected for strict privacy, `Auto` for WinRT + Accessibility fallback, or `Force Accessibility`), requesting Windows Notification Access, and optionally pre-muting sensitive apps. You can re-run setup anytime via `Settings > System > Run First-Time Setup...`, `Settings > Help`, or the tray menu. If live notifications still do not appear, check `Settings > System > Notification Access`, use `Retry Access Check`, or change `Capture Mode`.
 
 ## Why Notifications Pro Instead of Default Windows Notifications?
 
@@ -54,7 +54,8 @@ Notifications Pro is built for people who need more control than Windows offers 
 ### Notification Capture
 - **WinRT listener** (`UserNotificationListener`) — the primary capture path, requires a one-time permission grant via Windows Settings.
 - **Accessibility fallback** — uses `SetWinEventHook` + UI Automation to read toast text when the WinRT path is unavailable (e.g. unpackaged app restrictions). Simultaneous notifications are split into individual entries rather than merged.
-- **Capture mode override** — `Settings > System > Notification Access` shows a clean status summary card with a collapsible `Capture Details & Diagnostics` drawer (`Auto`, `Prefer WinRT`, or `Force Accessibility` plus live counters and `Run Capture Diagnostic`) so you can recover quickly if live notifications stop flowing through the direct path.
+- **Capture modes & First-Time Setup** — `Settings > System > Notification Access` shows a 3-state status card (`WinRT` green, `Accessibility` amber, `Stopped` red), a promoted `Capture Mode` selector (`WinRT Only`, `Auto`, `Prefer WinRT`, `Force Accessibility`) with live plain-English explanation, a **Run First-Time Setup...** button, and a collapsed-by-default `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic` only runs when clicked). In `WinRT Only` mode, capture stops completely without Accessibility fallback if Windows permission is denied or unavailable.
+- **Pre-muting & unknown-app exclusion guard** — `Settings > Filtering > Per-App Muting` lets you pre-mute sensitive apps by name before their first notification arrives, leaves muted apps' native Windows notifications untouched even when `Suppress Toast Popups` is on, and enables **Block Unknown-App Notifications** by default so unattributed fallback toasts cannot slip past active app exclusions.
 - **Polling guard** — an adaptive polling loop supplements the event-driven WinRT path for reliability (`150 ms` when `Suppress Toast Popups` is enabled so native banners close near-instantly even if Windows delays `NotificationChanged`, `2 s` otherwise); a flag prevents overlapping polls.
 - **Toast suppression** (optional) — after capturing a notification, the app can remove the native Windows toast popup so only the overlay shows. The WinRT path uses synchronous single-item removal on the arrival callback plus fast `150 ms` suppression polling (and Notifications Pro ignores its own startup/self toasts), while Accessibility mode uses a shortened capture window with best-effort Dismiss/Close invocation. For zero flash, Notifications Pro also provides a quick shortcut to Windows Do Not Disturb. Off by default.
 
@@ -153,7 +154,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 
 ### System Integration
 - **Start with Windows** — enables/disables the packaged Windows Startup Task for Notifications Pro.
-- **Notification access & toast suppression** — the System tab displays a clean status card showing live capture status, plain-English next steps, a collapsible `Capture Details & Diagnostics` drawer (holding build info, live counters, capture mode override, and diagnostics), and one-click links to Windows `Privacy → Notifications` and `Windows Do Not Disturb`. In installed MSIX WinRT mode, `Suppress Toast Popups` removes native toasts immediately on the WinRT callback (and pairing with Windows Do Not Disturb stops native flashes completely).
+- **Notification access & toast suppression** — the System tab displays a 3-state status card (`WinRT` / `Accessibility` / `Stopped`), plain-English guidance, promoted `Capture Mode` selector (`WinRT Only` / `Auto` / `Prefer WinRT` / `Force Accessibility`), a **Run First-Time Setup...** button, a collapsed-by-default `Capture Details & Diagnostics` drawer, and one-click links to Windows `Privacy → Notifications` and `Windows Do Not Disturb`. In installed MSIX WinRT mode, `Suppress Toast Popups` removes captured native toasts immediately while leaving muted/excluded apps' native Windows toasts untouched.
 - **Session archive** — optional, off by default, and still RAM-only. When enabled, Notifications Pro keeps a temporary in-memory list of captured notifications for the current app session so you can review them in Settings or use the explicit copy actions in Settings and the tray menu to send them to the Windows clipboard. Notifications Pro does not save that archive to files or databases, and clears it when the app closes.
 - **About dialog** — tray menu About shows the installed version, package identity, listener mode/status, runtime version, and project link.
 - **Tray quick actions** — the tray menu can show/hide the overlay, pause notifications, toggle always-on-top / click-through, start focus mode, clear all, quick mute seen apps, and switch saved themes or profiles.
@@ -178,7 +179,7 @@ Notifications Pro is built for people who need more control than Windows offers 
 - **Bundled accessibility font notice** — OpenDyslexic is included only for Notifications Pro itself and is not registered system-wide. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and license details.
 
 ### Automation & Scheduling
-- **CLI arguments (single-instance forwarded)** — `--pause`, `--resume`, `--theme <name>`, `--send-test`, `--hide`, `--show`, and `--show-settings` can control the running instance from shortcuts or scripts without spawning duplicate tray apps.
+- **CLI arguments (single-instance forwarded)** — `--pause`, `--resume`, `--theme <name>`, `--send-test`, `--hide`, `--show`, `--show-settings`, and `--first-run-setup` can control the running instance from shortcuts or scripts without spawning duplicate tray apps.
 - **Theme scheduling** — automatically switch between day/night themes on a configured schedule.
 
 ---
@@ -237,7 +238,7 @@ Avoid distraction without missing urgent messages:
 ## Workflow Guides
 
 ### Getting the Most Out of Notifications Pro
-- Start with `Settings > System > Notification Access` and keep `Capture Mode Override` (under `Show Details`) on `Auto` unless live notifications stop appearing. If preview notifications work but real ones do not, switch it to `Force Accessibility`.
+- Start with `Settings > System > Notification Access`: pick `WinRT Only` if you never want Accessibility fallback, or `Auto` for automatic fallback. If preview notifications work but real ones do not, check whether capture is `Stopped (WinRT Only)` and grant Windows Notification Access or switch `Capture Mode` to `Auto` / `Force Accessibility`.
 - Use `Settings > Filtering` for targeting logic, `Settings > Apps` for per-app presentation overrides, `Settings > Accessibility` for voice/rate/output choices, and `Settings > Appearance` for how stacked cards look.
 - If you want the app itself to speak, turn on `Settings > Accessibility > Read Notifications Aloud`. Then use either `Settings > Accessibility > Narration Trigger` or `Settings > Filtering > Only speak matching rules` when speech should happen only for rule matches instead of for every allowed app.
 - Use `Settings > Filtering > Send Highlight Preview` whenever you adjust highlight tint, border mode, animation, or per-rule overrides and want to verify the look immediately.
@@ -432,7 +433,7 @@ Changes are debounced and auto-saved. Use **Send Test Notification** (Ctrl+T) to
 Notifications Pro mirrors the notifications Windows is already surfacing. If Windows notifications are off for an app, there is nothing for the overlay to capture.
 
 - Microsoft setup guide: [Change notification settings in Windows](https://support.microsoft.com/windows/change-notification-settings-in-windows-8942c744-6198-fe56-4639-34320cf9444e)
-- In Notifications Pro, use `Settings > System > Notification Access` for `Open Windows Privacy → Notifications`, `Retry Access Check`, and the collapsible `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic` and `Capture Mode Override`).
+- In Notifications Pro, use `Settings > System > Notification Access` for `Open Windows Privacy → Notifications`, `Retry Access Check`, `Run First-Time Setup...`, `Capture Mode` (`WinRT Only` / `Auto` / `Prefer WinRT` / `Force Accessibility`), and the collapsed-by-default `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic`).
 
 ### Browser-hosted apps and PWAs
 If several services all show up as `Google Chrome`, `Microsoft Edge`, or another browser host, install the site as an app/PWA when the browser supports it. That gives Windows a better chance to surface a distinct app name instead of the shared browser host name.
@@ -475,9 +476,9 @@ Official Windows help:
 
 The tray menu's **Notification Access** submenu also has **Open Privacy → Notifications...**, **Open Windows Do Not Disturb...**, and **Retry Access Check** for troubleshooting.
 
-The same recovery controls appear in **Settings > System > Notification Access**, alongside the current capture-mode status and a collapsible `Capture Details & Diagnostics` drawer with `Run Capture Diagnostic` and a manual `Auto` / `Prefer WinRT` / `Force Accessibility` override.
+The same recovery controls appear in **Settings > System > Notification Access**, alongside the 3-state status badge, `Capture Mode` (`WinRT Only` / `Auto` / `Prefer WinRT` / `Force Accessibility`), **Run First-Time Setup...**, and a collapsed-by-default `Capture Details & Diagnostics` drawer (`Run Capture Diagnostic`).
 
-If live notifications stop appearing while preview/test notifications still work, expand `Show Details` and switch `Capture Mode Override` to `Force Accessibility` first. That is the intended recovery path for WinRT delivery stalls or false-positive access states.
+If capture shows **Stopped (WinRT Only)**, that is intentional because `WinRT Only` refuses to fall back to Accessibility when Windows Notification Access is off or unavailable — enable Notifications Pro in Windows **Privacy & security → Notifications** and click **Retry Access Check**, or switch `Capture Mode` to `Auto`. If live notifications stall while preview/test notifications still work, switch `Capture Mode` to `Force Accessibility`.
 
 ---
 
@@ -486,7 +487,7 @@ If live notifications stop appearing while preview/test notifications still work
 | Symptom | Fix |
 |---------|-----|
 | MSIX won't install or Windows says the package is untrusted | Download the matching **`.msix`** and **`.cer`** from the same release, verify the new certificate thumbprint, and install the **`.cer`** into **Local Computer > Trusted People**. See [installation and upgrade steps](#installation-msix). |
-| No notifications captured | First confirm Windows is actually surfacing notifications for that app and that the tray menu is not showing `Resume Notifications` (meaning capture is paused). Then use tray **Notification Access → Retry Access Check**. If test notifications work but live ones do not, open **Settings > System > Notification Access**, use **Open Windows Privacy → Notifications** if needed, expand **Show Details**, run **Run Capture Diagnostic**, and switch **Capture Mode Override** to `Force Accessibility`. |
+| No notifications captured | First check **Settings > System > Notification Access** to confirm First-Time Setup is complete, capture is not `Stopped (WinRT Only)`, and the tray menu is not showing `Resume Notifications`. Then use tray **Notification Access → Retry Access Check**. If `WinRT Only` is active, grant Windows Notification Access in **Open Windows Privacy → Notifications** or switch `Capture Mode` to `Auto` / `Force Accessibility`. |
 | Can't drag the overlay | Click-through is on. Turn off the tray **Click-Through** item or disable **Settings > Behavior > Click-Through Mode**. |
 | Windows toasts stop appearing | If you want both native Windows toasts and the overlay, turn off **Settings > System > Suppress Toast Popups**. When enabled, Notifications Pro intentionally removes captured native toasts while it is running. |
 | Several Windows sound choices sound identical or very similar | Notifications Pro lists the distinct WAV files Windows currently exposes for its default sound events, but Windows can still map multiple event names to the same or very similar audio. Use **Settings > Sounds > Test** to preview the current choice, or **Browse Custom Sound...** if you want a clearly distinct alert. |

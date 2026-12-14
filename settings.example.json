@@ -83,6 +83,7 @@
   "DeduplicationEnabled": true,
   "DeduplicationWindowSeconds": 2,
   "MutedApps": [],
+  "BlockUnknownAppsWhenExclusionsActive": true,
   "HighlightKeywords": [],
   "PerKeywordColors": {},
   "MuteKeywords": [],
@@ -212,6 +213,8 @@
   "SessionArchiveEnabled": false,
   "SessionArchiveMaxItems": 200,
   "HasShownWelcome": false,
+  "HasCompletedFirstRunSetup": false,
+  "HasSeenCapturePrivacyNotice": false,
   "ShowQuickTips": true,
   "SettingsWindowLeft": null,
   "SettingsWindowTop": null

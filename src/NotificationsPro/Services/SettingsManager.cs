@@ -8,7 +8,7 @@ namespace NotificationsPro.Services;
 
 public class SettingsManager
 {
-    public const int CurrentSettingsSchemaVersion = 5;
+    public const int CurrentSettingsSchemaVersion = 6;
     internal const long MaxSettingsFileBytes = 1_048_576;
 
     private static readonly string DefaultSettingsDir = Path.Combine(
@@ -154,7 +154,11 @@ public class SettingsManager
         bool hasNotificationAnimationStyle,
         bool hasAutoFitMonitorHeight = true)
     {
-        settings.MutedApps ??= new List<string>();
+        settings.MutedApps = (settings.MutedApps ?? new List<string>())
+            .Select(app => app?.Trim() ?? string.Empty)
+            .Where(app => !string.IsNullOrWhiteSpace(app))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         settings.HighlightKeywords ??= new List<string>();
         settings.PerKeywordColors ??= new Dictionary<string, string>();
         settings.MuteKeywords ??= new List<string>();
@@ -243,6 +247,7 @@ public class SettingsManager
             settings.NightThemeName = "Windows Dark";
 
         settings.ReadNotificationsAloudTriggerMode = NarrationTriggerModeHelper.Normalize(settings.ReadNotificationsAloudTriggerMode);
+        settings.NotificationCaptureMode = NotificationCaptureModeHelper.NormalizeMode(settings.NotificationCaptureMode);
         settings.NotificationAnimationStyle = NotificationAnimationStyleHelper.Normalize(
             hasNotificationAnimationStyle
                 ? settings.NotificationAnimationStyle

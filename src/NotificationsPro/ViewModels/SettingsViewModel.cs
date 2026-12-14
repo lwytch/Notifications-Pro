@@ -826,6 +826,13 @@ public partial class SettingsViewModel : BaseViewModel
         private set => SetProperty(ref _notificationAccessStatusDetail, value);
     }
 
+    private string _notificationAccessModeBadgeText = "Checking";
+    public string NotificationAccessModeBadgeText
+    {
+        get => _notificationAccessModeBadgeText;
+        private set => SetProperty(ref _notificationAccessModeBadgeText, value);
+    }
+
     private bool _isCaptureDetailsExpanded;
     public bool IsCaptureDetailsExpanded
     {
@@ -844,7 +851,13 @@ public partial class SettingsViewModel : BaseViewModel
                 return "Off — Windows will show its normal notification popups alongside the overlay.";
 
             if (_lastIsAccessGranted && string.Equals(_lastListenerMode, "WinRT", StringComparison.OrdinalIgnoreCase))
-                return "Active — removes Windows popups right after capture. For zero flash, you can also enable Windows Do Not Disturb.";
+                return "Active — removes Windows popups right after capture (muted apps are left untouched). For zero flash, you can also enable Windows Do Not Disturb.";
+
+            if (string.Equals(_lastListenerMode, "Stopped", StringComparison.OrdinalIgnoreCase))
+                return "Paused — capture is stopped because WinRT Only mode is active without Windows Notification Access.";
+
+            if (string.Equals(_lastListenerMode, "Setup", StringComparison.OrdinalIgnoreCase))
+                return "Paused — finish First-Time Setup before notification capture starts.";
 
             if (string.Equals(_lastListenerMode, "Accessibility", StringComparison.OrdinalIgnoreCase))
             {
@@ -852,7 +865,7 @@ public partial class SettingsViewModel : BaseViewModel
                     return "Requires the installed MSIX package (with Windows Notification Access granted) to hide native Windows popups reliably.";
 
                 return string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeAccessibility, StringComparison.OrdinalIgnoreCase)
-                    ? "Requires direct Windows Notification Access (Auto or Prefer WinRT) to hide native Windows popups reliably."
+                    ? "Requires direct Windows Notification Access (Auto, Prefer WinRT, or WinRT Only) to hide native Windows popups reliably."
                     : "Requires direct Windows Notification Access above to hide native Windows popups reliably.";
             }
 
@@ -869,8 +882,36 @@ public partial class SettingsViewModel : BaseViewModel
         set
         {
             if (SetProperty(ref _notificationCaptureMode, NormalizeNotificationCaptureMode(value)))
+            {
+                OnPropertyChanged(nameof(SelectedCaptureModeDescription));
+                OnPropertyChanged(nameof(ToastSuppressionStatusText));
                 QueueSave();
+            }
         }
+    }
+
+    public string SelectedCaptureModeDescription =>
+        NotificationCaptureModeHelper.GetModeDescription(NotificationCaptureMode);
+
+    private bool _blockUnknownAppsWhenExclusionsActive = true;
+    public bool BlockUnknownAppsWhenExclusionsActive
+    {
+        get => _blockUnknownAppsWhenExclusionsActive;
+        set { if (SetProperty(ref _blockUnknownAppsWhenExclusionsActive, value)) QueueSave(); }
+    }
+
+    private string _newMutedAppName = string.Empty;
+    public string NewMutedAppName
+    {
+        get => _newMutedAppName;
+        set => SetProperty(ref _newMutedAppName, value);
+    }
+
+    private bool _showUpgradePrivacyNotice;
+    public bool ShowUpgradePrivacyNotice
+    {
+        get => _showUpgradePrivacyNotice;
+        set => SetProperty(ref _showUpgradePrivacyNotice, value);
     }
 
     // Streaming & Presentation (M10)
@@ -1466,6 +1507,7 @@ public partial class SettingsViewModel : BaseViewModel
                 _ => true),
             NarrationRules = BuildNarrationRules(),
             MutedApps = new List<string>(_settingsManager.Settings.MutedApps),
+            BlockUnknownAppsWhenExclusionsActive = BlockUnknownAppsWhenExclusionsActive,
             SpokenMutedApps = new List<string>(_settingsManager.Settings.SpokenMutedApps),
             ShowNotificationIcons = ShowNotificationIcons,
             IconSize = IconSize,
@@ -1578,6 +1620,8 @@ public partial class SettingsViewModel : BaseViewModel
             StartWithWindows = StartWithWindows,
             SelectedMonitorIndex = SelectedMonitorIndex,
             HasShownWelcome = previousSettings.HasShownWelcome,
+            HasCompletedFirstRunSetup = previousSettings.HasCompletedFirstRunSetup,
+            HasSeenCapturePrivacyNotice = previousSettings.HasSeenCapturePrivacyNotice,
             ShowQuickTips = ShowQuickTips,
             SettingsWindowLeft = previousSettings.SettingsWindowLeft,
             SettingsWindowTop = previousSettings.SettingsWindowTop,
@@ -1922,6 +1966,7 @@ public partial class SettingsViewModel : BaseViewModel
     {
         NotificationCaptureModeHelper.ModeAuto,
         NotificationCaptureModeHelper.ModeWinRt,
+        NotificationCaptureModeHelper.ModeWinRtOnly,
         NotificationCaptureModeHelper.ModeAccessibility
     };
 
@@ -1942,6 +1987,10 @@ public partial class SettingsViewModel : BaseViewModel
     public ICommand AddMuteKeywordCommand { get; }
     public ICommand RemoveMuteKeywordCommand { get; }
     public ICommand ToggleMuteAppCommand { get; }
+    public ICommand AddMutedAppCommand { get; }
+    public ICommand OpenFirstTimeSetupCommand { get; }
+    public ICommand DismissUpgradePrivacyNoticeCommand { get; }
+    public ICommand OpenSystemFromUpgradeNoticeCommand { get; }
     public ICommand ApplyThemeCommand { get; }
     public ICommand SaveCustomThemeCommand { get; }
     public ICommand DeleteCustomThemeCommand { get; }
@@ -2077,6 +2126,10 @@ public partial class SettingsViewModel : BaseViewModel
         RemoveMuteKeywordCommand = new RelayCommand(RemoveMuteKeyword);
         InitializeSinglePanelEnhancementCommands();
         ToggleMuteAppCommand = new RelayCommand(ToggleMuteApp);
+        AddMutedAppCommand = new RelayCommand(_ => AddMutedApp());
+        OpenFirstTimeSetupCommand = new RelayCommand(_ => _openFirstTimeSetupAction?.Invoke());
+        DismissUpgradePrivacyNoticeCommand = new RelayCommand(_ => DismissUpgradePrivacyNotice());
+        OpenSystemFromUpgradeNoticeCommand = new RelayCommand(_ => OpenSystemFromUpgradeNotice());
         ApplyThemeCommand = new RelayCommand(ApplyTheme);
         ApplySelectedBuiltInThemeCommand = new RelayCommand(_ =>
         {
@@ -2124,9 +2177,25 @@ public partial class SettingsViewModel : BaseViewModel
         RefreshPerAppConfig();
         RefreshProfiles();
 
-        // Show first-run tip if welcome hasn't been shown yet
-        if (!_settingsManager.Settings.HasShownWelcome && ShowQuickTips)
+        // Show one-time upgrade privacy notice for existing users who haven't dismissed it yet;
+        // otherwise show the standard first-run quick tip when welcome hasn't been dismissed.
+        if (_settingsManager.Settings.HasCompletedFirstRunSetup && !_settingsManager.Settings.HasSeenCapturePrivacyNotice)
+            ShowUpgradePrivacyNotice = true;
+        else if (!_settingsManager.Settings.HasShownWelcome && ShowQuickTips)
             ShowFirstRunTip = true;
+    }
+
+    private Action? _openFirstTimeSetupAction;
+    private Action<string>? _openSettingsTabAction;
+
+    public void ConfigureOpenFirstTimeSetup(Action? openFirstTimeSetupAction)
+    {
+        _openFirstTimeSetupAction = openFirstTimeSetupAction;
+    }
+
+    public void ConfigureOpenSettingsTab(Action<string>? openSettingsTabAction)
+    {
+        _openSettingsTabAction = openSettingsTabAction;
     }
 
     public void ConfigureRetryNotificationAccess(Func<Task>? retryNotificationAccessAsync)
@@ -2177,15 +2246,39 @@ public partial class SettingsViewModel : BaseViewModel
 
         UpdateCaptureDiagnosticSnapshot(normalizedMode, detail);
 
+        if (string.Equals(normalizedMode, "Setup", StringComparison.OrdinalIgnoreCase))
+        {
+            NotificationAccessStatusTone = "Error";
+            NotificationAccessModeBadgeText = "Setup Required";
+            NotificationAccessStatusSummary = "First-Time Setup Incomplete";
+            NotificationAccessGuidance =
+                "Notification capture is paused until you complete First-Time Setup and choose a capture mode. Click Run First-Time Setup below to finish.";
+            OnPropertyChanged(nameof(ToastSuppressionStatusText));
+            return;
+        }
+
+        if (string.Equals(normalizedMode, "Stopped", StringComparison.OrdinalIgnoreCase))
+        {
+            NotificationAccessStatusTone = "Error";
+            NotificationAccessModeBadgeText = "Stopped";
+            NotificationAccessStatusSummary = "Capture Stopped (WinRT Only)";
+            NotificationAccessGuidance = !isPackaged
+                ? "WinRT Only mode requires the installed MSIX package with Windows Notification Access granted, so capture is stopped here. Install the MSIX package or switch Capture Mode below."
+                : "WinRT Only mode is active and Windows Notification Access is off, so capture is stopped without using accessibility fallback. Enable Notifications Pro in Windows Privacy → Notifications and click Retry Access Check, or switch Capture Mode below.";
+            OnPropertyChanged(nameof(ToastSuppressionStatusText));
+            return;
+        }
+
         if (string.Equals(normalizedMode, "Accessibility", StringComparison.OrdinalIgnoreCase))
         {
             NotificationAccessStatusTone = "Warning";
+            NotificationAccessModeBadgeText = "Accessibility";
 
             if (string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeAccessibility, StringComparison.OrdinalIgnoreCase))
             {
                 NotificationAccessStatusSummary = "Capture Mode: Accessibility Only";
                 NotificationAccessGuidance =
-                    "Direct Windows capture is skipped because Capture Mode Override is set to Force Accessibility. Switch back to Auto inside Capture Details to re-enable.";
+                    "Direct Windows capture is skipped because Capture Mode is set to Force Accessibility. Switch Capture Mode below to Auto or WinRT Only to use direct capture.";
             }
             else if (!isPackaged)
             {
@@ -2195,9 +2288,9 @@ public partial class SettingsViewModel : BaseViewModel
             }
             else
             {
-                NotificationAccessStatusSummary = "Windows Notification Access: Off";
+                NotificationAccessStatusSummary = "Windows Notification Access: Off (Fallback Active)";
                 NotificationAccessGuidance =
-                    "Notifications Pro is using accessibility fallback. Enable Notifications Pro in Windows Privacy → Notifications, then click Retry Access Check to enable direct capture and hide native popups.";
+                    "Notifications Pro is using accessibility fallback. Enable Notifications Pro in Windows Privacy → Notifications, then click Retry Access Check to switch to direct WinRT capture.";
             }
 
             OnPropertyChanged(nameof(ToastSuppressionStatusText));
@@ -2207,6 +2300,7 @@ public partial class SettingsViewModel : BaseViewModel
         if (isAccessGranted)
         {
             NotificationAccessStatusTone = "Success";
+            NotificationAccessModeBadgeText = "WinRT";
             NotificationAccessStatusSummary = "Windows Notification Access: Active";
             NotificationAccessGuidance =
                 "Direct Windows notification capture is active, and hiding native Windows popups is supported.";
@@ -2215,9 +2309,11 @@ public partial class SettingsViewModel : BaseViewModel
         }
 
         NotificationAccessStatusTone = "Info";
+        NotificationAccessModeBadgeText = "Checking";
         NotificationAccessStatusSummary = "Checking Windows Notification Access...";
-        NotificationAccessGuidance =
-            "Checking direct Windows access. If unavailable, Notifications Pro automatically falls back to accessibility capture.";
+        NotificationAccessGuidance = string.Equals(NotificationCaptureMode, NotificationCaptureModeHelper.ModeWinRtOnly, StringComparison.OrdinalIgnoreCase)
+            ? "Checking direct Windows access. In WinRT Only mode, capture stays stopped if permission is unavailable."
+            : "Checking direct Windows access. If unavailable, Notifications Pro automatically falls back to accessibility capture.";
         OnPropertyChanged(nameof(ToastSuppressionStatusText));
     }
 
@@ -2444,6 +2540,7 @@ public partial class SettingsViewModel : BaseViewModel
             _readNotificationsAloudVolume = Math.Clamp(s.ReadNotificationsAloudVolume, 0.0, 1.0);
             _voiceAccessReadMode = NormalizeVoiceAccessReadMode(s.VoiceAccessReadMode);
             _notificationCaptureMode = NormalizeNotificationCaptureMode(s.NotificationCaptureMode);
+            _blockUnknownAppsWhenExclusionsActive = s.BlockUnknownAppsWhenExclusionsActive;
             _densityPreset = s.DensityPreset;
             _chromaKeyEnabled = s.ChromaKeyEnabled;
             _chromaKeyColor = s.ChromaKeyColor;
@@ -2533,6 +2630,11 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(IsReduceMotionOverrideActive));
         OnPropertyChanged(nameof(CanToggleOverlayResizeMode));
         OnPropertyChanged(nameof(IsScrollbarSuppressedByAutoFit));
+        OnPropertyChanged(nameof(NotificationCaptureMode));
+        OnPropertyChanged(nameof(SelectedCaptureModeDescription));
+        OnPropertyChanged(nameof(BlockUnknownAppsWhenExclusionsActive));
+        OnPropertyChanged(nameof(ToastSuppressionStatusText));
+        ShowUpgradePrivacyNotice = s.HasCompletedFirstRunSetup && !s.HasSeenCapturePrivacyNotice;
     }
 
     private void QueueSave()
@@ -3167,11 +3269,37 @@ public partial class SettingsViewModel : BaseViewModel
     private void ToggleMuteApp(object? parameter)
     {
         if (parameter is not string appName) return;
+        FlushPendingSaveIfNeeded();
         if (_queueManager.IsAppMuted(appName))
             _queueManager.UnmuteApp(appName);
         else
             _queueManager.MuteApp(appName);
         RefreshMutedAppEntries();
+    }
+
+    private void AddMutedApp()
+    {
+        var appName = NewMutedAppName?.Trim();
+        if (string.IsNullOrWhiteSpace(appName))
+            return;
+
+        FlushPendingSaveIfNeeded();
+        _queueManager.MuteApp(appName);
+        NewMutedAppName = string.Empty;
+        RefreshMutedAppEntries();
+    }
+
+    private void DismissUpgradePrivacyNotice()
+    {
+        ShowUpgradePrivacyNotice = false;
+        _settingsManager.Settings.HasSeenCapturePrivacyNotice = true;
+        _settingsManager.Save();
+    }
+
+    private void OpenSystemFromUpgradeNotice()
+    {
+        DismissUpgradePrivacyNotice();
+        _openSettingsTabAction?.Invoke("System");
     }
 
     public void RefreshMutedAppEntries()
@@ -3604,6 +3732,8 @@ public partial class SettingsViewModel : BaseViewModel
         imported.SettingsWindowLeft = current.SettingsWindowLeft;
         imported.SettingsWindowTop = current.SettingsWindowTop;
         imported.HasShownWelcome = current.HasShownWelcome;
+        imported.HasCompletedFirstRunSetup = current.HasCompletedFirstRunSetup;
+        imported.HasSeenCapturePrivacyNotice = current.HasSeenCapturePrivacyNotice;
         imported.OverlayVisible = current.OverlayVisible;
         imported.NotificationsPaused = current.NotificationsPaused;
 

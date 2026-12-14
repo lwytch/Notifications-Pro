@@ -104,14 +104,9 @@ public class QueueManager : BaseViewModel
                 return;
         }
 
-        // Check per-app mute
-        if (!string.IsNullOrWhiteSpace(appName) &&
-            settings.MutedApps.Contains(appName, StringComparer.OrdinalIgnoreCase))
-            return;
-
-        // Check mute keywords/rules
-        if (NotificationRuleMatcher.MatchesAny(settings.MuteRules, appName, title, body)
-            || MatchesAnyLegacyKeyword(settings.MuteKeywords, settings.MuteKeywordRegexFlags, title, body))
+        // Check per-app mute, unknown-app exclusion guard, and mute keywords/rules
+        // before any display, Session Archive, overflow, sound, or narration side effects.
+        if (ShouldExcludeNotification(settings, appName, title, body))
             return;
 
         // Check burst rate limiting
@@ -392,9 +387,71 @@ public class QueueManager : BaseViewModel
 
     public bool IsPaused => _settingsManager.Settings.NotificationsPaused;
 
+    internal static bool HasPerAppExclusions(AppSettings settings)
+    {
+        return settings.MutedApps.Any(a => !string.IsNullOrWhiteSpace(a))
+            || settings.MuteRules.Any(r => !string.IsNullOrWhiteSpace(r.AppFilter));
+    }
+
+    internal static bool MatchesMutedAppTitleFallback(IEnumerable<string> mutedApps, string title)
+    {
+        var normalizedTitle = title?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedTitle))
+            return false;
+
+        foreach (var rawMuted in mutedApps)
+        {
+            var muted = rawMuted?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(muted))
+                continue;
+
+            if (string.Equals(normalizedTitle, muted, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (normalizedTitle.StartsWith(muted + ":", StringComparison.OrdinalIgnoreCase)
+                || normalizedTitle.StartsWith(muted + " - ", StringComparison.OrdinalIgnoreCase)
+                || normalizedTitle.StartsWith(muted + " — ", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool ShouldExcludeNotification(AppSettings settings, string appName, string title, string body)
+    {
+        var normalizedApp = appName?.Trim() ?? string.Empty;
+        var normalizedTitle = title?.Trim() ?? string.Empty;
+        var normalizedBody = body?.Trim() ?? string.Empty;
+
+        if (!string.IsNullOrWhiteSpace(normalizedApp))
+        {
+            if (settings.MutedApps.Contains(normalizedApp, StringComparer.OrdinalIgnoreCase))
+                return true;
+        }
+        else
+        {
+            if (MatchesMutedAppTitleFallback(settings.MutedApps, normalizedTitle))
+                return true;
+
+            if (settings.BlockUnknownAppsWhenExclusionsActive && HasPerAppExclusions(settings))
+                return true;
+        }
+
+        if (NotificationRuleMatcher.MatchesAny(settings.MuteRules, normalizedApp, normalizedTitle, normalizedBody)
+            || MatchesAnyLegacyKeyword(settings.MuteKeywords, settings.MuteKeywordRegexFlags, normalizedTitle, normalizedBody))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     public void MuteApp(string appName)
     {
         if (string.IsNullOrWhiteSpace(appName)) return;
+        appName = appName.Trim();
         if (_settingsManager.Settings.MutedApps.Contains(appName, StringComparer.OrdinalIgnoreCase))
             return;
 

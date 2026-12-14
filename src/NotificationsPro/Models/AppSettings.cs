@@ -103,6 +103,7 @@ public class AppSettings
 
     // Filtering
     public List<string> MutedApps { get; set; } = new();
+    public bool BlockUnknownAppsWhenExclusionsActive { get; set; } = true;
     public List<string> HighlightKeywords { get; set; } = new();
     public Dictionary<string, string> PerKeywordColors { get; set; } = new();
     public List<string> MuteKeywords { get; set; } = new();
@@ -276,8 +277,10 @@ public class AppSettings
     public bool SessionArchiveEnabled { get; set; } = false;
     public int SessionArchiveMaxItems { get; set; } = 200;
 
-    // UX Polish (M8)
+    // UX Polish (M8) & First-Time Setup
     public bool HasShownWelcome { get; set; } = false;
+    public bool HasCompletedFirstRunSetup { get; set; } = false;
+    public bool HasSeenCapturePrivacyNotice { get; set; } = false;
     public bool ShowQuickTips { get; set; } = true;
     public double? SettingsWindowLeft { get; set; }
     public double? SettingsWindowTop { get; set; }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Automation;
 using System.Windows.Threading;
 using NotificationsPro.Helpers;
@@ -53,6 +54,8 @@ public class NotificationListener : IDisposable
     // Shared state
     private volatile bool _isRunning;
     private volatile bool _disposed;
+    private volatile bool _captureStopped;
+    private volatile bool _awaitingSetup;
     private int _sessionGeneration;
     private int _pollCount;
     private int _winrtEventCount;
@@ -68,7 +71,13 @@ public class NotificationListener : IDisposable
         => suppressToastPopups ? 120 : 300;
 
     public bool IsAccessGranted { get; private set; }
-    public string ListenerMode => _usingAccessibility ? "Accessibility" : (IsAccessGranted ? "WinRT" : "Initializing");
+    public string ListenerMode => _usingAccessibility
+        ? "Accessibility"
+        : (IsAccessGranted
+            ? "WinRT"
+            : (_awaitingSetup
+                ? "Setup"
+                : (_captureStopped ? "Stopped" : "Initializing")));
     public string StatusMessage { get; private set; } = "Not initialized";
     public event Action? StatusChanged;
 
@@ -130,9 +139,35 @@ public class NotificationListener : IDisposable
     //  Initialization
     // ========================
 
-    public async Task<bool> InitializeAsync()
+    public void PauseForFirstRunSetup()
+    {
+        if (_disposed)
+            return;
+
+        Stop();
+        _awaitingSetup = true;
+        _captureStopped = true;
+        IsAccessGranted = false;
+        StatusMessage = "Waiting for First-Time Setup — capture has not started yet";
+        StatusChanged?.Invoke();
+    }
+
+    public Task<bool> InitializeAsync()
+    {
+        return InitializeWithProviderAsync(() =>
+        {
+            _listener = UserNotificationListener.Current;
+            return _listener.RequestAccessAsync().AsTask();
+        });
+    }
+
+    internal async Task<bool> InitializeWithProviderAsync(
+        Func<Task<UserNotificationListenerAccessStatus>> requestAccessAsync,
+        Action? startWinRtListening = null)
     {
         _configuredCaptureMode = NotificationCaptureModeHelper.NormalizeMode(_settingsManager.Settings.NotificationCaptureMode);
+        _awaitingSetup = false;
+        _captureStopped = false;
 
         if (string.Equals(_configuredCaptureMode, NotificationCaptureModeHelper.ModeAccessibility, StringComparison.OrdinalIgnoreCase))
         {
@@ -151,45 +186,36 @@ public class NotificationListener : IDisposable
         // Try the WinRT API first
         try
         {
-            _listener = UserNotificationListener.Current;
-            var accessStatus = await _listener.RequestAccessAsync();
+            StatusMessage = "Requesting Windows notification access...";
+            StatusChanged?.Invoke();
+
+            var accessStatus = await requestAccessAsync();
             if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
                 return false;
 
             if (accessStatus == UserNotificationListenerAccessStatus.Allowed)
             {
                 IsAccessGranted = true;
+                _captureStopped = false;
                 StatusMessage = "Access granted — starting WinRT listener";
                 StatusChanged?.Invoke();
-                StartWinRTListening();
+                if (startWinRtListening != null)
+                    startWinRtListening();
+                else
+                    StartWinRTListening();
                 return true;
             }
 
-            // Access denied or pending — fall through to accessibility
-            StatusMessage = $"WinRT access: {accessStatus} — switching to accessibility mode";
+            HandleWinRtUnavailableOrFailed($"WinRT access: {accessStatus}");
+            return _usingAccessibility;
         }
         catch (Exception ex)
         {
             if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
                 return false;
-            StatusMessage = $"WinRT unavailable ({ex.GetType().Name}) — switching to accessibility mode";
+            HandleWinRtUnavailableOrFailed($"WinRT unavailable ({ex.GetType().Name})");
+            return _usingAccessibility;
         }
-
-        if (_disposed || generation != Volatile.Read(ref _sessionGeneration))
-            return false;
-
-        StatusChanged?.Invoke();
-
-        // Fall back to accessibility-based capture
-        StartAccessibilityCapture();
-
-        // Do NOT auto-retry WinRT — RequestAccessAsync can report "Allowed"
-        // for unpackaged desktop apps even though the WinRT listener never
-        // delivers notifications. Auto-upgrading would kill the working
-        // accessibility hook and replace it with a broken WinRT path.
-        // Users can manually retry via the tray menu if needed.
-
-        return _usingAccessibility;
     }
 
     // ========================
@@ -230,7 +256,7 @@ public class NotificationListener : IDisposable
         {
             if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
                 return;
-            SwitchToAccessibility($"WinRT seed failed ({ex.GetType().Name})");
+            HandleWinRtUnavailableOrFailed($"WinRT seed failed ({ex.GetType().Name})");
             return;
         }
 
@@ -296,7 +322,10 @@ public class NotificationListener : IDisposable
                         {
                             if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
                                 return;
-                            _capturedCount++;
+                            var excluded = QueueManager.ShouldExcludeNotification(
+                                _settingsManager.Settings, fields.AppName, fields.Title, fields.Body);
+                            if (!excluded)
+                                _capturedCount++;
                             _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                         });
                     }
@@ -357,8 +386,10 @@ public class NotificationListener : IDisposable
 
                 if (isNew)
                 {
-                    _capturedCount++;
                     var fields = extracted.Value;
+                    var excluded = QueueManager.ShouldExcludeNotification(_settingsManager.Settings, fields.AppName, fields.Title, fields.Body);
+                    if (!excluded)
+                        _capturedCount++;
                     _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                 }
             }
@@ -383,7 +414,7 @@ public class NotificationListener : IDisposable
         {
             if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
                 return;
-            SwitchToAccessibility($"WinRT poll failed ({ex.GetType().Name})");
+            HandleWinRtUnavailableOrFailed($"WinRT poll failed ({ex.GetType().Name})");
         }
         finally
         {
@@ -430,11 +461,19 @@ public class NotificationListener : IDisposable
 
                 if (added)
                 {
-                    _capturedCount++;
                     var fields = extracted.Value;
+                    var excluded = QueueManager.ShouldExcludeNotification(_settingsManager.Settings, fields.AppName, fields.Title, fields.Body);
+                    if (!excluded)
+                        _capturedCount++;
                     _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
                 }
             }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            if (_disposed || !_isRunning || generation != Volatile.Read(ref _sessionGeneration))
+                return;
+            HandleWinRtUnavailableOrFailed($"WinRT access revoked ({ex.GetType().Name})");
         }
         catch { }
     }
@@ -460,7 +499,10 @@ public class NotificationListener : IDisposable
 
             // Suppress the Windows toast popup immediately once text is in RAM so the system
             // banner has the smallest possible chance to flash on screen.
-            if (_settingsManager.Settings.SuppressToastPopups && listener != null)
+            // Never suppress/remove native Windows toasts for apps or rules excluded by the user.
+            var isExcluded = QueueManager.ShouldExcludeNotification(
+                _settingsManager.Settings, fields.AppName, fields.Title, fields.Body);
+            if (!isExcluded && _settingsManager.Settings.SuppressToastPopups && listener != null)
             {
                 try { listener.RemoveNotification(notification.Id); } catch { }
             }
@@ -621,25 +663,31 @@ public class NotificationListener : IDisposable
             // all toast text). Guard against splitting internal header/body/footer groups of a
             // single Windows 11 toast, which would drop sibling body text or let ReplaceMode
             // overwrite the card with a partial fragment.
+            var settingsSnapshot = _settingsManager.Settings;
+            var knownAppNames = GetKnownAccessibilityAppNames(settingsSnapshot);
             var rootTexts = ExtractRawTextsFromAutomationElement(element);
             var splitContainers = FindNotificationSplitContainers(element, rootTexts);
             var allFields = new List<(string AppName, string Title, string Body)>();
             if (splitContainers.Count >= 2)
             {
                 foreach (var container in splitContainers)
-                    allFields.AddRange(BuildAccessibilityFields(ExtractRawTextsFromAutomationElement(container)));
+                    allFields.AddRange(BuildAccessibilityFields(ExtractRawTextsFromAutomationElement(container), knownAppNames));
             }
             else
             {
-                allFields.AddRange(BuildAccessibilityFields(rootTexts));
+                allFields.AddRange(BuildAccessibilityFields(rootTexts, knownAppNames));
             }
 
             if (allFields.Count == 0)
                 return;
 
             // Best-effort dismissal in accessibility mode when Suppress Toast Popups is enabled:
-            // dismiss once AFTER all text from the toast host is safely in RAM.
-            if (_settingsManager.Settings.SuppressToastPopups)
+            // dismiss once AFTER all text from the toast host is safely in RAM, and only if at least
+            // one extracted notification is not excluded by per-app mute / mute rules / unknown-app guard.
+            var hasNonExcludedToast = allFields.Any(f =>
+                !ShouldIgnoreCapturedNotification(f.AppName, f.Title, f.Body)
+                && !QueueManager.ShouldExcludeNotification(settingsSnapshot, f.AppName, f.Title, f.Body));
+            if (hasNonExcludedToast && settingsSnapshot.SuppressToastPopups)
                 TryDismissAccessibilityToast(element);
 
             _dispatcher.InvokeAsync(() =>
@@ -649,8 +697,11 @@ public class NotificationListener : IDisposable
                     if (ShouldIgnoreCapturedNotification(fields.AppName, fields.Title, fields.Body))
                         continue;
 
+                    var isExcluded = QueueManager.ShouldExcludeNotification(
+                        _settingsManager.Settings, fields.AppName, fields.Title, fields.Body);
                     _queueManager.AddNotification(fields.AppName, fields.Title, fields.Body);
-                    _capturedCount++;
+                    if (!isExcluded)
+                        _capturedCount++;
                 }
                 UpdateAccessibilityStatus();
             });
@@ -873,7 +924,24 @@ public class NotificationListener : IDisposable
         return string.Empty;
     }
 
-    private static List<(string AppName, string Title, string Body)> BuildAccessibilityFields(IReadOnlyList<string> rawTexts)
+    private List<string> GetKnownAccessibilityAppNames(Models.AppSettings settings)
+    {
+        var known = new List<string>(KnownBrowserHostNames);
+        known.AddRange(settings.MutedApps);
+        known.AddRange(_queueManager.SeenAppNames);
+        known.AddRange(settings.MuteRules.Select(r => r.AppFilter).Where(f => !string.IsNullOrWhiteSpace(f)));
+        known.AddRange(settings.HighlightRules.Select(r => r.AppFilter).Where(f => !string.IsNullOrWhiteSpace(f)));
+        known.AddRange(settings.NarrationRules.Select(r => r.AppFilter).Where(f => !string.IsNullOrWhiteSpace(f)));
+        return known
+            .Select(n => n?.Trim() ?? string.Empty)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static List<(string AppName, string Title, string Body)> BuildAccessibilityFields(
+        IReadOnlyList<string> rawTexts,
+        IEnumerable<string>? knownAppNames = null)
     {
         var results = new List<(string AppName, string Title, string Body)>();
         if (rawTexts.Count == 0)
@@ -888,7 +956,11 @@ public class NotificationListener : IDisposable
             return results;
         }
 
-        var fields = BuildNotificationFields(rawTexts, appName: string.Empty, assumeLeadingAppNameWhenUnknown: true);
+        var fields = BuildNotificationFields(
+            rawTexts,
+            appName: string.Empty,
+            assumeLeadingAppNameWhenUnknown: true,
+            knownAppNames: knownAppNames);
         if (!string.IsNullOrWhiteSpace(fields.Title) || !string.IsNullOrWhiteSpace(fields.Body))
             results.Add(fields);
 
@@ -1160,7 +1232,10 @@ public class NotificationListener : IDisposable
     }
 
     internal static (string AppName, string Title, string Body) BuildNotificationFields(
-        IReadOnlyList<string> texts, string appName, bool assumeLeadingAppNameWhenUnknown)
+        IReadOnlyList<string> texts,
+        string appName,
+        bool assumeLeadingAppNameWhenUnknown,
+        IEnumerable<string>? knownAppNames = null)
     {
         var normalizedAppName = NormalizeSingleLineText(appName);
         var parts = new List<string>();
@@ -1197,7 +1272,8 @@ public class NotificationListener : IDisposable
         }
         else if (string.IsNullOrWhiteSpace(normalizedAppName)
                  && assumeLeadingAppNameWhenUnknown
-                 && parts.Count >= 3)
+                 && (parts.Count >= 3
+                     || (parts.Count == 2 && MatchesExactOrWildcardKnownApp(NormalizeSingleLineText(parts[0]), knownAppNames))))
         {
             normalizedAppName = NormalizeSingleLineText(parts[0]);
             parts.RemoveAt(0);
@@ -1212,6 +1288,38 @@ public class NotificationListener : IDisposable
             : string.Empty;
 
         return (normalizedAppName, title, body);
+    }
+
+    private static bool MatchesExactOrWildcardKnownApp(string candidate, IEnumerable<string>? knownAppNames)
+    {
+        if (string.IsNullOrWhiteSpace(candidate) || knownAppNames == null)
+            return false;
+
+        foreach (var rawKnown in knownAppNames)
+        {
+            var known = rawKnown?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(known))
+                continue;
+
+            if (string.Equals(candidate, known, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (known.Contains('*', StringComparison.Ordinal))
+            {
+                var wildcardPattern = "^" + Regex.Escape(known).Replace(@"\*", ".*", StringComparison.Ordinal) + "$";
+                try
+                {
+                    if (Regex.IsMatch(candidate, wildcardPattern, RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100)))
+                        return true;
+                }
+                catch
+                {
+                    // Ignore invalid/timed-out wildcard pattern.
+                }
+            }
+        }
+
+        return false;
     }
 
     // ========================
@@ -1235,7 +1343,53 @@ public class NotificationListener : IDisposable
             return;
 
         _configuredCaptureMode = normalizedMode;
+        if (_awaitingSetup)
+            return;
+
         _dispatcher.InvokeAsync(async () => await RetryAccessAsync());
+    }
+
+    internal void HandleWinRtUnavailableOrFailed(string reason)
+    {
+        if (!NotificationCaptureModeHelper.AllowsAccessibilityFallback(_configuredCaptureMode))
+        {
+            StopWinRtWithoutFallback(reason);
+            return;
+        }
+
+        SwitchToAccessibility(reason);
+    }
+
+    private void StopWinRtWithoutFallback(string reason)
+    {
+        _pollTimer?.Stop();
+        _pollTimer = null;
+        _isPolling = false;
+
+        if (_listener != null)
+            _listener.NotificationChanged -= OnNotificationChanged;
+
+        if (_winEventShowHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventShowHook);
+            _winEventShowHook = IntPtr.Zero;
+        }
+
+        if (_winEventNameChangeHook != IntPtr.Zero)
+        {
+            UnhookWinEvent(_winEventNameChangeHook);
+            _winEventNameChangeHook = IntPtr.Zero;
+        }
+
+        lock (_seenIdsGate)
+            _seenIds.Clear();
+
+        _isRunning = false;
+        _usingAccessibility = false;
+        IsAccessGranted = false;
+        _captureStopped = true;
+        StatusMessage = $"WinRT-only mode: {reason} — capture stopped";
+        StatusChanged?.Invoke();
     }
 
     private void SwitchToAccessibility(string reason)
@@ -1318,6 +1472,8 @@ public class NotificationListener : IDisposable
             _recentAccessibilityCandidates.Clear();
         }
         _usingAccessibility = false;
+        _captureStopped = false;
+        _awaitingSetup = false;
     }
 
     public void Dispose()

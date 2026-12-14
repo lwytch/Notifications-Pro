@@ -276,20 +276,42 @@
             </DockPanel>
         </Border>
 
-        <!-- First-run tip bar -->
-        <Border Grid.Row="1" Padding="16,10" Background="{DynamicResource SurfaceLightBrush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
-                Visibility="{Binding ShowFirstRunTip, Converter={StaticResource BoolToVis}}">
-            <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Got it" Margin="12,0,0,0"
-                        Style="{StaticResource SecondaryButton}"
-                        Command="{Binding DismissFirstRunTipCommand}"/>
-                <TextBlock Text="Quick tips: Use the left sidebar to switch sections. Card themes are under Appearance; idle and size controls are in Overlay. Settings-window theme lives in Settings Window. Use Ctrl+T for a test notification."
-                           FontFamily="{StaticResource UIFont}" FontSize="12"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           VerticalAlignment="Center" TextWrapping="Wrap"/>
-            </DockPanel>
-        </Border>
+        <!-- First-run tip bar & one-time upgrade privacy notice -->
+        <StackPanel Grid.Row="1">
+            <Border Padding="16,10" Background="{DynamicResource AccentMutedBrush}"
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,0,1"
+                    Visibility="{Binding ShowUpgradePrivacyNotice, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button Content="Review in System" Margin="0,0,6,0"
+                                Style="{StaticResource InlinePrimaryButton}"
+                                Command="{Binding OpenSystemFromUpgradeNoticeCommand}"
+                                ToolTip="Open Settings → System to review Capture Mode and Windows Notification Access."/>
+                        <Button Content="Got it"
+                                Style="{StaticResource InlineSecondaryButton}"
+                                Command="{Binding DismissUpgradePrivacyNoticeCommand}"/>
+                    </StackPanel>
+                    <TextBlock Text="Privacy update: Notifications Pro now declares Windows Notification Access in its manifest, adds a WinRT Only mode (no Accessibility fallback), leaves muted apps' native Windows toasts untouched, and blocks unknown-app fallback toasts by default when app exclusions are set."
+                               FontFamily="{StaticResource UIFont}" FontSize="12"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+
+            <Border Padding="16,10" Background="{DynamicResource SurfaceLightBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                    Visibility="{Binding ShowFirstRunTip, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="Got it" Margin="12,0,0,0"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding DismissFirstRunTipCommand}"/>
+                    <TextBlock Text="Quick tips: Use the left sidebar to switch sections. Card themes are under Appearance; idle and size controls are in Overlay. Capture Mode lives in System. Use Ctrl+T for a test notification."
+                               FontFamily="{StaticResource UIFont}" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+        </StackPanel>
 
         <!-- Live preview card -->
         <Border x:Name="PreviewContainer" Grid.Row="2" Padding="24,12" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
@@ -2287,49 +2309,81 @@
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="PER-APP MUTING" Style="{StaticResource SectionHeader}"
-                                       ToolTip="Apps seen this session appear below. Toggle to mute/unmute."/>
+                                       ToolTip="Exclude apps before or after they send notifications. Muted apps are discarded before display, Session Archive, sound, and narration, and their native Windows toasts are left untouched."/>
                         </Border>
 
-                        <Grid Margin="0,4,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource RuleCard}">
+                            <StackPanel>
+                                <TextBlock Text="Mute an app by name" Style="{StaticResource RuleFieldLabel}"
+                                           ToolTip="Pre-exclude a sensitive app before its first notification arrives (exact app display name, case-insensitive)."/>
+                                <TextBox Style="{StaticResource SettingsTextBox}"
+                                         helpers:TextBoxPlaceholderHelper.Placeholder="e.g. Signal, 1Password, Proton Mail"
+                                         Text="{Binding NewMutedAppName, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Type an app name to mute before any notification arrives, then click Add Muted App."
+                                         Margin="0,0,0,8"/>
+                                <Button Content="Add Muted App" Style="{StaticResource SecondaryButton}"
+                                        HorizontalAlignment="Left"
+                                        Command="{Binding AddMutedAppCommand}"
+                                        ToolTip="Add the entered app name to your per-app mute list."/>
 
-                            <TextBox Grid.Column="0"
-                                     Style="{StaticResource SettingsTextBox}"
-                                     helpers:TextBoxPlaceholderHelper.Placeholder="Filter apps by name..."
-                                     Text="{Binding MutedAppsFilterText, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="Filter muted app entries by app name."/>
+                                <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12,0,12"/>
 
-                            <CheckBox Grid.Column="1"
-                                      Margin="12,0,0,0"
-                                      VerticalAlignment="Center"
-                                      IsChecked="{Binding ShowOnlyMutedApps}"
-                                      Content="Only muted"
-                                      FontFamily="{StaticResource UIFont}"
-                                      FontSize="12"
-                                      Foreground="{DynamicResource TextPrimaryBrush}"
-                                      ToolTip="Hide apps that are currently allowed through."/>
-                        </Grid>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
 
-                        <ItemsControl ItemsSource="{Binding MutedAppEntriesView}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,0,0,6">
-                                        <Button DockPanel.Dock="Right" Content="{Binding IsMuted, Converter={StaticResource BoolToMuteLabel}}"
-                                                Style="{StaticResource InlineSecondaryButton}" Width="84" Padding="0"
-                                                Command="{Binding DataContext.ToggleMuteAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                CommandParameter="{Binding AppName}"/>
-                                        <TextBlock Text="{Binding AppName}" Style="{StaticResource SettingLabel}"
-                                                   VerticalAlignment="Center"/>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <TextBlock Text="No apps seen yet — notifications will populate this list"
-                                   Style="{StaticResource SettingDesc}" Margin="0,4,0,0"
-                                   Visibility="{Binding MutedAppEntries.Count, Converter={StaticResource ZeroToVisible}}"/>
+                                    <TextBox Grid.Column="0"
+                                             Style="{StaticResource SettingsTextBox}"
+                                             helpers:TextBoxPlaceholderHelper.Placeholder="Filter apps by name..."
+                                             Text="{Binding MutedAppsFilterText, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Filter muted and seen app entries by app name."/>
+
+                                    <CheckBox Grid.Column="1"
+                                              Margin="12,0,0,0"
+                                              VerticalAlignment="Center"
+                                              IsChecked="{Binding ShowOnlyMutedApps}"
+                                              Content="Only muted"
+                                              FontFamily="{StaticResource UIFont}"
+                                              FontSize="12"
+                                              Foreground="{DynamicResource TextPrimaryBrush}"
+                                              ToolTip="Hide apps that are currently allowed through."/>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding MutedAppEntriesView}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,0,0,6">
+                                                <Button DockPanel.Dock="Right" Content="{Binding IsMuted, Converter={StaticResource BoolToMuteLabel}}"
+                                                        Style="{StaticResource InlineSecondaryButton}" Width="84" Padding="0"
+                                                        Command="{Binding DataContext.ToggleMuteAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                        CommandParameter="{Binding AppName}"/>
+                                                <TextBlock Text="{Binding AppName}" Style="{StaticResource SettingLabel}"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,0,8,0"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding MutedAppsEmptyMessage}"
+                                           Style="{StaticResource SettingDesc}" Margin="0,2,0,0"
+                                           Visibility="{Binding MutedAppsEmptyVisibility}"/>
+
+                                <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12,0,12"/>
+
+                                <DockPanel>
+                                    <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
+                                                  IsChecked="{Binding BlockUnknownAppsWhenExclusionsActive}"
+                                                  ToolTip="When enabled and you have at least one muted app or app-scoped mute rule, notifications whose source app cannot be identified (such as some Accessibility fallback toasts) are discarded before display, Session Archive, or narration."/>
+                                    <TextBlock Text="Block Unknown-App Notifications" Style="{StaticResource SettingLabel}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,12,0"
+                                               ToolTip="Fail-closed privacy guard (on by default): prevents unattributed fallback notifications from slipping past per-app mutes or app-scoped mute rules. Has no effect when no app exclusions are set or when WinRT supplies an app name."/>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="HIGHLIGHT DEFAULTS" Style="{StaticResource SectionHeader}"
@@ -3693,32 +3747,83 @@
                                 Padding="14"
                                 Margin="0,4,0,10">
                             <StackPanel>
-                                <!-- Status dot + headline -->
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
-                                            ToolTip="Green = direct Windows notification access is active. Amber = fallback capture mode is active.">
-                                    <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                <!-- Status dot + headline + live mode pill -->
+                                <DockPanel>
+                                    <Border DockPanel.Dock="Right"
+                                            CornerRadius="5"
+                                            Padding="8,2"
+                                            BorderThickness="1"
+                                            VerticalAlignment="Center"
+                                            Margin="8,0,0,0"
+                                            Background="{DynamicResource SurfaceBgBrush}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Success">
-                                                        <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}"/>
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Warning">
-                                                        <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Error">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock Text="{Binding NotificationAccessStatusSummary}"
-                                               FontFamily="{StaticResource UIFont}"
-                                               FontSize="13.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               TextWrapping="Wrap"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding NotificationAccessModeBadgeText}"
+                                                   FontFamily="{StaticResource UIFont}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Success">
+                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Error">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                                ToolTip="Green = direct Windows WinRT access is active. Amber = Accessibility capture is active. Red = capture is stopped (WinRT Only or setup incomplete).">
+                                        <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Success">
+                                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Warning">
+                                                            <Setter Property="Fill" Value="{DynamicResource WarningBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding NotificationAccessStatusTone}" Value="Error">
+                                                            <Setter Property="Fill" Value="{DynamicResource ErrorBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+                                        <TextBlock Text="{Binding NotificationAccessStatusSummary}"
+                                                   FontFamily="{StaticResource UIFont}"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </DockPanel>
 
                                 <!-- Short plain-English explanation -->
                                 <TextBlock Text="{Binding NotificationAccessGuidance}"
@@ -3729,7 +3834,7 @@
                                            Margin="0,8,0,12"/>
 
                                 <!-- Primary actions -->
-                                <WrapPanel>
+                                <WrapPanel Margin="0,0,0,10">
                                     <Button Content="Open Windows Privacy → Notifications"
                                             Style="{StaticResource InlineSecondaryButton}"
                                             Margin="0,0,8,6"
@@ -3740,18 +3845,41 @@
                                             Margin="0,0,8,6"
                                             Command="{Binding RetryNotificationAccessCommand}"
                                             ToolTip="Re-check Windows notification access without restarting Notifications Pro."/>
+                                    <Button Content="Run First-Time Setup..."
+                                            Style="{StaticResource InlineSecondaryButton}"
+                                            Margin="0,0,8,6"
+                                            Command="{Binding OpenFirstTimeSetupCommand}"
+                                            ToolTip="Open the guided 3-step First-Time Setup wizard (your existing themes, layout, and profiles stay preserved)."/>
                                 </WrapPanel>
 
-                                <!-- Collapsible technical details & capture mode override -->
+                                <!-- Promoted Capture Mode selector with live plain-English explanation -->
+                                <StackPanel Margin="0,2,0,4">
+                                    <TextBlock Text="Capture Mode"
+                                               Style="{StaticResource RuleFieldLabel}"
+                                               ToolTip="Choose how Notifications Pro reads Windows notifications: Direct WinRT (official Windows permission), WinRT Only (stops capture if permission is unavailable), Auto (WinRT with Accessibility backup), or Force Accessibility."/>
+                                    <ComboBox Style="{StaticResource SettingsComboBox}"
+                                              ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
+                                              ItemsSource="{Binding AvailableNotificationCaptureModes}"
+                                              SelectedItem="{Binding NotificationCaptureMode}"
+                                              Margin="0,2,0,6"
+                                              ToolTip="Use WinRT Only for strict privacy (never falls back to Accessibility). Use Auto for seamless fallback."/>
+                                    <TextBlock Text="{Binding SelectedCaptureModeDescription}"
+                                               FontFamily="{StaticResource UIFont}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <!-- Collapsible technical details & on-demand diagnostics (collapsed/off by default) -->
                                 <Border BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="0,1,0,0"
-                                        Margin="0,8,0,0"
+                                        Margin="0,10,0,0"
                                         Padding="0,8,0,0">
                                     <StackPanel>
                                         <DockPanel>
                                             <ToggleButton DockPanel.Dock="Right"
                                                           IsChecked="{Binding IsCaptureDetailsExpanded}"
-                                                          ToolTip="Show or hide build info, live capture counters, Capture Mode override, and diagnostics.">
+                                                          ToolTip="Show or hide build info, live capture counters, and on-demand diagnostics. Off by default.">
                                                 <ToggleButton.Style>
                                                     <Style TargetType="ToggleButton" BasedOn="{StaticResource RuleRegexToggle}">
                                                         <Setter Property="Padding" Value="10,4"/>
@@ -3795,21 +3923,11 @@
                                                        TextWrapping="Wrap"
                                                        Margin="0,0,0,10"/>
 
-                                            <TextBlock Text="Capture Mode Override"
-                                                       Style="{StaticResource RuleFieldLabel}"
-                                                       ToolTip="Auto tries direct Windows WinRT capture first and falls back to accessibility. Prefer WinRT still falls back if WinRT fails. Force Accessibility skips WinRT completely."/>
-                                            <ComboBox Style="{StaticResource SettingsComboBox}"
-                                                      ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
-                                                      ItemsSource="{Binding AvailableNotificationCaptureModes}"
-                                                      SelectedItem="{Binding NotificationCaptureMode}"
-                                                      Margin="0,2,0,10"
-                                                      ToolTip="Use Force Accessibility only if live notifications stop appearing even though test notifications work."/>
-
                                             <Button Content="Run Capture Diagnostic"
                                                     Style="{StaticResource InlineSecondaryButton}"
                                                     HorizontalAlignment="Left"
                                                     Command="{Binding RunCaptureDiagnosticCommand}"
-                                                    ToolTip="Copy a concise live capture snapshot to the clipboard and show it on screen."/>
+                                                    ToolTip="Manually copy a concise live capture snapshot to the clipboard and show it on screen. Only runs when clicked."/>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
@@ -3982,11 +4100,71 @@
                                    Text="Tip: If you are unsure what a setting does, hover over its label — the tooltip will appear within a second."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
-                            <TextBlock Text="GRANTING NOTIFICATION ACCESS" Style="{StaticResource SectionHeader}"/>
+                            <TextBlock Text="GETTING STARTED &amp; FIRST-TIME SETUP" Style="{StaticResource SectionHeader}"/>
                         </Border>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                   Text="On a fresh install, Notifications Pro waits for you to pick your capture route and privacy preferences before capturing any notifications. You can re-run the 3-step setup wizard anytime without losing your existing themes, layout, rules, or profiles."/>
+                        <Button Content="Run First-Time Setup..."
+                                Style="{StaticResource InlineSecondaryButton}"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,12"
+                                Command="{Binding OpenFirstTimeSetupCommand}"
+                                ToolTip="Opens the guided 3-step First-Time Setup window."/>
+
+                        <Border Style="{StaticResource SectionHeaderPanel}">
+                            <TextBlock Text="CAPTURE MODES: WINRT VS ACCESSIBILITY" Style="{StaticResource SectionHeader}"/>
+                        </Border>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,6"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                   Text="Notifications Pro supports two Windows capture technologies. You can choose how they are used in Settings → System → Capture Mode:"/>
+                        <Grid Margin="12,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Direct Windows Notification Access (WinRT) — "/>
+                                <Run Text="uses the official Windows notification listener permission (userNotificationListener). Windows asks your consent first, supplies authoritative app names directly, and supports reliable native toast suppression. Requires the installed MSIX package."/>
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="12,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Accessibility Capture (UI Automation backup) — "/>
+                                <Run Text="reads visible Windows toast pop-ups on screen using Windows UI Automation. Works without Windows Notification Access or in unpackaged builds, but must infer app names from toast text and cannot reliably prevent native pop-ups from flashing."/>
+                            </TextBlock>
+                        </Grid>
+
+                        <Grid Margin="0,4,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="WinRT Only" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="Strictest privacy (fresh-install default in Setup). Uses official Windows Notification Access exclusively; stops capture completely if permission is denied, revoked, or unavailable and never starts Accessibility hooks." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Auto" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="Tries Direct WinRT capture first and automatically falls back to Accessibility capture if Windows Notification Access is unavailable." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Prefer WinRT" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="Same as Auto — prefers direct WinRT capture while still falling back to Accessibility if WinRT fails." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Force Accessibility" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,6" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Skips WinRT completely and reads visible Windows toast pop-ups via Accessibility." Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                        </Grid>
+
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                   Text="On first run, Notifications Pro requests notification access from Windows. If it was denied or not granted:"/>
+                                   Text="To enable Direct Windows Notification Access (WinRT):"/>
                         <Grid Margin="12,0,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -3994,9 +4172,8 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="1. " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Open Windows Settings → Privacy → Notifications (or search 'notification access')."/>
+                                       Text="Open Windows Settings → Privacy &amp; security → Notifications (or click 'Open Windows Privacy → Notifications' in Settings → System or the tray menu)."/>
                         </Grid>
-
                         <Grid Margin="12,0,0,4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
@@ -4004,11 +4181,51 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="2. " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Find the Notification Access section and enable access for Notifications Pro."/>
+                                       Text="Enable notification access for Notifications Pro, then click 'Retry Access Check' in Settings → System or the tray menu."/>
                         </Grid>
                         <TextBlock TextWrapping="Wrap" Margin="0,4,0,12"
                                    Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
-                                   Text="The tray menu's Notification Access submenu also provides 'Open Privacy → Notifications...', 'Open Windows Do Not Disturb...', and 'Retry Access Check'. Even without WinRT access, an accessibility fallback captures notifications automatically."/>
+                                   Text="Diagnostics stay collapsed and off by default under Settings → System → Capture Details &amp; Diagnostics. Run Capture Diagnostic only runs when you explicitly click it."/>
+
+                        <Border Style="{StaticResource SectionHeaderPanel}">
+                            <TextBlock Text="APP EXCLUSIONS, MUTING &amp; UNKNOWN-APP SAFETY" Style="{StaticResource SectionHeader}"/>
+                        </Border>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                   Text="Settings → Filtering → Per-App Muting lets you exclude sensitive apps before or after they send a notification:"/>
+                        <Grid Margin="12,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Pre-mute sensitive apps — "/>
+                                <Run Text="type an app name (e.g. Signal, 1Password, Proton Mail) and click Add Muted App so it is excluded before its first notification ever arrives."/>
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="12,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Discarded before every pipeline — "/>
+                                <Run Text="muted apps and mute rules are discarded immediately before the overlay queue, overflow counter, Session Archive, sounds, and spoken narration. Excluded apps' native Windows notifications are never removed, even when Suppress Toast Popups is on."/>
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="12,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12">
+                                <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Block Unknown-App Notifications (on by default) — "/>
+                                <Run Text="if you have any muted apps or app-scoped mute rules configured and a fallback toast arrives without an identifiable app name, Notifications Pro discards it safely instead of letting a muted app slip through. Has no effect when no exclusions are set or when WinRT provides the app name."/>
+                            </TextBlock>
+                        </Grid>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="OVERLAY INTERACTION" Style="{StaticResource SectionHeader}"/>
@@ -4147,7 +4364,7 @@
                                    Text="Settings → Appearance → Background Image can place a local image inside each stacked notification card. The normal background colour stays underneath as the fallback base, while the image gets its own opacity, hue, brightness, fit, and coverage controls."/>
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,4"
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                   Text="Use Settings → Apps if only certain apps should get a different card background, and use Settings → Layout → Fullscreen Backdrop if you want a local image behind the fullscreen monitoring mode."/>
+                                   Text="Use Settings → Apps if only certain apps should get a different card background, and use Settings → Overlay → Fullscreen Backdrop if you want a local image behind the fullscreen monitoring mode."/>
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,12"
                                    Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                    Text="Images are copied into Notifications Pro's local backgrounds folder and stored as managed relative references in settings export/import and profiles. Single-line banner mode stays solid-colour for readability. Images affect appearance only and never include or persist notification text."/>
@@ -4279,52 +4496,76 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Grid.Column="0" Text="No notifications captured" FontWeight="SemiBold"
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Capture says 'Stopped (WinRT Only)'" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="0" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Verify permission, then use tray Notification Access → Retry Access Check. If test notifications work but live ones do not, open Settings → System → Notification Access → Show Details and switch Capture Mode Override to Force Accessibility."/>
-                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Can't drag the overlay" FontWeight="SemiBold"
+                                       Text="This is intentional when WinRT Only mode is active without Windows Notification Access (Accessibility fallback is disabled). Open Settings → System → Open Windows Privacy → Notifications, enable Notifications Pro, and click Retry Access Check — or switch Capture Mode to Auto."/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="App missing from Windows Notification Access list" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Click-through is on. Disable from the tray menu or Settings → Layout."/>
-                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Windows toasts stop appearing" FontWeight="SemiBold"
+                                       Text="Direct WinRT access requires the installed MSIX package (not unpackaged dotnet run). Click Retry Access Check in Settings → System or the tray menu to prompt Windows registration, then re-open Windows Privacy → Notifications."/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="No notifications captured" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Ensure 'Suppress Toast Popups' is off in Settings → System."/>
-                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Overlay disappears off-screen" FontWeight="SemiBold"
+                                       Text="Check Settings → System → Notification Access (ensure setup is finished and not paused). Click Retry Access Check. If test notifications work but live ones do not, switch Capture Mode in Settings → System to Auto or Force Accessibility."/>
+                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Unknown/system toasts not showing in Accessibility mode" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="3" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Use Settings → Layout → Quick Position presets to move it back."/>
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Sounds all sound the same" FontWeight="SemiBold"
+                                       Text="When you have muted apps or app-scoped mute rules set, Filtering → Block Unknown-App Notifications (on by default) drops fallback toasts without an identifiable app name. Grant Direct WinRT access so Windows supplies exact app names, or turn that toggle off if you prefer allowing unknown-app fallback toasts."/>
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Muted app still appears in Windows Action Center" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Windows 11 unified many system sound events. Use a custom WAV file from Settings → Sounds → Browse for distinct audio."/>
-                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Hotkeys don't work" FontWeight="SemiBold"
+                                       Text="This is intentional: excluding an app in Notifications Pro leaves its native Windows notification untouched so you do not lose it silently, even when Suppress Toast Popups is enabled."/>
+                            <TextBlock Grid.Row="5" Grid.Column="0" Text="Can't drag the overlay" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="5" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Check the hotkey format (e.g. Ctrl+Alt+N) and ensure 'Enable Global Hotkeys' is on in Settings → Accessibility."/>
-                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Notifications are not read aloud" FontWeight="SemiBold"
+                                       Text="Click-through is on. Disable from the tray menu or Settings → Behavior."/>
+                            <TextBlock Grid.Row="6" Grid.Column="0" Text="Windows toasts stop appearing" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="6" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Turn on Settings → Accessibility → Read Notifications Aloud, then use Preview Voice. If you still hear nothing, check your Windows output device, ensure notifications are not paused, confirm the app is still checked in Settings → Apps → Read aloud, and verify that Filtering → Only speak matching rules is off unless you already have a matching Read Aloud rule."/>
-                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Voice Access says 'Notification'" FontWeight="SemiBold"
+                                       Text="Ensure 'Suppress Toast Popups' is off in Settings → System."/>
+                            <TextBlock Grid.Row="7" Grid.Column="0" Text="Overlay disappears off-screen" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="7" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Set Settings → Accessibility → Microsoft Voice Access to Body Only or Title + Body + Timestamp if you want Voice Access to reference notification content instead of a generic card label."/>
-                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Overlay too large on screen" FontWeight="SemiBold"
+                                       Text="Use Settings → Layout → Quick Position presets to move it back."/>
+                            <TextBlock Grid.Row="8" Grid.Column="0" Text="Sounds all sound the same" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="8" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                       Text="Use Settings → Layout to reduce width or max height. Height presets match common display resolutions."/>
+                                       Text="Windows 11 unified many system sound events. Use a custom WAV file from Settings → Sounds → Browse for distinct audio."/>
+                            <TextBlock Grid.Row="9" Grid.Column="0" Text="Hotkeys don't work" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="9" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="Check the hotkey format (e.g. Ctrl+Alt+N) and ensure 'Enable Global Hotkeys' is on in Settings → Accessibility."/>
+                            <TextBlock Grid.Row="10" Grid.Column="0" Text="Notifications are not read aloud" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="10" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="Turn on Settings → Accessibility → Read Notifications Aloud, then use Preview Voice. If you still hear nothing, check your Windows output device, ensure notifications are not paused, confirm the app is still checked in Settings → Apps → Read aloud, and verify that Filtering → Only speak matching rules is off unless you already have a matching Read Aloud rule."/>
+                            <TextBlock Grid.Row="11" Grid.Column="0" Text="Voice Access says 'Notification'" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="11" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="Set Settings → Accessibility → Microsoft Voice Access to Body Only or Title + Body + Timestamp if you want Voice Access to reference notification content instead of a generic card label."/>
+                            <TextBlock Grid.Row="12" Grid.Column="0" Text="Overlay too large on screen" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="12" Grid.Column="1" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="Use Settings → Overlay to reduce width or max height, or right-click the overlay and choose Resize Overlay. Height presets match common display resolutions."/>
                         </Grid>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -4370,7 +4611,7 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="CLI arguments" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8"/>
-                            <TextBlock Grid.Row="6" Grid.Column="1" Text="--pause, --resume, --theme &lt;name&gt;, --send-test, --hide, --show, --show-settings (forwarded to the running instance)"
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="--pause, --resume, --theme &lt;name&gt;, --send-test, --hide, --show, --show-settings, --first-run-setup (forwarded to the running instance)"
                                        Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                         </Grid>
 
@@ -4401,7 +4642,7 @@
                             <TextBlock Grid.Row="2" Grid.Column="0" Text="Behavior" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="Timing, animations, deduplication, quiet hours, burst protection, always-on-top and click-through" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="3" Grid.Column="0" Text="Filtering" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Per-app muting, highlight rules, keyword muting and narration targeting" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="Pre-mute apps by name, per-app muting, unknown-app exclusion protection, highlight rules, keyword muting and narration targeting" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Apps" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="1" Text="Per-app sound, icon, read-aloud and card-background overrides" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Layout" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
@@ -4415,7 +4656,7 @@
                             <TextBlock Grid.Row="9" Grid.Column="0" Text="Settings Window" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="9" Grid.Column="1" Text="Settings display mode, quick tips, compact mode, theme, colours and corners" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="10" Grid.Column="0" Text="System" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="10" Grid.Column="1" Text="Notification access and diagnostics, toast suppression, Session Archive and startup" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+                            <TextBlock Grid.Row="10" Grid.Column="1" Text="Notification access, Capture Mode (WinRT Only / Auto / Force Accessibility), First-Time Setup, on-demand diagnostics, toast suppression, Session Archive and startup" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="11" Grid.Column="0" Text="Profiles" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="11" Grid.Column="1" Text="Full-settings profile save/load and JSON import/export" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="12" Grid.Column="0" Text="Help" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,8,8" TextWrapping="Wrap"/>
@@ -4480,6 +4721,26 @@
                             <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                        Text="If spoken notifications are enabled, the text is heard through your chosen audio output and may be audible to people nearby. The audio is generated from RAM-only notification text and is never saved to disk."/>
+                        </Grid>
+
+                        <Grid Margin="12,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="In WinRT Only mode, capture stops completely if Windows Notification Access is denied or unavailable — no Windows Accessibility hooks are registered."/>
+                        </Grid>
+
+                        <Grid Margin="12,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="• " Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,4,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
+                                       Text="Muted apps, mute rules, and blocked unknown-app fallback toasts are discarded before entering the overlay queue, overflow counter, Session Archive, sounds, or spoken narration."/>
                         </Grid>
 
                         <Grid Margin="12,0,0,12">

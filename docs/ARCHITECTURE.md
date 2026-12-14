@@ -54,11 +54,12 @@ This tab ownership matters architecturally because future doc updates need to fo
 
 `NotificationListener` is a configurable WinRT-first capture pipeline:
 
-- Primary path: `Windows.UI.Notifications.Management.UserNotificationListener`
-- Capture policy: `Auto`, `Prefer WinRT`, or `Force Accessibility`
+- Primary path: `Windows.UI.Notifications.Management.UserNotificationListener` (declared via `<uap3:Capability Name="userNotificationListener" />` in `Package.appxmanifest`)
+- Capture policy: `Auto`, `Prefer WinRT`, `WinRT Only` (stops capture cleanly with zero Accessibility hooks when Windows Notification Access is denied, revoked, or unavailable), or `Force Accessibility`
+- First-Time Setup gate: fresh installs (`!HasCompletedFirstRunSetup`) pause capture in `Setup` state (`PauseForFirstRunSetup`) until the user completes `WelcomeSetupWindow` and explicitly selects their capture route
 - Reliability layer: guarded polling plus seen-ID seeding/trimming to avoid duplicate replay or unbounded growth
-- Recovery tools: manual retry, access diagnostics, and current status surfaced in the System tab and tray UI
-- Optional suppression: captured WinRT notifications use fast single-item `GetNotification(id)` + immediate `RemoveNotification(id)` on the callback thread when `Suppress Toast Popups` is enabled; Accessibility capture also performs best-effort dismissal after reading
+- Recovery tools: manual retry, promoted Capture Mode selector + plain-English mode explanation in `Settings → System`, collapsed-by-default on-demand `Capture Details & Diagnostics`, and re-runnable First-Time Setup
+- Optional suppression: captured WinRT notifications use fast single-item `GetNotification(id)` + immediate `RemoveNotification(id)` on the callback thread when `Suppress Toast Popups` is enabled (and Accessibility capture performs best-effort dismissal after reading), but **excluded/muted notifications are checked via `QueueManager.ShouldExcludeNotification` first and never removed from Windows**
 
 Accessibility capture is no longer just a passive fallback for odd unpackaged runs. It is a supported operator-selected mode that can be used explicitly when WinRT delivery stalls or reports false-positive access states.
 
@@ -68,7 +69,7 @@ Accessibility capture is no longer just a passive fallback for odd unpackaged ru
 
 - Retains only currently visible notifications in the main overlay queue
 - Stores overflow as a count only (`+N not shown`)
-- Applies pre-enqueue control flow for pause/focus state and quiet hours (with opt-in `BreakThroughDnd` highlight rule breakthrough), per-app mute, rule-based mute/highlight/narration matching (word-bounded/wildcard app filters), deduplication, and burst limiting
+- Applies pre-enqueue control flow for pause/focus state and quiet hours (with opt-in `BreakThroughDnd` highlight rule breakthrough), unified exclusion checking (`ShouldExcludeNotification`: per-app mute, exact/prefix muted-app title fallback, default-ON `BlockUnknownAppsWhenExclusionsActive` when per-app exclusions exist, and rule-based/legacy mute matching), highlight/narration matching (word-bounded/wildcard app filters), deduplication, and burst limiting
 - Supports persistent notifications, manual durations, and auto-duration based on content length
 
 The main overlay is rendered by `OverlayWindow` and `OverlayViewModel`, which handle:

@@ -72,13 +72,14 @@ This file is the quick orientation guide for AI agents and maintainers working i
                                 — Filtering/rule-editor and card/fullscreen background helpers.
   `SettingsViewModel.SettingsAuditPolish.cs`
                                 — Settings IA cleanup helpers such as app filtering/search views and capture diagnostics.
-  `KeywordHighlightEntry.cs`, `MuteKeywordEntry.cs`, `NarrationRuleEntry.cs`, `FontOption.cs`, `BaseViewModel.cs`, `RelayCommand.cs`
-                                — Collapsible rule-card item models, font display option model, and MVVM primitives.
+  `KeywordHighlightEntry.cs`, `MuteKeywordEntry.cs`, `NarrationRuleEntry.cs`, `FontOption.cs`, `WelcomeSetupViewModel.cs`, `BaseViewModel.cs`, `RelayCommand.cs`
+                                — Collapsible rule-card item models, font display option model, First-Time Setup view model, and MVVM primitives.
 
 `Views/`
   WPF windows and templates.
   `OverlayWindow.xaml(.cs)`     — Notification rendering surface, DPI-aware monitor/fullscreen/hover bounds, card animations, hit-testing, and overlay interaction.
-  `SettingsWindow.xaml(.cs)`    — Thirteen-tab settings UI (Appearance card/banner styling; Overlay idle/size/backdrop; Behavior interaction; Layout position) with `Alt+key` mnemonics, dynamic DWM title-bar theming, collapsible rule cards, placeholders, tooltips, and window/popup behavior.
+  `SettingsWindow.xaml(.cs)`    — Thirteen-tab settings UI (Appearance card/banner styling; Overlay idle/size/backdrop; Behavior interaction; Layout position; Filtering pre-muting & unknown-app protection; System Capture Mode & collapsed diagnostics; expanded Help tab) with `Alt+key` mnemonics, dynamic DWM title-bar theming, collapsible rule cards, placeholders, tooltips, and window/popup behavior.
+  `WelcomeSetupWindow.xaml(.cs)` — Three-step First-Time Setup wizard (welcome & privacy promise, WinRT vs Accessibility mode selection + on-demand access check, pre-muting & opt-in preferences) re-runnable anytime from Settings or tray.
 
   `Helpers/`
   Focused normalization, DPI, matching, and formatting helpers used across settings, rendering, and tests.
@@ -134,6 +135,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
 - `AppSettingsAssetPathHelperTests.cs` — Portable managed asset reference normalization and confinement coverage.
 - `IconServiceTests.cs` — Built-in and managed custom icon resolution + path-traversal rejection coverage.
 - `NotificationListenerTests.cs` — Capture-path parsing and browser-toast split behavior coverage.
+- `Issue36PrivacyAndSetupTests.cs` — Regression coverage for `Package.appxmanifest` `userNotificationListener` capability, `WinRT Only` no-fallback stopped state, 2-part Accessibility attribution, unknown-app exclusion guard, pre-muting, First-Time Setup view model, and settings/profile/import round-trips.
 - `NotificationOneLineContentConverterTests.cs` — One-line banner segment shaping coverage.
 - `AnimationHelperTests.cs` — Animation style, easing, and highlight helper normalization coverage.
 - `SnapHelperTests.cs` / `EdgeAnchorHelperTests.cs` — Monitor edge-snapping and anchor retention coverage.

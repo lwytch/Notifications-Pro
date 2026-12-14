@@ -122,7 +122,27 @@ public partial class SettingsViewModel
     private void RefreshMutedAppFilters()
     {
         _mutedAppEntriesView?.Refresh();
+        OnPropertyChanged(nameof(HasVisibleMutedAppEntries));
+        OnPropertyChanged(nameof(MutedAppsEmptyVisibility));
+        OnPropertyChanged(nameof(MutedAppsEmptyMessage));
     }
+
+    public bool HasVisibleMutedAppEntries
+    {
+        get
+        {
+            if (_mutedAppEntriesView == null)
+                return MutedAppEntries.Count > 0;
+
+            return _mutedAppEntriesView.Cast<object>().Any();
+        }
+    }
+
+    public Visibility MutedAppsEmptyVisibility => HasVisibleMutedAppEntries ? Visibility.Collapsed : Visibility.Visible;
+
+    public string MutedAppsEmptyMessage => MutedAppEntries.Count == 0
+        ? "No apps seen or muted yet — add an app above or wait for notifications"
+        : "No apps match your current filter";
 
     private void ClearPerAppOverrides(object? parameter)
     {

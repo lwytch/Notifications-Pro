@@ -65,6 +65,7 @@ public partial class App : Application
     private System.ComponentModel.PropertyChangedEventHandler? _highContrastHandler;
     private bool _suppressSettingsWindowAutoRefresh;
     private bool _pendingSettingsWindowBulkRefresh;
+    private WelcomeSetupWindow? _welcomeSetupWindow;
 
     // Unpackaged desktop apps need an explicit AppUserModelID so the OS can
     // identify them in Privacy > Notifications and grant listener access.
@@ -189,6 +190,9 @@ public partial class App : Application
         _settingsViewModel.ConfigureRefreshSettingsWindow(RefreshSettingsWindowAfterBulkApply);
         _settingsViewModel.ConfigureSettingsWindowBulkApplyState(SetSettingsWindowBulkApplyState);
         _settingsViewModel.ConfigureToggleOverlayResizeMode(ToggleResizeModeFromUi);
+        _settingsViewModel.ConfigureOpenFirstTimeSetup(() =>
+            ShowFirstTimeSetup(isRerun: _settingsManager?.Settings.HasCompletedFirstRunSetup == true));
+        _settingsViewModel.ConfigureOpenSettingsTab(ShowSettingsOnTab);
         UpdateSettingsDiagnostics();
 
         // Play notification sounds
@@ -236,23 +240,19 @@ public partial class App : Application
         _themeScheduleTimer.Start();
         OnThemeScheduleTimerTick(null, EventArgs.Empty);
 
-        // Show first-run balloon tip only when there was no existing settings file.
-        if (!_settingsManager.HadExistingSettingsFile)
+        // On a brand-new install, defer all notification capture until the user explicitly
+        // chooses their capture route and completes First-Time Setup (nothing fires unless enabled).
+        if (!_settingsManager.Settings.HasCompletedFirstRunSetup)
         {
-            if (_trayIcon != null)
-            {
-                _trayIcon.ShowBalloonTip(
-                    5000,
-                    "Notifications Pro",
-                    "Notifications Pro is running in the tray. Right-click for settings, quick theme switching, and focus mode.",
-                    WinForms.ToolTipIcon.Info);
-            }
+            _notificationListener.PauseForFirstRunSetup();
+            ShowFirstTimeSetup(isRerun: false);
+        }
+        else
+        {
+            await _notificationListener.InitializeAsync();
         }
 
-        // Initialize notification listener — will prompt for permission on first run
-        await _notificationListener.InitializeAsync();
-
-        // Process CLI arguments after full initialization
+        // Process CLI arguments after startup initialization
         ProcessCliArguments(e.Args);
     }
 
@@ -286,6 +286,9 @@ public partial class App : Application
                     break;
                 case "--show-settings":
                     ShowSettings();
+                    break;
+                case "--first-run-setup":
+                    ShowFirstTimeSetup(isRerun: _settingsManager?.Settings.HasCompletedFirstRunSetup == true);
                     break;
             }
         }
@@ -530,6 +533,10 @@ public partial class App : Application
                 // Status message already surfaces failures safely.
             }
         });
+        var runFirstTimeSetupItem = new WinForms.ToolStripMenuItem(
+            "Run First-Time Setup...",
+            null,
+            (_, _) => ShowFirstTimeSetup(isRerun: _settingsManager?.Settings.HasCompletedFirstRunSetup == true));
         var openSystemSettingsItem = new WinForms.ToolStripMenuItem("Open System Settings...", null, (_, _) => ShowSettingsOnTab("System"));
 
         var notificationAccessMenu = new WinForms.ToolStripMenuItem("Notification Access");
@@ -539,6 +546,7 @@ public partial class App : Application
         notificationAccessMenu.DropDownItems.Add(openWindowsDndItem);
         notificationAccessMenu.DropDownItems.Add(retryAccessItem);
         notificationAccessMenu.DropDownItems.Add(new WinForms.ToolStripSeparator());
+        notificationAccessMenu.DropDownItems.Add(runFirstTimeSetupItem);
         notificationAccessMenu.DropDownItems.Add(openSystemSettingsItem);
 
         contextMenu.Items.Add(_statusItem);
@@ -820,6 +828,9 @@ public partial class App : Application
         _settingsViewModel.ConfigureRefreshSettingsWindow(RefreshSettingsWindowAfterBulkApply);
         _settingsViewModel.ConfigureSettingsWindowBulkApplyState(SetSettingsWindowBulkApplyState);
         _settingsViewModel.ConfigureToggleOverlayResizeMode(ToggleResizeModeFromUi);
+        _settingsViewModel.ConfigureOpenFirstTimeSetup(() =>
+            ShowFirstTimeSetup(isRerun: _settingsManager?.Settings.HasCompletedFirstRunSetup == true));
+        _settingsViewModel.ConfigureOpenSettingsTab(ShowSettingsOnTab);
         UpdateSettingsDiagnostics();
         _settingsWindow = new SettingsWindow(_settingsViewModel, _settingsManager);
         _settingsWindow.Closed += OnSettingsWindowClosed;
@@ -1072,7 +1083,9 @@ public partial class App : Application
                 _statusItem.Text = mode switch
                 {
                     "WinRT" => "● Capture: Direct WinRT",
-                    "Accessibility" => "◐ Capture: Accessibility Fallback",
+                    "Accessibility" => "◐ Capture: Accessibility",
+                    "Stopped" => "○ Capture: Stopped (WinRT Only)",
+                    "Setup" => "○ Capture: Setup Required",
                     _ => "… Capture: Checking Access"
                 };
             }
@@ -1101,7 +1114,14 @@ public partial class App : Application
                 var pausedSuffix = isPaused ? " | Paused" : string.Empty;
                 var clickThroughSuffix = _settingsManager?.Settings.ClickThrough == true
                     ? " | Click-through" : string.Empty;
-                var tooltip = $"Notifications Pro — Listening via {mode}{pausedSuffix}{clickThroughSuffix}\n{_notificationListener.StatusMessage}";
+                var modeHeadline = mode switch
+                {
+                    "Stopped" => "Capture stopped (WinRT Only)",
+                    "Setup" => "Setup incomplete — open First-Time Setup",
+                    "Initializing" => "Checking Windows notification access",
+                    _ => $"Listening via {mode}"
+                };
+                var tooltip = $"Notifications Pro — {modeHeadline}{pausedSuffix}{clickThroughSuffix}\n{_notificationListener.StatusMessage}";
                 if (tooltip.Length > 127) tooltip = tooltip[..127];
                 _trayIcon.Text = tooltip;
             }
@@ -1143,6 +1163,124 @@ public partial class App : Application
             Process.Start(new ProcessStartInfo("ms-settings:privacy-notifications") { UseShellExecute = true });
         }
         catch { }
+    }
+
+    private void ShowFirstTimeSetup(bool isRerun)
+    {
+        if (_settingsManager == null || _queueManager == null)
+            return;
+
+        if (_welcomeSetupWindow != null)
+        {
+            if (_welcomeSetupWindow.WindowState == WindowState.Minimized)
+                _welcomeSetupWindow.WindowState = WindowState.Normal;
+            _welcomeSetupWindow.Activate();
+            return;
+        }
+
+        _settingsViewModel?.FlushPendingSaveIfNeeded();
+
+        var vm = new WelcomeSetupViewModel(
+            _settingsManager,
+            _queueManager,
+            isRerun: isRerun,
+            requestAccessAsync: CheckWinRtAccessForSetupAsync,
+            openWindowsPrivacySettings: OpenNotificationSettings);
+
+        var window = new WelcomeSetupWindow(vm);
+        _welcomeSetupWindow = window;
+        window.Closed += async (_, _) =>
+        {
+            _welcomeSetupWindow = null;
+
+            if (vm.Completed)
+            {
+                SyncStartupTaskState();
+                _settingsViewModel?.ReloadFromCurrentSettings();
+                _settingsViewModel?.RefreshMutedAppEntries();
+                if (_notificationListener != null)
+                {
+                    try
+                    {
+                        await _notificationListener.RetryAccessAsync();
+                    }
+                    catch
+                    {
+                        // Status is surfaced cleanly via NotificationListener.StatusChanged.
+                    }
+                }
+                ShowPostSetupConfirmationCard();
+            }
+            else if (!isRerun && _settingsManager?.Settings.HasCompletedFirstRunSetup != true)
+            {
+                _notificationListener?.PauseForFirstRunSetup();
+            }
+        };
+
+        window.Show();
+        window.Activate();
+    }
+
+    private static async Task<(bool Granted, string StatusText, string Tone)> CheckWinRtAccessForSetupAsync()
+    {
+        try
+        {
+            var status = await global::Windows.UI.Notifications.Management.UserNotificationListener.Current.RequestAccessAsync();
+            return status switch
+            {
+                global::Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Allowed => (
+                    true,
+                    "Windows Notification Access is Allowed — Direct WinRT capture is ready.",
+                    "Success"),
+                global::Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Denied => (
+                    false,
+                    "Windows Notification Access is Denied. Click 'Open Windows Privacy → Notifications' to allow Notifications Pro, or choose Auto / Accessibility below.",
+                    "Error"),
+                _ => (
+                    false,
+                    $"Windows returned '{status}'. If Notifications Pro is installed as MSIX, toggle it on in Windows Privacy → Notifications and re-check.",
+                    "Warning")
+            };
+        }
+        catch (Exception ex)
+        {
+            var hint = PackageIdentityHelper.HasPackageIdentity()
+                ? "Open Windows Privacy → Notifications to review permissions."
+                : "Direct WinRT access requires the installed MSIX package.";
+            return (false, $"WinRT check unavailable ({ex.GetType().Name}). {hint}", "Warning");
+        }
+    }
+
+    private void ShowPostSetupConfirmationCard()
+    {
+        if (_queueManager == null || _notificationListener == null)
+            return;
+
+        if (_settingsManager?.Settings.OverlayVisible == true)
+            ShowOverlay();
+
+        var mode = _notificationListener.ListenerMode;
+        if (string.Equals(mode, "WinRT", StringComparison.OrdinalIgnoreCase))
+        {
+            _queueManager.AddPreviewNotification(
+                "Notifications Pro",
+                "Setup Complete — Direct WinRT Active",
+                "Real Windows notifications will appear here. Drag to move, left-click to dismiss, or right-click for quick actions.");
+        }
+        else if (string.Equals(mode, "Accessibility", StringComparison.OrdinalIgnoreCase))
+        {
+            _queueManager.AddPreviewNotification(
+                "Notifications Pro",
+                "Setup Complete — Accessibility Mode Active",
+                "Capturing visible Windows pop-ups via Accessibility. Drag to move, left-click to dismiss, or right-click the tray icon for Settings.");
+        }
+        else
+        {
+            _queueManager.AddPreviewNotification(
+                "Notifications Pro",
+                "Capture Paused — WinRT Only Mode",
+                "Setup saved, but capture is intentionally stopped until Windows Notification Access is granted (Accessibility fallback is disabled). Open Settings → System or right-click the tray icon to allow access, then click Retry Access Check.");
+        }
     }
 
     private void OpenWindowsNotificationsSettings()
@@ -1437,9 +1575,7 @@ public partial class App : Application
         var versionStr = GetCurrentVersionString();
         var packageIdentity = GetCurrentPackageIdentity();
         var installPath = GetCurrentInstallPath();
-        var listenerMode = _notificationListener != null
-            ? (_notificationListener.IsAccessGranted ? "WinRT" : "Accessibility")
-            : "Unknown";
+        var listenerMode = _notificationListener?.ListenerMode ?? "Unknown";
         var listenerStatus = _notificationListener?.StatusMessage ?? "No listener status available";
 
         System.Windows.MessageBox.Show(

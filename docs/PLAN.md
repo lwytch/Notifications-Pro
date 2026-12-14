@@ -2,11 +2,11 @@
 
 ## Active Handoff
 
-- **Current Version:** `1.1.10.39` — signed MSIX verified and installed in place (`IsDevelopmentMode = False`, Windows package status `Ok`), running with bundled .NET 10.0.15, and prepared for public GitHub release.
-- **Active Focus:** Release `v1.1.10.39` is ready for maintainer push and GitHub Release upload (`AppPackages\NotificationsPro.msix`, `NotificationsPro.cer`, `SHA256SUMS.txt`, and `RELEASE_NOTES.md`). Overlay controls, independent entry/exit effects, .NET 10/dependency migration, cumulative release notes, certificate upgrade guidance, synthetic screenshots and security/payload checks are complete, and all 342 tests pass.
+- **Current Version:** `1.1.10.39` (publicly released) — local working tree now includes verified **Issue #36 privacy, capture-mode, First-Time Setup, UI polish, and Help upgrades** awaiting local MSIX manual testing before cutting `v1.1.10.40`.
+- **Active Focus:** Implemented `uap3:Capability userNotificationListener` (`TASK-2713`), `WinRT Only` zero-fallback capture mode with explicit `Stopped`/`Setup` states (`TASK-2714`), safe 3-layer per-app mute/pre-muting/unknown-app blocking + native-toast preservation (`TASK-2715`), 3-step `WelcomeSetupWindow` First-Time Setup (re-runnable from System/Help/Tray/`--first-run-setup`), System/Filtering UI polish, and major Help tab upgrades. All **356** tests pass; ready for maintainer local MSIX packaging & manual Windows verification.
 - **Local Tooling:** .NET 10 SDK 10.0.404 is installed per-user under `%LOCALAPPDATA%\Microsoft\dotnet`; prepend that folder to the process PATH for verification/packaging. Older system runtimes and SDKs are retained.
-- **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1 -CheckReleaseNotes`
-- **Release Gate:** Ready for maintainer `git push` and manual GitHub Release upload for `v1.1.10.39` (never `git push` automatically unless explicitly asked).
+- **Verification Gate:** `dotnet build src/NotificationsPro/NotificationsPro.csproj`, `dotnet test tests/NotificationsPro.Tests/NotificationsPro.Tests.csproj`, `powershell -ExecutionPolicy Bypass -File scripts\check-repo-sync.ps1`
+- **Release Gate:** Do not `git push` or cut `v1.1.10.40` until Liam completes local MSIX verification (including Windows Notification Privacy list registration, `WinRT Only` stopped state, First-Time Setup re-run, and Accessibility mute exclusions) and approves release.
 
 ## Milestones
 
@@ -534,6 +534,7 @@ Post-redesign process guardrails:
 - [ ] Manual review: toggle/style/hide the waiting card, receive/dismiss test notifications, enter/exit resize mode, compare stacked/banner styles and wrapping, use compact settings, and confirm restart/profile/import/undo/reset behaviour before public publication.
 
 ## Current Focus
+- [x] Issue #36 privacy & First-Time Setup (`TASK-2713` / `TASK-2714` / `TASK-2715`): declared `uap3:Capability userNotificationListener` in `Package.appxmanifest`, added `WinRT Only` mode with explicit `Stopped`/`Setup` states and zero Accessibility fallback, added 3-layer per-app mute hardening + pre-muting + default-ON `BlockUnknownAppsWhenExclusionsActive` + native-toast preservation for excluded apps, built 3-step `WelcomeSetupWindow` (deferred capture until user picks a route, First-Run Overlay Confirmation Card, re-runnable from System/Help/Tray/`--first-run-setup`, one-time upgrade notice for existing users), polished System/Filtering UI, upgraded Help tab, and added 14 automated regression tests (356/356 passing).
 - [x] Runtime/dependency and security verification: .NET 10 LTS SDK 10.0.404/runtime 10.0.15, current compatible stable test packages, explicit-source NuGet advisory checks, source/history secret scans, corrected certificate trust, and synthetic current-settings screenshots are verified for v1.1.10.39.
 - [x] Separate entry/exit animations: keep Match Entry as the default; add independent outgoing style, direction, duration and easing, preserve them in settings/profiles/export/import, synchronize queue removal timing, and verify actual card expiry.
 - [x] Supported runtime and outbound animation: migrate app/tests and local packaging to current .NET 10 LTS tooling, review/update dependencies, diagnose and repair outgoing animation style/direction, add focused regression coverage, and complete this before packaging/install. Older system runtimes remain installed for other apps.
