@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [v1.1.10.40] - 2026-12-14
+
+Local review candidate built and installed in place for Windows verification (not yet published publicly). Addresses GitHub Issue #36 privacy, permission, and capture-mode feedback alongside First-Time Setup, UI polish, and Help upgrades.
 
 ### Added
 - **MSIX `userNotificationListener` capability (`Package.appxmanifest`):** Declared `uap3:Capability Name="userNotificationListener"` alongside `runFullTrust` so packaged MSIX installs register properly with Windows **Privacy & security → Notifications**.

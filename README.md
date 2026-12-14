@@ -517,6 +517,16 @@ While extensively tested, this software hooks into Windows UI Automation and not
 <details>
 <summary><strong>Release Notes</strong></summary>
 
+### Release v1.1.10.40
+
+Local review candidate prepared on 14 December 2026 for Windows verification (not yet published publicly). All 356 automated tests pass on .NET 10 LTS.
+
+- **MSIX `userNotificationListener` capability:** declared `<uap3:Capability Name="userNotificationListener" />` alongside `runFullTrust` in `Package.appxmanifest` so packaged installs register cleanly in **Windows Settings → Privacy & security → Notifications**.
+- **`WinRT Only` capture mode:** added `WinRT Only` under `Settings → System → Capture Mode`. When Windows Notification Access is denied, revoked mid-session, or unavailable, capture stops completely (`Stopped` state) with zero Accessibility fallback hooks.
+- **First-Time Setup Experience:** added a 3-step privacy-first onboarding wizard (`WelcomeSetupWindow`). Fresh installs pause capture until you explicitly choose a capture route (`WinRT Only` pre-selected) and finish setup, then display a clear local First-Run Overlay Confirmation Card. Re-runnable anytime from `Settings → System`, `Settings → Help`, tray **Notification Access**, or `--first-run-setup` without losing existing themes, layout, rules, or profiles. Upgrading users keep their saved settings and see a one-time dismissible upgrade privacy notice.
+- **Safe app exclusions & pre-muting:** added **Mute an app by name** (`Settings → Filtering → Per-App Muting`) to exclude sensitive apps before their first notification arrives, added exact/wildcard 2-part Accessibility app attribution and safe title-prefix fallback, enabled **Block Unknown-App Notifications** by default when per-app exclusions are active, and ensured excluded/muted apps' native Windows toasts are left untouched even when `Suppress Toast Popups` is on.
+- **UI polish & Help tab upgrades:** promoted **Capture Mode** into the visible `System → Notification Access` card with a 3-state color badge (`WinRT` green, `Accessibility` amber, `Stopped` red) and live plain-English mode explainer (keeping diagnostics collapsed/off by default), wrapped `Filtering → Per-App Muting` in a cohesive card, fixed tray/About stopped-state wording, and expanded the Help tab with WinRT vs Accessibility guidance, exclusion safety details, 4 new troubleshooting entries, and corrected tab paths.
+
 ### Release v1.1.10.39
 
 Released 6 December 2026. This is the first public release since **v1.1.10.37** and includes **all Milestone 20 / skipped v1.1.10.38 changes** alongside **v1.1.10.39** on **.NET 10 LTS** (bundled .NET / Windows Desktop 10.0.15; all 342 automated tests passing).
