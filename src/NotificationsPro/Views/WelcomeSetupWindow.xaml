@@ -17,7 +17,7 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceBgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="16,14"/>
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
@@ -30,34 +30,56 @@
             <Setter Property="Padding" Value="12,10"/>
         </Style>
 
-        <Style x:Key="SetupStepPillButton" TargetType="Button">
+        <!-- Semantic RadioButton for 3-step bar: hover never overwrites active Accent highlight -->
+        <Style x:Key="SetupStepRadioButton" TargetType="RadioButton">
             <Setter Property="Background" Value="{DynamicResource SurfaceLightBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontFamily" Value="{StaticResource UIFont}"/>
-            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Padding" Value="10,6"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="8"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="8"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border x:Name="FocusRing" CornerRadius="8"
+                                    BorderBrush="{DynamicResource FocusIndicatorBrush}"
+                                    BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceHoverBrush}"/>
                                 <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.84"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusIndicatorBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -65,34 +87,76 @@
             </Setter>
         </Style>
 
-        <Style x:Key="SetupChoiceButton" TargetType="Button">
+        <!-- Semantic RadioButton for Capture Mode choice cards: accessible, zero layout shift, preserves selected Accent on hover -->
+        <Style x:Key="SetupChoiceRadioButton" TargetType="RadioButton">
             <Setter Property="Background" Value="{DynamicResource SurfaceBgBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="Padding" Value="15,13"/>
+            <Setter Property="Padding" Value="14,12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="12"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
-                        </Border>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="Bd"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="{TemplateBinding Padding}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border x:Name="RadioOuter" Grid.Column="0"
+                                            Width="18" Height="18" CornerRadius="9"
+                                            Margin="0,2,12,0" VerticalAlignment="Top"
+                                            BorderThickness="2"
+                                            BorderBrush="{DynamicResource BorderLightBrush}">
+                                        <Ellipse x:Name="RadioDot" Width="8" Height="8"
+                                                 Fill="{DynamicResource AccentBrush}"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 Visibility="Collapsed"/>
+                                    </Border>
+                                    <ContentPresenter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <!-- Selected accent ring overlay (zero 1px content shift) -->
+                            <Border x:Name="SelectedRing" CornerRadius="10"
+                                    BorderBrush="{DynamicResource AccentBrush}"
+                                    BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
+                            <Border x:Name="FocusRing" CornerRadius="10"
+                                    BorderBrush="{DynamicResource FocusIndicatorBrush}"
+                                    BorderThickness="2" Visibility="Collapsed" IsHitTestVisible="False"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                    <Condition Property="IsChecked" Value="False"/>
+                                </MultiTrigger.Conditions>
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceLightBrush}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
+                            </MultiTrigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
+                                <Setter TargetName="SelectedRing" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="RadioOuter" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter TargetName="RadioDot" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource FocusIndicatorBrush}"/>
-                                <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -114,24 +178,20 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-            <!-- Styled Draggable Header & 3-Step Progress Bar (matches SettingsWindow Popup style) -->
-            <Border Grid.Row="0" Padding="24,18,24,16"
+            <!-- Styled Draggable Header & 3-Step Progress Bar -->
+            <Border Grid.Row="0" Padding="20,16"
                     CornerRadius="{Binding HeaderCornerRadius}"
                     Background="{DynamicResource SurfaceBgBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
                     MouseLeftButtonDown="OnTitleBarMouseDown">
                 <StackPanel>
-                    <!-- Top chrome row: Icon + App Name + Step Counter + Custom Close Button in Popup mode -->
+                    <!-- Top chrome row: Icon + App Name + Step Counter + Close Button (Popup mode) -->
                     <DockPanel Margin="0,0,0,12">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Background="{DynamicResource AccentMutedBrush}"
-                                    BorderBrush="{DynamicResource AccentBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="10,3"
-                                    VerticalAlignment="Center">
+                            <Border Style="{StaticResource StatusBadge}" Padding="10,3">
                                 <TextBlock Text="{Binding StepProgressText}"
+                                           FontFamily="{StaticResource UIFont}"
                                            FontSize="11" FontWeight="SemiBold"
                                            Foreground="{DynamicResource AccentBrush}"/>
                             </Border>
@@ -139,10 +199,11 @@
                             <!-- Frameless Window Controls (shown in Popup display mode; native titlebar used in Window mode) -->
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
                                         Visibility="{Binding WindowControlsVisibility}">
-                                <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="12,0,12,0" VerticalAlignment="Center"/>
-                                <Button Content="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                        Style="{StaticResource SecondaryButton}" Padding="8,6"
+                                <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="10,0,10,0" VerticalAlignment="Center"/>
+                                <Button Content="&#xE8BB;"
+                                        Style="{StaticResource IconActionButton}"
                                         Click="OnCloseClick"
+                                        AutomationProperties.Name="Close setup"
                                         ToolTip="{Binding CancelButtonToolTip}"/>
                             </StackPanel>
                         </StackPanel>
@@ -150,18 +211,18 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Image Source="{Binding TrayIconImage}" Width="26" Height="26" Margin="0,0,10,0" VerticalAlignment="Center"/>
                             <TextBlock Text="Notifications Pro"
-                                       FontSize="15" FontWeight="SemiBold"
+                                       FontSize="16" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        VerticalAlignment="Center"/>
                             <TextBlock Text="· Setup"
-                                       FontSize="14"
+                                       FontSize="13"
                                        Foreground="{DynamicResource TextMutedBrush}"
                                        Margin="6,0,0,0"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
                     </DockPanel>
 
-                    <!-- Interactive 3-Step Pills -->
+                    <!-- Interactive 3-Step Bar -->
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -171,62 +232,46 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Button Grid.Column="0" Content="1 · Welcome" Command="{Binding GoToStepCommand}" CommandParameter="1">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupStepPillButton}">
+                        <RadioButton Grid.Column="0" GroupName="SetupSteps" Content="1 · Welcome"
+                                     IsChecked="{Binding IsStep1, Mode=OneWay}"
+                                     Command="{Binding GoToStepCommand}" CommandParameter="1"
+                                     AutomationProperties.Name="Step 1: Welcome">
+                            <RadioButton.Style>
+                                <Style TargetType="RadioButton" BasedOn="{StaticResource SetupStepRadioButton}">
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep1}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
                                 </Style>
-                            </Button.Style>
-                        </Button>
+                            </RadioButton.Style>
+                        </RadioButton>
 
-                        <Button Grid.Column="2" Content="2 · Capture Mode" Command="{Binding GoToStepCommand}" CommandParameter="2">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupStepPillButton}">
+                        <RadioButton Grid.Column="2" GroupName="SetupSteps" Content="2 · Capture Mode"
+                                     IsChecked="{Binding IsStep2, Mode=OneWay}"
+                                     Command="{Binding GoToStepCommand}" CommandParameter="2"
+                                     AutomationProperties.Name="Step 2: Capture Mode">
+                            <RadioButton.Style>
+                                <Style TargetType="RadioButton" BasedOn="{StaticResource SetupStepRadioButton}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsStep2OrLater}" Value="True">
                                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsStep2}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </Button.Style>
-                        </Button>
+                            </RadioButton.Style>
+                        </RadioButton>
 
-                        <Button Grid.Column="4" Content="3 · Exclusions" Command="{Binding GoToStepCommand}" CommandParameter="3">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupStepPillButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep3}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                        </Button>
+                        <RadioButton Grid.Column="4" GroupName="SetupSteps" Content="3 · Exclusions"
+                                     IsChecked="{Binding IsStep3, Mode=OneWay}"
+                                     Command="{Binding GoToStepCommand}" CommandParameter="3"
+                                     AutomationProperties.Name="Step 3: Exclusions"
+                                     Style="{StaticResource SetupStepRadioButton}"/>
                     </Grid>
 
                     <!-- Step Title + Subtitle -->
                     <TextBlock Text="{Binding StepHeading}"
-                               FontSize="19" FontWeight="SemiBold"
+                               FontSize="18" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                TextWrapping="Wrap"/>
                     <TextBlock Text="{Binding StepSubtitle}"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               TextWrapping="Wrap"
+                               Style="{StaticResource SettingDesc}"
                                Margin="0,3,0,0"/>
 
                     <!-- Re-run indicator banner -->
@@ -235,31 +280,29 @@
                             BorderBrush="{DynamicResource AccentBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
-                            Padding="10,7"
+                            Padding="10,8"
                             Margin="0,10,0,0">
                         <TextBlock Text="Re-running First-Time Setup — your existing themes, layout, rules, and profiles stay preserved."
-                                   FontSize="11.5"
+                                   FontSize="12"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    TextWrapping="Wrap"/>
                     </Border>
                 </StackPanel>
             </Border>
 
-            <!-- Step Body -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,6,0" Padding="24,16,12,16">
+            <!-- Step Body (symmetric 20px outer padding) -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16">
                 <StackPanel>
 
                     <!-- STEP 1: Welcome & Privacy Promise -->
                     <StackPanel Visibility="{Binding Step1Visibility}">
-                        <TextBlock Text="Notifications Pro mirrors Windows notification text into a customisable always-on-top overlay so you can read messages in full without switching windows."
-                                   FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" Margin="0,0,0,14"/>
+                        <TextBlock Text="Notifications Pro mirrors Windows notification text into a customizable always-on-top overlay so you can read messages in full without switching windows."
+                                   Style="{StaticResource SettingDesc}" Margin="0,0,0,12"/>
 
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="PRIVACY-FIRST DESIGN"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,10"/>
 
                                 <Grid Margin="0,0,0,8">
@@ -267,9 +310,9 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="• " FontWeight="SemiBold" FontSize="12"
+                                    <TextBlock Grid.Column="0" Text="•" FontWeight="SemiBold" FontSize="12"
                                                Foreground="{DynamicResource AccentBrush}" Margin="0,1,6,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                         <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="RAM-only notification text: "/>
                                         <Run Text="notification titles and bodies are never written to disk, databases, registry, or log files."/>
                                     </TextBlock>
@@ -280,11 +323,11 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="• " FontWeight="SemiBold" FontSize="12"
+                                    <TextBlock Grid.Column="0" Text="•" FontWeight="SemiBold" FontSize="12"
                                                Foreground="{DynamicResource AccentBrush}" Margin="0,1,6,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                         <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Nothing captures until you allow it: "/>
-                                        <Run Text="capture stays paused until you choose your capture route on Step 2 and click Finish. Diagnostics stay off by default."/>
+                                        <Run Text="capture stays paused until you choose your capture route on Step 2 and click Finish &amp; Apply. Diagnostics stay off by default."/>
                                     </TextBlock>
                                 </Grid>
 
@@ -293,9 +336,9 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="• " FontWeight="SemiBold" FontSize="12"
+                                    <TextBlock Grid.Column="0" Text="•" FontWeight="SemiBold" FontSize="12"
                                                Foreground="{DynamicResource AccentBrush}" Margin="0,1,6,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                         <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Offline &amp; plain text: "/>
                                         <Run Text="zero network calls, zero telemetry, and no clickable links inside overlay cards."/>
                                     </TextBlock>
@@ -306,17 +349,15 @@
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="PREVIEW THE OVERLAY (OPTIONAL)"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,6"/>
                                 <TextBlock Text="Want to see how a card looks on your screen before enabling capture? Send a local sample card below — nothing fires automatically."
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                           Style="{StaticResource SettingDesc}" Margin="0,0,0,10"/>
                                 <Button Content="Show Sample Card on Overlay"
                                         Style="{StaticResource InlineSecondaryButton}"
                                         HorizontalAlignment="Left"
                                         Command="{Binding SendSampleCardCommand}"
-                                        ToolTip="Displays a local RAM-only preview card on your overlay."/>
+                                        ToolTip="Display a local RAM-only preview card on your overlay."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -326,8 +367,7 @@
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="HOW WINDOWS CAPTURE METHODS DIFFER"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,8"/>
 
                                 <Grid Margin="0,0,0,8">
@@ -335,10 +375,10 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource SuccessBrush}" Margin="0,5,8,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <Ellipse Grid.Column="0" Width="10" Height="10" Fill="{DynamicResource SuccessBrush}" Margin="0,4,8,0" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                         <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Direct Windows Access (WinRT): "/>
-                                        <Run Text="the official Windows Notification Access permission. Windows asks your consent first, gives exact app names, and supports hiding duplicate Windows pop-ups."/>
+                                        <Run Text="the official Windows Notification Access permission. Windows asks your consent first, gives exact app names, and supports hiding duplicate Windows popups."/>
                                     </TextBlock>
                                 </Grid>
 
@@ -347,197 +387,76 @@
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{DynamicResource WarningBrush}" Margin="0,5,8,0" VerticalAlignment="Top"/>
-                                    <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}">
+                                    <Ellipse Grid.Column="0" Width="10" Height="10" Fill="{DynamicResource WarningBrush}" Margin="0,4,8,0" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                         <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Accessibility Capture (Backup): "/>
-                                        <Run Text="reads visible toast pop-ups on screen using Windows UI Automation. Works without Notification Access, but has to infer app names from pop-up text."/>
+                                        <Run Text="reads visible toast popups on screen using Windows UI Automation. Works without Notification Access, but has to infer app names from popup text."/>
                                     </TextBlock>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
                         <!-- Choice 1: WinRT Only -->
-                        <Button Command="{Binding SelectCaptureModeCommand}" CommandParameter="WinRT Only">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupChoiceButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsWinRtOnlySelected}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="BorderThickness" Value="2"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <!-- Radio Indicator -->
-                                <Border Grid.Column="0" Width="18" Height="18" CornerRadius="9" Margin="0,2,12,0" VerticalAlignment="Top" BorderThickness="2">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsWinRtOnlySelected}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsWinRtOnlySelected}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                </Border>
-
-                                <StackPanel Grid.Column="1">
-                                    <DockPanel Margin="0,0,0,4">
-                                        <Border DockPanel.Dock="Right" Background="{DynamicResource SurfaceBgBrush}"
-                                                BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-                                                CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
-                                            <TextBlock Text="Privacy-First Default" FontSize="10.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource AccentBrush}"/>
-                                        </Border>
-                                        <TextBlock Text="Direct Windows Access Only (WinRT Only)"
-                                                   FontSize="13" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   TextWrapping="Wrap"/>
-                                    </DockPanel>
-                                    <TextBlock Text="Uses only official Windows Notification Access. If permission is denied, revoked, or unavailable, capture stops completely — Accessibility backup is never used."
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Grid>
-                        </Button>
+                        <RadioButton GroupName="CaptureMode"
+                                     Style="{StaticResource SetupChoiceRadioButton}"
+                                     IsChecked="{Binding IsWinRtOnlySelected, Mode=OneWay}"
+                                     Command="{Binding SelectCaptureModeCommand}" CommandParameter="WinRT Only"
+                                     AutomationProperties.Name="Direct Windows Access Only (WinRT Only) — Privacy-First Default">
+                            <StackPanel>
+                                <WrapPanel Margin="0,0,0,4" VerticalAlignment="Center">
+                                    <TextBlock Text="Direct Windows Access Only (WinRT Only)"
+                                               Style="{StaticResource CardTitle}"
+                                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <Border Style="{StaticResource StatusBadge}" Background="{DynamicResource SurfaceBgBrush}">
+                                        <TextBlock Text="Privacy-First Default" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentBrush}"/>
+                                    </Border>
+                                </WrapPanel>
+                                <TextBlock Text="Uses only official Windows Notification Access. If permission is denied, revoked, or unavailable, capture stops completely — Accessibility backup is never used."
+                                           Style="{StaticResource SettingDesc}" Margin="0"/>
+                            </StackPanel>
+                        </RadioButton>
 
                         <!-- Choice 2: Auto -->
-                        <Button Command="{Binding SelectCaptureModeCommand}" CommandParameter="Auto">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupChoiceButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsAutoSelected}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="BorderThickness" Value="2"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="18" Height="18" CornerRadius="9" Margin="0,2,12,0" VerticalAlignment="Top" BorderThickness="2">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAutoSelected}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAutoSelected}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                </Border>
-
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="Automatic (WinRT + Accessibility Fallback)"
-                                               FontSize="13" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Tries Direct Windows Access (WinRT) first, and automatically falls back to Accessibility capture if Windows permission is unavailable."
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Grid>
-                        </Button>
+                        <RadioButton GroupName="CaptureMode"
+                                     Style="{StaticResource SetupChoiceRadioButton}"
+                                     IsChecked="{Binding IsAutoSelected, Mode=OneWay}"
+                                     Command="{Binding SelectCaptureModeCommand}" CommandParameter="Auto"
+                                     AutomationProperties.Name="Automatic (WinRT + Accessibility Fallback)">
+                            <StackPanel>
+                                <TextBlock Text="Automatic (WinRT + Accessibility Fallback)"
+                                           Style="{StaticResource CardTitle}"
+                                           Margin="0,0,0,4"/>
+                                <TextBlock Text="Tries Direct Windows Access (WinRT) first, and automatically falls back to Accessibility capture if Windows permission is unavailable."
+                                           Style="{StaticResource SettingDesc}" Margin="0"/>
+                            </StackPanel>
+                        </RadioButton>
 
                         <!-- Choice 3: Force Accessibility -->
-                        <Button Command="{Binding SelectCaptureModeCommand}" CommandParameter="Force Accessibility">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource SetupChoiceButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsAccessibilityOnlySelected}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                            <Setter Property="BorderThickness" Value="2"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="18" Height="18" CornerRadius="9" Margin="0,2,12,0" VerticalAlignment="Top" BorderThickness="2">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsAccessibilityOnlySelected}" Value="True">
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsAccessibilityOnlySelected}" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                </Border>
-
-                                <StackPanel Grid.Column="1">
-                                    <TextBlock Text="Accessibility Only (Force Accessibility)"
-                                               FontSize="13" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               Margin="0,0,0,4" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Skips WinRT completely and reads visible notification pop-ups via Windows Accessibility."
-                                               FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Grid>
-                        </Button>
+                        <RadioButton GroupName="CaptureMode"
+                                     Style="{StaticResource SetupChoiceRadioButton}"
+                                     IsChecked="{Binding IsAccessibilityOnlySelected, Mode=OneWay}"
+                                     Command="{Binding SelectCaptureModeCommand}" CommandParameter="Force Accessibility"
+                                     AutomationProperties.Name="Accessibility Only (Force Accessibility)">
+                            <StackPanel>
+                                <TextBlock Text="Accessibility Only (Force Accessibility)"
+                                           Style="{StaticResource CardTitle}"
+                                           Margin="0,0,0,4"/>
+                                <TextBlock Text="Skips WinRT completely and reads visible notification popups via Windows Accessibility."
+                                           Style="{StaticResource SettingDesc}" Margin="0"/>
+                            </StackPanel>
+                        </RadioButton>
 
                         <!-- Optional on-demand Windows permission request -->
                         <Border Style="{StaticResource SetupCardStyle}"
-                                Visibility="{Binding IsWinRtAccessSectionVisible}"
-                                Margin="0,2,0,0">
+                                Visibility="{Binding IsWinRtAccessSectionVisible}">
                             <StackPanel>
                                 <TextBlock Text="WINDOWS NOTIFICATION ACCESS"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,6"/>
                                 <TextBlock Text="{Binding AccessCheckStatusText}"
-                                           FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10">
+                                           FontFamily="{StaticResource UIFont}" FontSize="12"
+                                           TextWrapping="Wrap" Margin="0,0,0,10">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
@@ -559,13 +478,14 @@
                                     <Button Content="Request / Check Windows Access"
                                             Style="{StaticResource InlinePrimaryButton}"
                                             Margin="0,0,8,4"
+                                            IsEnabled="{Binding CanCheckAccess}"
                                             Command="{Binding CheckWindowsAccessCommand}"
-                                            ToolTip="Requests or verifies Windows Notification Access permission right now."/>
+                                            ToolTip="Request or verify Windows Notification Access permission right now."/>
                                     <Button Content="Open Windows Privacy → Notifications"
                                             Style="{StaticResource InlineSecondaryButton}"
                                             Margin="0,0,0,4"
                                             Command="{Binding OpenWindowsPrivacyCommand}"
-                                            ToolTip="Opens Windows Settings → Privacy &amp; security → Notifications."/>
+                                            ToolTip="Open Windows Settings → Privacy &amp; security → Notifications."/>
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
@@ -577,12 +497,10 @@
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="PRE-MUTE SENSITIVE APPS (OPTIONAL)"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,6"/>
                                 <TextBlock Text="Exclude private apps before their first notification ever appears. Muted apps are discarded before the overlay, Session Archive, or spoken narration — and their native Windows notifications are left untouched."
-                                           FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
-                                           TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                           Style="{StaticResource SettingDesc}" Margin="0,0,0,10"/>
 
                                 <Grid Margin="0,0,0,10">
                                     <Grid.ColumnDefinitions>
@@ -592,12 +510,14 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
                                              Style="{StaticResource SettingsTextBox}"
-                                             helpers:TextBoxPlaceholderHelper.Placeholder="e.g. Signal, 1Password, Proton Mail"
-                                             Text="{Binding NewMutedAppName, UpdateSourceTrigger=PropertyChanged}"/>
+                                             helpers:TextBoxPlaceholderHelper.Placeholder="e.g., Signal, 1Password, Proton Mail"
+                                             Text="{Binding NewMutedAppName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Enter an app display name to mute before its first notification arrives."/>
                                     <Button Grid.Column="2"
                                             Content="Add App"
-                                            Style="{StaticResource InlineSecondaryButton}"
-                                            Command="{Binding AddMutedAppCommand}"/>
+                                            Style="{StaticResource InlinePrimaryButton}"
+                                            Command="{Binding AddMutedAppCommand}"
+                                            ToolTip="Add this app to your pre-muted exclusions list."/>
                                 </Grid>
 
                                 <ItemsControl ItemsSource="{Binding MutedApps}">
@@ -605,23 +525,20 @@
                                         <DataTemplate>
                                             <DockPanel Margin="0,0,0,6">
                                                 <Button DockPanel.Dock="Right" Content="Remove"
-                                                        Style="{StaticResource InlineSecondaryButton}"
-                                                        MinHeight="26" Padding="10,3"
+                                                        Style="{StaticResource CompactDestructiveButton}"
+                                                        Margin="8,0,0,0"
                                                         Command="{Binding DataContext.RemoveMutedAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                        CommandParameter="{Binding}"/>
-                                                <TextBlock Text="{Binding}" FontSize="12"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           Margin="0,0,8,0"/>
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip="Remove this app from your muted exclusions list."/>
+                                                <TextBlock Text="{Binding}" Style="{StaticResource ToggleLabel}"
+                                                           FontSize="12" TextTrimming="CharacterEllipsis"/>
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
                                 <TextBlock Text="No apps excluded yet. You can add or change exclusions anytime in Settings → Filtering."
-                                           FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"
-                                           TextWrapping="Wrap"
+                                           Style="{StaticResource CaptionText}"
                                            Visibility="{Binding MutedAppsEmptyVisibility}"/>
                             </StackPanel>
                         </Border>
@@ -629,39 +546,37 @@
                         <!-- Card 2: Plain-English explanation of Unknown-App Safety Toggle -->
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="EXCLUSION SAFETY"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
+                                           Margin="0,0,0,8"/>
+
+                                <DockPanel Margin="0,0,0,10">
                                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
+                                                  Margin="12,0,0,0" VerticalAlignment="Center"
                                                   IsChecked="{Binding BlockUnknownAppsWhenExclusionsActive}"
-                                                  VerticalAlignment="Center"/>
-                                    <StackPanel Margin="0,0,12,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                  ToolTip="Discard unidentified Accessibility popups whenever app exclusions are active."/>
+                                    <StackPanel>
+                                        <WrapPanel VerticalAlignment="Center">
                                             <TextBlock Text="Block Unknown-App Notifications"
-                                                       FontSize="13" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
-                                            <Border Background="{DynamicResource AccentMutedBrush}"
-                                                    BorderBrush="{DynamicResource AccentBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="6,1"
-                                                    Margin="8,0,0,0"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock Text="Recommended" FontSize="10" FontWeight="SemiBold"
+                                                       Style="{StaticResource CardTitle}"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Border Style="{StaticResource StatusBadge}">
+                                                <TextBlock Text="Recommended" FontSize="11" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource AccentBrush}"/>
                                             </Border>
-                                        </StackPanel>
+                                        </WrapPanel>
                                         <TextBlock Text="Extra safety net for your mute list when Windows doesn't report the sender app."
-                                                   FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                   Style="{StaticResource SettingDesc}" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
 
                                 <Border Style="{StaticResource SetupSubtleCallout}">
                                     <StackPanel>
-                                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6">
+                                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6">
                                             <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Why leave this on? "/>
-                                            <Run Text="In Accessibility capture (backup mode), some Windows pop-ups don't reliably tell Notifications Pro which app sent them. If you muted a private app (like Signal or 1Password), keeping this ON stops an unidentified pop-up from sneaking past your mute list."/>
+                                            <Run Text="In Accessibility capture (backup mode), some Windows popups don't reliably tell Notifications Pro which app sent them. If you muted a private app (like Signal or 1Password), keeping this ON stops an unidentified popup from sneaking past your mute list."/>
                                         </TextBlock>
-                                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0">
                                             <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="When does it actually block anything? "/>
                                             <Run Text="Only when BOTH are true: (1) you have at least one muted app or app-specific mute rule, AND (2) the notification arrived with no app name. In Direct WinRT mode — or when your mute list is empty — it never blocks anything."/>
                                         </TextBlock>
@@ -674,20 +589,19 @@
                         <Border Style="{StaticResource SetupCardStyle}">
                             <StackPanel>
                                 <TextBlock Text="OPTIONAL FEATURES (OFF BY DEFAULT)"
-                                           FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Style="{StaticResource SectionHeader}" FontSize="12"
                                            Margin="0,0,0,10"/>
 
                                 <DockPanel Margin="0,0,0,12">
                                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
-                                                  IsChecked="{Binding SuppressToastPopups}"/>
-                                    <StackPanel Margin="0,0,12,0">
-                                        <TextBlock Text="Suppress Native Windows Toast Popups"
-                                                   FontSize="12.5" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                  Margin="12,0,0,0" VerticalAlignment="Center"
+                                                  IsChecked="{Binding SuppressToastPopups}"
+                                                  ToolTip="Remove captured native Windows toast banners so they don't duplicate the overlay."/>
+                                    <StackPanel>
+                                        <TextBlock Text="Suppress Toast Popups"
+                                                   Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="Removes captured Windows banners so they don't duplicate the overlay. Requires Direct WinRT access. Muted apps are never removed."
-                                                   FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                   Style="{StaticResource SettingDesc}" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
 
@@ -695,14 +609,14 @@
 
                                 <DockPanel>
                                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
-                                                  IsChecked="{Binding StartWithWindows}"/>
-                                    <StackPanel Margin="0,0,12,0">
-                                        <TextBlock Text="Start Notifications Pro with Windows"
-                                                   FontSize="12.5" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                  Margin="12,0,0,0" VerticalAlignment="Center"
+                                                  IsChecked="{Binding StartWithWindows}"
+                                                  ToolTip="Automatically start Notifications Pro when you sign in to Windows."/>
+                                    <StackPanel>
+                                        <TextBlock Text="Start with Windows"
+                                                   Style="{StaticResource CardTitle}"/>
                                         <TextBlock Text="Launch automatically in the tray when you sign in to Windows."
-                                                   FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                                   Style="{StaticResource SettingDesc}" Margin="0,3,0,0"/>
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -712,14 +626,14 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Footer Actions -->
-            <Border Grid.Row="2" Padding="24,14"
+            <!-- Footer Actions (all buttons exact 38px height, uniform 13px typography) -->
+            <Border Grid.Row="2" Padding="20,14"
                     CornerRadius="{Binding FooterCornerRadius}"
                     Background="{DynamicResource SurfaceBgBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,1,0,0">
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <Button Content="Back"
                                 Style="{StaticResource SecondaryButton}"
                                 Visibility="{Binding BackButtonVisibility}"
@@ -735,7 +649,7 @@
                                 Command="{Binding FinishSetupCommand}"/>
                     </StackPanel>
                     <Button Content="{Binding CancelButtonText}"
-                            Style="{StaticResource InlineSecondaryButton}"
+                            Style="{StaticResource SecondaryButton}"
                             HorizontalAlignment="Left"
                             Command="{Binding CancelSetupCommand}"
                             ToolTip="{Binding CancelButtonToolTip}"/>

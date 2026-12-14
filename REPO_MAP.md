@@ -58,7 +58,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
   `SettingsManager.cs`          — Atomic load/save/apply for `settings.json`, numeric/path normalization, and 1 MB startup payload cap.
   `ThemeManager.cs`             — Custom theme storage, reserved-name filename sanitization, plus settings import/export with 1 MB guardrails.
   `ProfileManager.cs`           — Named full-settings profile save/load/delete with size-limited JSON loads and normalization.
-  `SettingsThemeService.cs`     — Runtime theming for the settings window with frozen brushes and dynamic focus/contrast colors.
+  `SettingsThemeService.cs`     — Runtime theming for the settings window and tray menu with frozen brushes, dynamic focus/contrast colors, and WCAG AA semantic status brushes (`SuccessBrush`, `WarningBrush`, `ErrorBrush`).
   `SpokenNotificationService.cs` — Built-in WinRT + dedicated-STA SAPI narration pipeline and voice management.
   `IconService.cs` / `SoundService.cs` — Managed local asset handling for per-app icons and sounds with confinement checks before file access.
   `HotkeyManager.cs`            — Global hotkey registration on a dedicated hidden message-only `HwndSource` and diagnostics.
@@ -83,13 +83,13 @@ This file is the quick orientation guide for AI agents and maintainers working i
 
   `Helpers/`
   Focused normalization, DPI, matching, and formatting helpers used across settings, rendering, and tests.
-  Includes `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `OverlayFitCalculator`, `OverlayHeightModeHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `NotificationCaptureModeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `CardBackgroundModeHelper`, `CardBackgroundImageFitModeHelper`, `CardBackgroundImagePlacementHelper`, `ImageVerticalFocusHelper`, `NarrationRuleActionHelper`, `NarrationTriggerModeHelper`, `SpokenNotificationTextFormatter`, `TimestampTextFormatter`, `VoiceAccessTextFormatter`, `IconHelper`, `AppTintHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
+  Includes `WindowChromeHelper`, `DpiCoordinateHelper`, `OverlayCardScaleHelper`, `OverlayFitCalculator`, `OverlayHeightModeHelper`, `PackageIdentityHelper`, `SafeClipboardHelper`, `TextBoxPlaceholderHelper`, `SettingsTabNavigationHelper`, `NotificationRuleMatcher`, `NotificationMatchScopeHelper`, `NotificationCaptureModeHelper`, `AnimationEasingHelper`, `NotificationAnimationStyleHelper`, `HighlightAnimationHelper`, `HighlightBorderModeHelper`, `StartupSettingsMigrationHelper`, `AppSettingsAssetPathHelper`, `ManagedAssetPathHelper`, `CardBackgroundModeHelper`, `CardBackgroundImageFitModeHelper`, `CardBackgroundImagePlacementHelper`, `ImageVerticalFocusHelper`, `NarrationRuleActionHelper`, `NarrationTriggerModeHelper`, `SpokenNotificationTextFormatter`, `TimestampTextFormatter`, `VoiceAccessTextFormatter`, `IconHelper`, `AppTintHelper`, `StartupHelper`, `SnapHelper`, `EdgeAnchorHelper`, `FullscreenHelper`, `ContrastHelper`, `SafeErrorDialogHelper`, and `OverlayMouseWheelHelper`.
 
 `Converters/`
   WPF value converters for colors, icons, timestamps, one-line content, Voice Access labels, and card background image sources. `NotificationBannerGapConverter.cs` hides spacing for empty/disabled banner fields.
 
 `Resources/Theme.xaml`
-  Shared visual resource dictionary for the app and settings window (themed `CheckBox`, dynamic `ToggleSwitch`, placeholder-aware `SettingsTextBox`, compact sidebar `SettingsTabControl`).
+  Shared visual resource dictionary for the app, First-Time Setup, and settings window (4-tier button hierarchy with zero-shift focus rings, shared typography/card/callout/badge/swatch tokens, WCAG AA semantic brushes, themed `CheckBox`, dynamic `ToggleSwitch`, placeholder-aware `SettingsTextBox`, compact sidebar `SettingsTabControl`, and themed `ContextMenu`/`ScrollBar`/`ToolTip`).
 
 `Fonts/`
   Bundled type assets such as `OpenDyslexic-Regular.otf`.
@@ -136,6 +136,7 @@ This file is the quick orientation guide for AI agents and maintainers working i
 - `IconServiceTests.cs` — Built-in and managed custom icon resolution + path-traversal rejection coverage.
 - `NotificationListenerTests.cs` — Capture-path parsing and browser-toast split behavior coverage.
 - `Issue36PrivacyAndSetupTests.cs` — Regression coverage for `Package.appxmanifest` `userNotificationListener` capability, `WinRT Only` no-fallback stopped state, 2-part Accessibility attribution, unknown-app exclusion guard, pre-muting, First-Time Setup view model, and settings/profile/import round-trips.
+- `UiStandardizationTests.cs` — Regression coverage for WCAG AA semantic status colors, theme palette resolution, DWM title-bar luminance helper, Welcome Setup corner-radius/access-command state, SettingsViewModel command/empty-state/chrome properties, and OverlayViewModel idle scaling/centering.
 - `NotificationOneLineContentConverterTests.cs` — One-line banner segment shaping coverage.
 - `AnimationHelperTests.cs` — Animation style, easing, and highlight helper normalization coverage.
 - `SnapHelperTests.cs` / `EdgeAnchorHelperTests.cs` — Monitor edge-snapping and anchor retention coverage.

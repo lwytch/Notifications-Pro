@@ -148,12 +148,39 @@ public partial class OverlayWindow : Window
         e.Handled = true;
     }
 
+    private void OnCloseSearchBarClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is OverlayViewModel vm)
+        {
+            vm.SearchText = string.Empty;
+            vm.IsSearchVisible = false;
+        }
+        e.Handled = true;
+    }
+
+    private void OnCardAccentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Border accentBorder && accentBorder.Child is FrameworkElement cardContent)
+        {
+            WindowChromeHelper.UpdateRoundedClip(cardContent, accentBorder, isPopupShellMode: true);
+        }
+    }
+
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape && IsResizeModeActive)
+        if (e.Key == System.Windows.Input.Key.Escape)
         {
-            SetResizeMode(false);
-            e.Handled = true;
+            if (IsResizeModeActive)
+            {
+                SetResizeMode(false);
+                e.Handled = true;
+            }
+            else if (DataContext is OverlayViewModel vm && vm.IsSearchVisible)
+            {
+                vm.SearchText = string.Empty;
+                vm.IsSearchVisible = false;
+                e.Handled = true;
+            }
         }
     }
 
@@ -166,7 +193,7 @@ public partial class OverlayWindow : Window
         var height = Math.Round(liveHeight ?? ResolveDimension(ActualHeight, Height, 120, _settingsManager.Settings.OverlayMaxHeight));
         var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, height - OuterContentMargin), _settingsManager.Settings);
         var unit = est == 1 ? "card" : "cards";
-        ResizeModeBarText.Text = $"{width:0} × {height:0} px · ~{est} {unit}";
+        ResizeModeBarText.Text = $"{width:0} × {height:0}px · ~{est} {unit}";
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -541,6 +568,8 @@ public partial class OverlayWindow : Window
                 SyncVisibleHighlightAnimations();
             }
 
+            UpdateVisibleCardRoundedClips();
+
             if (DataContext is OverlayViewModel syncVm)
             {
                 if (syncVm.IsResizeModeActive)
@@ -572,6 +601,16 @@ public partial class OverlayWindow : Window
 
         foreach (var card in FindNotificationCards())
             ApplyCurrentHighlightVisualState(card, vm);
+    }
+
+    private void UpdateVisibleCardRoundedClips()
+    {
+        foreach (var card in FindNotificationCards())
+        {
+            var accentBorder = FindNamedDescendant<Border>(card, "AccentBorder");
+            if (accentBorder?.Child is FrameworkElement cardContent)
+                WindowChromeHelper.UpdateRoundedClip(cardContent, accentBorder, isPopupShellMode: true);
+        }
     }
 
     private void ApplyWindowSizingMode(AppSettings settings)
@@ -933,7 +972,7 @@ public partial class OverlayWindow : Window
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (_isInternalMove)
+        if (_isInternalMove || !IsLoaded)
             return;
 
         if (_settingsManager.Settings.FullscreenOverlayMode)
@@ -1628,10 +1667,26 @@ public partial class OverlayWindow : Window
             && IsInteractiveClientElementHit(point);
     }
 
+    private DependencyObject? HitTestVisibleVisual(System.Windows.Point point)
+    {
+        DependencyObject? hit = null;
+        VisualTreeHelper.HitTest(
+            this,
+            candidate => candidate is UIElement ui && (!ui.IsVisible || !ui.IsHitTestVisible)
+                ? HitTestFilterBehavior.ContinueSkipSelfAndChildren
+                : HitTestFilterBehavior.Continue,
+            result =>
+            {
+                hit = result.VisualHit;
+                return HitTestResultBehavior.Stop;
+            },
+            new PointHitTestParameters(point));
+        return hit;
+    }
+
     internal bool IsHitOnRenderedOverlayElement(System.Windows.Point localPoint)
     {
-        var result = VisualTreeHelper.HitTest(this, localPoint);
-        var hit = result?.VisualHit;
+        var hit = HitTestVisibleVisual(localPoint);
         if (hit == null)
             return false;
 
@@ -1666,11 +1721,11 @@ public partial class OverlayWindow : Window
 
     private bool IsInteractiveClientElementHit(System.Windows.Point point)
     {
-        var result = VisualTreeHelper.HitTest(this, point);
-        if (result?.VisualHit == null)
+        var hit = HitTestVisibleVisual(point);
+        if (hit == null)
             return false;
 
-        DependencyObject? current = result.VisualHit;
+        DependencyObject? current = hit;
         while (current != null)
         {
             if (current is System.Windows.Controls.Primitives.ScrollBar
@@ -1856,12 +1911,18 @@ public partial class OverlayWindow : Window
             NotificationScrollViewer.MaxHeight = Math.Max(120, Height - OuterContentMargin);
             _isInternalMove = false;
             ResizeGuideBorder.Visibility = Visibility.Visible;
-            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, Height - OuterContentMargin), _settingsManager.Settings);
-            ShowOverlayHud($"{_dragStartWidth:0} × {Height:0} px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
+            UpdateResizeModeBarText(_dragStartWidth, Height);
+            if (!IsResizeModeActive)
+            {
+                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, Height - OuterContentMargin), _settingsManager.Settings);
+                ShowOverlayHud($"{_dragStartWidth:0} × {Height:0}px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
+            }
         }
         else
         {
-            ShowOverlayHud($"Width: {_dragStartWidth:0} px", durationMs: 0);
+            UpdateResizeModeBarText(_dragStartWidth, _dragStartHeight);
+            if (!IsResizeModeActive)
+                ShowOverlayHud($"Width: {_dragStartWidth:0}px", durationMs: 0);
         }
     }
 
@@ -1927,14 +1988,18 @@ public partial class OverlayWindow : Window
 
         if (_directResizeAffectsHeight)
         {
-            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - OuterContentMargin), _settingsManager.Settings);
             UpdateResizeModeBarText(newWidth, newHeight);
-            ShowOverlayHud($"{newWidth:0} × {newHeight:0} px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
+            if (!IsResizeModeActive)
+            {
+                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - OuterContentMargin), _settingsManager.Settings);
+                ShowOverlayHud($"{newWidth:0} × {newHeight:0}px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
+            }
         }
         else
         {
             UpdateResizeModeBarText(newWidth, _dragActiveHeight);
-            ShowOverlayHud($"Width: {newWidth:0} px", durationMs: 0);
+            if (!IsResizeModeActive)
+                ShowOverlayHud($"Width: {newWidth:0}px", durationMs: 0);
         }
     }
 
@@ -1974,21 +2039,21 @@ public partial class OverlayWindow : Window
         if (affectedHeight)
         {
             var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, finalHeight - OuterContentMargin), updated);
-            ShowOverlayHud($"Fixed: {finalWidth:0} × {finalHeight:0} px (~{est} {(est == 1 ? "card" : "cards")})", durationMs: 1400);
+            ShowOverlayHud($"Fixed: {finalWidth:0} × {finalHeight:0}px (~{est} {(est == 1 ? "card" : "cards")})", durationMs: 1400);
         }
         else
         {
-            ShowOverlayHud($"Saved Width: {finalWidth:0} px", durationMs: 1100);
+            ShowOverlayHud($"Saved Width: {finalWidth:0}px", durationMs: 1100);
         }
     }
 
     private bool IsPointWithinElement(System.Windows.Point point, DependencyObject targetElement)
     {
-        var result = VisualTreeHelper.HitTest(this, point);
-        if (result?.VisualHit == null)
+        var hit = HitTestVisibleVisual(point);
+        if (hit == null)
             return false;
 
-        DependencyObject? current = result.VisualHit;
+        DependencyObject? current = hit;
         while (current != null)
         {
             if (ReferenceEquals(current, targetElement))
@@ -2147,7 +2212,7 @@ public partial class OverlayWindow : Window
             IsEnabled = canResize || IsResizeModeActive,
             ToolTip = canResize
                 ? "Show or hide the overlay resize frame and edge/corner handles. Press Esc or click Done when finished."
-                : "Enable Allow Manual Resize in Settings → Layout (and disable Click-Through, Fullscreen, or OBS Fixed Mode) to resize the overlay."
+                : "Enable Allow Manual Resize in Settings → Overlay (and disable Click-Through, Fullscreen, or OBS Fixed Mode) to resize the overlay."
         };
         resizeOverlayItem.Click += (_, _) => ToggleResizeMode();
         menu.Items.Add(resizeOverlayItem);
@@ -2178,7 +2243,7 @@ public partial class OverlayWindow : Window
 
         var scrollOverflowItem = new MenuItem
         {
-            Header = "When Full: Scroll (Keep & Scrollbar)",
+            Header = "When Full: Scrollable Stack",
             IsChecked = !settings.AutoFitNotificationCount,
             ToolTip = "Keep up to Retained Notifications inside the overlay height and scroll through them with the scrollbar or mouse wheel."
         };
@@ -2197,7 +2262,7 @@ public partial class OverlayWindow : Window
 
         var countOverflowItem = new MenuItem
         {
-            Header = "When Full: Auto-Fit (Show \"+N not shown\")",
+            Header = "When Full: Auto-Fit (Count Overflow)",
             IsChecked = settings.AutoFitNotificationCount && !isRollOldest,
             ToolTip = "Display only as many complete notifications as fit inside the overlay height without scrolling; extras increment +N not shown."
         };
@@ -2281,7 +2346,7 @@ public partial class OverlayWindow : Window
         {
             Header = "Click-Through Mode",
             IsChecked = settings.ClickThrough,
-            ToolTip = "Let mouse clicks pass straight through the overlay. Disable again from the tray menu or Settings → Layout."
+            ToolTip = "Let mouse clicks pass straight through the overlay. Disable again from the tray menu or Settings → Behavior."
         };
         clickThroughItem.Click += (_, _) =>
         {
@@ -2396,7 +2461,8 @@ public partial class OverlayWindow : Window
             var fgHex = ContrastHelper.EnsureReadableForeground(themeVm.TextColor, bgHex);
             var hoverHex = ContrastHelper.ComputeHoverHex(bgHex);
             var borderHex = ContrastHelper.NormalizeOpaqueHex(themeVm.BorderColor, "#3A3A3A");
-            var accentHex = ContrastHelper.NormalizeOpaqueHex(themeVm.AccentColor, "#0078D4");
+            var accentHex = ContrastHelper.EnsureReadableForeground(
+                ContrastHelper.NormalizeOpaqueHex(themeVm.AccentColor, "#0078D4"), bgHex);
 
             // Ensure border stays visible even if user configured a border matching the background
             if (string.Equals(borderHex, bgHex, StringComparison.OrdinalIgnoreCase))

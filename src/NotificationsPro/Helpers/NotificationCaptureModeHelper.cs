@@ -32,7 +32,7 @@ public static class NotificationCaptureModeHelper
         {
             ModeWinRtOnly => "Uses official Windows Notification Access (WinRT) only. If permission is denied, revoked, or unavailable, capture stops completely and never uses Accessibility fallback.",
             ModeWinRt => "Tries direct Windows Notification Access (WinRT) first, and falls back to Accessibility capture if WinRT access is unavailable.",
-            ModeAccessibility => "Skips Windows Notification Access (WinRT) completely and reads visible notification pop-ups via Windows Accessibility.",
+            ModeAccessibility => "Skips Windows Notification Access (WinRT) completely and reads visible notification popups via Windows Accessibility.",
             _ => "Tries direct Windows Notification Access (WinRT) first, and automatically falls back to Accessibility capture if WinRT access is unavailable."
         };
     }

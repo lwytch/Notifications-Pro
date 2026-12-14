@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Comprehensive page-by-page UI standardization and consistency pass across `Theme.xaml`, `SettingsWindow` (shell + all 13 tabs), `WelcomeSetupWindow`, `OverlayWindow`, and the system tray menu.
+
+### Added
+- **Shared design-system tokens (`Theme.xaml`) & semantic status palette (`SettingsThemeService`):** Added a 4-tier button hierarchy (`38px` footer/dialog, `36px` inline/card, `28px` compact/disclosure, `30×30` icon buttons) with zero-shift keyboard focus rings and explicit disabled states, shared typography/card/callout/badge/swatch styles, global themed `Hyperlink` style, horizontal `ScrollBar` template, and WCAG AA semantic status brushes (`SuccessBrush`, `WarningBrush`, `ErrorBrush` + muted tints) dynamically adapted to Dark, Light, High Contrast, and Custom palettes.
+- **Shared window chrome helper (`WindowChromeHelper`):** Extracted shared DWM dark/light titlebar theming, Windows 11 corner-preference rounding, and `RectangleGeometry` rounded clipping for borderless Popup windows, Settings live preview, and Overlay notification cards.
+- **Theme-aware system tray menu (`ThemedTrayMenuRenderer`):** Replaced the hardcoded dark tray menu renderer with a dynamic renderer matching Dark, Light, High Contrast, System, and Custom themes, rendering disabled items in muted text, using native `ShortcutKeyDisplayString` hotkey columns, escaping `&` in dynamic names, disabling `Clear All Notifications` when empty, and showing active checkmarks for matching Themes and Profiles.
+- **Overlay search bar UX & card polish:** Added a placeholder prompt and `×` close button (`Esc` also clears and closes search) to the overlay search bar, centered icons automatically in Single-Line mode, added true rounded card clipping, added rounded keyboard focus visuals on card containers, and themed the floating `ResizeModeBar` and `OverlayHudPill` to match the active UI palette without overlap or duplicate live resize readouts.
+- **Regression tests (`UiStandardizationTests.cs`):** Added 14 automated tests verifying WCAG AA semantic status contrast, palette resolution, DWM titlebar luminance detection, `WelcomeSetupViewModel` corner-radius/access-command states, `SettingsViewModel` command/empty-state/chrome properties, and `OverlayViewModel` idle card scaling/centering (370/370 passing).
+
+### Changed
+- **Settings shell & all 13 tabs (`SettingsWindow.xaml`):** Unified all 13 sidebar tab icons to `16×16` (`24×24` viewBox, `1.75` stroke), standardized color picker rows (`ColorSwatch` + 7-char hex input + Pick button), added `CardSecondaryButton` contrast inside elevated cards, added empty states for Filtering rules / Apps / Presentation Apps / Profiles, bound dependent controls' `IsEnabled` states cleanly, fixed `620px` compact-width clipping across Overlay presets, Layout quick-position grid, Filtering highlight headers, Apps override cards, System Capture Mode rows, and Help tab tables, overhauled Help tab formatting and shortcut docs (`Alt+O`/`Alt+R`), and standardized US English copy across all UI surfaces.
+- **First-Time Setup (`WelcomeSetupWindow.xaml`):** Upgraded step pills and capture-mode cards to semantic `<RadioButton>` controls so hover no longer erases active selection, unified card radii and typography (eliminating half-point font sizes), aligned Step 3 toggle labels with Settings, and preserved configured DWM corner rounding in Window mode.
+
+### Fixed
+- **Collapsed overlay resize-thumb ghost hits & pre-`Loaded` width clobbering (`OverlayWindow.xaml(.cs)`):** Filtered out `Collapsed` and non-hit-testable visuals in `HitTestVisibleVisual` (`IsPointWithinElement`, `IsInteractiveClientElementHit`, `IsHitOnRenderedOverlayElement`), added `FallbackValue=Collapsed` on resize chrome bindings, and guarded `OnSizeChanged` with `!IsLoaded` so initial `CW_USEDEFAULT` layout never overwrites `OverlayWidth`.
+- Fixed `+N not shown` double-space XAML formatting, `Minimal Label` group header left alignment, stale Settings tab path references in overlay context menu tooltips and Settings copy, and `OverlayWindow` standalone resource loading (`{DynamicResource UIFont}`).
+
 ## [v1.1.10.42] - 2026-12-14
 
 Local review candidate built and installed in place for Windows verification (not yet published publicly). Addresses GitHub Issue #36 privacy, permission, and capture-mode feedback alongside First-Time Setup, UI polish, and Help upgrades.

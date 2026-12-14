@@ -49,6 +49,7 @@
                 <Border x:Name="AccentBorder"
                         CornerRadius="{Binding DataContext.CornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
                         ClipToBounds="True"
+                        SizeChanged="OnCardAccentSizeChanged"
                         BorderBrush="{Binding DataContext.AccentColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"
                         BorderThickness="{Binding DataContext.AccentBorderThickness, RelativeSource={RelativeSource AncestorType=Window}}">
                     <Border.Background>
@@ -61,7 +62,7 @@
                         </MultiBinding>
                     </Border.Background>
 
-                <Grid>
+                <Grid x:Name="CardContentGrid">
                     <Image Opacity="{Binding BackgroundImageOpacity}"
                            IsHitTestVisible="False"
                            HorizontalAlignment="Center"
@@ -166,12 +167,22 @@
                         </Grid.ColumnDefinitions>
 
                         <!-- Icon column -->
-                        <Image Grid.Column="0" VerticalAlignment="Top"
+                        <Image Grid.Column="0"
                                Width="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                Margin="0,0,8,0"
                                Stretch="Uniform"
                                Visibility="{Binding DataContext.ShowNotificationIcons, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
+                            <Image.Style>
+                                <Style TargetType="Image">
+                                    <Setter Property="VerticalAlignment" Value="Top"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.SingleLineMode, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Image.Style>
                             <Image.Source>
                                 <MultiBinding Converter="{StaticResource AppIconConverter}">
                                     <Binding Path="AppName"/>
@@ -536,7 +547,7 @@
                     <!-- Show the background tint overlay -->
                     <Setter TargetName="HighlightOverlay" Property="Opacity"
                             Value="{Binding HighlightOverlayOpacity}"/>
-                    <!-- Also frame the outer card with the highlight colour -->
+                    <!-- Also frame the outer card with the highlight color -->
                     <Setter TargetName="Card" Property="BorderBrush"
                             Value="{Binding HighlightColor, Converter={StaticResource ColorToBrush}}"/>
                     <Setter TargetName="Card" Property="BorderThickness"
@@ -550,7 +561,7 @@
     <Grid>
         <!-- Subtle backdrop tint visible ONLY while Resize Mode is active so the full overlay zone is clear even when idle -->
         <Border x:Name="ResizeBackdropBorder"
-                Visibility="{Binding ResizeHandlesVisibility}"
+                Visibility="{Binding ResizeHandlesVisibility, FallbackValue=Collapsed}"
                 CornerRadius="{Binding CornerRadius}"
                 Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                 Opacity="0.08"/>
@@ -640,24 +651,97 @@
                 <!-- Search bar (toggled via right-click context menu) -->
                 <Border x:Name="SearchBarBorder"
                         Visibility="{Binding SearchBarVisibility}"
-                        Margin="0,0,0,4"
+                        Margin="{Binding CardMargin}"
                         CornerRadius="{Binding CornerRadius}"
-                        Padding="8,6">
+                        BorderBrush="{Binding BorderColor, Converter={StaticResource ColorToBrush}}"
+                        BorderThickness="{Binding CardBorderThickness}"
+                        Padding="10,6">
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource ColorToOpacityBrush}">
                             <Binding Path="BackgroundColor"/>
                             <Binding Path="BackgroundOpacity"/>
                         </MultiBinding>
                     </Border.Background>
-                    <TextBox x:Name="SearchBox"
-                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                             FontFamily="{Binding FontFamily}"
-                             FontSize="{Binding FontSize}"
-                             Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             CaretBrush="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
-                             VerticalContentAlignment="Center"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0">
+                            <TextBlock Text="Filter visible notifications..."
+                                       IsHitTestVisible="False"
+                                       FontFamily="{Binding FontFamily}"
+                                       FontSize="{Binding FontSize}"
+                                       Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                       Opacity="0.6"
+                                       VerticalAlignment="Center"
+                                       Margin="2,0,4,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text.Length, ElementName=SearchBox}" Value="0">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBox x:Name="SearchBox"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="{Binding FontFamily}"
+                                     FontSize="{Binding FontSize}"
+                                     Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     CaretBrush="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                     VerticalContentAlignment="Center"
+                                     AutomationProperties.Name="Filter notifications"/>
+                        </Grid>
+                        <Button x:Name="CloseSearchBarButton"
+                                Grid.Column="1"
+                                Content="×"
+                                Click="OnCloseSearchBarClick"
+                                Width="22" Height="22"
+                                Margin="6,0,0,0"
+                                Cursor="Hand"
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTip="Clear and hide search bar (Esc)"
+                                AutomationProperties.Name="Close search bar">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Border x:Name="CloseBg"
+                                                Background="{TemplateBinding Background}"
+                                                CornerRadius="5">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                        </Border>
+                                        <Border x:Name="FocusRing"
+                                                CornerRadius="5"
+                                                BorderThickness="2"
+                                                BorderBrush="{DynamicResource AccentBrush}"
+                                                IsHitTestVisible="False"
+                                                Visibility="Collapsed"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="CloseBg" Property="Background" Value="#28FFFFFF"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="CloseBg" Property="Background" Value="#40FFFFFF"/>
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
                 </Border>
 
                 <!-- Notification items -->
@@ -668,6 +752,22 @@
                     <ItemsControl.ItemContainerStyle>
                         <Style TargetType="ContentPresenter">
                             <Setter Property="Focusable" Value="True"/>
+                            <Setter Property="FocusVisualStyle">
+                                <Setter.Value>
+                                    <Style>
+                                        <Setter Property="Control.Template">
+                                            <Setter.Value>
+                                                <ControlTemplate>
+                                                    <Border CornerRadius="6"
+                                                            BorderThickness="2"
+                                                            BorderBrush="{DynamicResource AccentBrush}"
+                                                            SnapsToDevicePixels="True"/>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Setter.Value>
+                            </Setter>
                             <Setter Property="AutomationProperties.Name">
                                 <Setter.Value>
                                     <MultiBinding Converter="{StaticResource VoiceAccessAutomationName}">
@@ -691,7 +791,7 @@
                                         <Setter.Value>
                                             <ControlTemplate TargetType="GroupItem">
                                                 <Border x:Name="GroupContainer"
-                                                        Margin="0"
+                                                        Margin="{Binding DataContext.CardMargin, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         Padding="10,10,10,2"
                                                         CornerRadius="{Binding DataContext.CornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
                                                         BorderBrush="{Binding DataContext.BorderColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"
@@ -719,15 +819,17 @@
                                                                         BorderBrush="{Binding DataContext.AccentColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"
                                                                         BorderThickness="1"/>
 
-                                                                <StackPanel Orientation="Horizontal" Margin="10,6">
+                                                                <StackPanel x:Name="GroupHeaderStack" Orientation="Horizontal" Margin="10,6">
                                                                     <TextBlock x:Name="GroupHeaderText"
                                                                                Text="{Binding Name}"
+                                                                               VerticalAlignment="Center"
                                                                                FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                FontSize="{Binding DataContext.AppNameFontSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="{Binding DataContext.TitleColor, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ColorToBrush}}"/>
                                                                     <TextBlock x:Name="GroupHeaderCount"
-                                                                               Text="{Binding ItemCount, StringFormat='{} ({0})'}"
+                                                                               Text="{Binding ItemCount, StringFormat='{}({0})'}"
+                                                                               VerticalAlignment="Center"
                                                                                Margin="6,0,0,0"
                                                                                FontFamily="{Binding DataContext.FontFamily, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                                FontSize="{Binding DataContext.FontSize, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -763,6 +865,7 @@
                                                     <DataTrigger Binding="{Binding DataContext.AppGroupingStyle, RelativeSource={RelativeSource AncestorType=Window}}" Value="Minimal Label">
                                                         <Setter TargetName="GroupContainer" Property="BorderThickness" Value="0"/>
                                                         <Setter TargetName="GroupContainer" Property="Padding" Value="0"/>
+                                                        <Setter TargetName="GroupHeaderStack" Property="Margin" Value="0,4"/>
                                                         <Setter TargetName="NeutralHeaderSurface" Property="Visibility" Value="Collapsed"/>
                                                         <Setter TargetName="AccentHeaderSurface" Property="Visibility" Value="Collapsed"/>
                                                         <Setter TargetName="GroupHeaderDivider" Property="Visibility" Value="Visible"/>
@@ -780,11 +883,23 @@
                 <!-- Overflow indicator -->
                 <Border x:Name="OverflowBadge"
                         Visibility="{Binding Queue.HasOverflow, Converter={StaticResource BoolToVis}}"
-                        Margin="0,0,0,4" Padding="12,8"
+                        Margin="{Binding CardMargin}" Padding="12,8"
                         CornerRadius="{Binding CornerRadius}"
+                        BorderBrush="{Binding BorderColor, Converter={StaticResource ColorToBrush}}"
+                        BorderThickness="{Binding CardBorderThickness}"
                         HorizontalAlignment="Left"
                         Cursor="Hand"
                         ToolTip="Scrollbars only help when the currently retained cards exceed the overlay height. Notifications beyond the retained limit are discarded immediately for privacy and only counted here.">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Opacity" Value="1"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Opacity" Value="0.88"/>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
                     <Border.Background>
                         <MultiBinding Converter="{StaticResource ColorToOpacityBrush}">
                             <Binding Path="BackgroundColor"/>
@@ -793,10 +908,7 @@
                     </Border.Background>
                     <TextBlock Foreground="{Binding TextColor, Converter={StaticResource ColorToBrush}}"
                                FontSize="{Binding FontSize}"
-                               FontFamily="{Binding FontFamily}">
-                        <Run Text="+"/><Run Text="{Binding Queue.OverflowCount, Mode=OneWay}"/>
-                        <Run Text=" not shown"/>
-                    </TextBlock>
+                               FontFamily="{Binding FontFamily}"><Run Text="+"/><Run Text="{Binding Queue.OverflowCount, Mode=OneWay}"/><Run Text=" not shown"/></TextBlock>
                 </Border>
             </StackPanel>
         </ScrollViewer>
@@ -805,7 +917,7 @@
         <Border x:Name="IdlePlaceholderCard"
                 Visibility="{Binding EmptyStateVisibility}"
                 VerticalAlignment="{Binding IdleCardVerticalAlignment}"
-                Margin="{Binding CardMargin}"
+                Margin="{Binding IdleCardMargin}"
                 CornerRadius="{Binding IdleCornerRadius}"
                 Opacity="{Binding IdleOpacity}"
                 Padding="{Binding IdlePadding}"
@@ -817,14 +929,14 @@
                            FontFamily="{Binding FontFamily}"
                            FontSize="{Binding IdleFontSize}"
                            Foreground="{Binding IdleTextColor, Converter={StaticResource ColorToBrush}}"
-                           Opacity="0.78"
+                           Opacity="0.95"
                            HorizontalAlignment="Center"
                            TextAlignment="Center"/>
                 <TextBlock Text="{Binding IdleHintText}" Visibility="{Binding IdleHintVisibility}"
                            FontFamily="{Binding FontFamily}"
-                           FontSize="11"
+                           FontSize="{Binding IdleHintFontSize}"
                            Foreground="{Binding IdleTextColor, Converter={StaticResource ColorToBrush}}"
-                           Opacity="0.58"
+                           Opacity="0.78"
                            Margin="0,4,0,0"
                            TextWrapping="Wrap"
                            HorizontalAlignment="Center"
@@ -835,7 +947,7 @@
 
         <!-- Dashed outline shown ONLY while Resize Mode is explicitly active -->
         <Rectangle x:Name="FixedIdleFrame"
-                   Visibility="{Binding FixedIdleFrameVisibility}"
+                   Visibility="{Binding FixedIdleFrameVisibility, FallbackValue=Collapsed}"
                    IsHitTestVisible="False"
                    Stroke="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                    StrokeThickness="1.5"
@@ -861,7 +973,7 @@
         <Grid x:Name="ResizeChromeLayer"
               Opacity="1"
               IsHitTestVisible="False"
-              Visibility="{Binding ResizeHandlesVisibility}">
+              Visibility="{Binding ResizeHandlesVisibility, FallbackValue=Collapsed}">
             <!-- Crisp visual edge pills -->
             <Border IsHitTestVisible="False" Width="4" Height="32" CornerRadius="2"
                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="1,0,0,0" Opacity="0.90"
@@ -890,7 +1002,7 @@
         <!-- Interactive perimeter resize grips: active ONLY while Resize Mode is explicitly turned on -->
         <Grid x:Name="ResizeThumbsLayer"
               Opacity="1"
-              Visibility="{Binding ResizeHandlesVisibility}">
+              Visibility="{Binding ResizeHandlesVisibility, FallbackValue=Collapsed}">
             <Grid.Resources>
                 <Style x:Key="OverlayResizeThumbStyle" TargetType="Thumb">
                     <Setter Property="Background" Value="#01000000"/>
@@ -944,44 +1056,61 @@
 
         <!-- Floating Resize Mode banner with one-click Done button (visible ONLY while Resize Mode is active) -->
         <Border x:Name="ResizeModeBar"
-                Visibility="{Binding ResizeHandlesVisibility}"
+                Visibility="{Binding ResizeHandlesVisibility, FallbackValue=Collapsed}"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Bottom"
-                Margin="0,0,0,12"
+                Margin="8,0,8,12"
                 Padding="10,6"
                 CornerRadius="8"
-                Background="#EB161616"
+                Background="{DynamicResource SurfaceBgBrush}"
                 BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                 BorderThickness="1">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
                 <TextBlock x:Name="ResizeModeBarText"
+                           Grid.Column="0"
                            Text="Resize Mode · Drag edges"
-                           FontFamily="Segoe UI"
-                           FontSize="11.5"
+                           FontFamily="{DynamicResource UIFont}"
+                           FontSize="12"
                            FontWeight="SemiBold"
-                           Foreground="#FFF3F3F3"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center"
                            Margin="0,0,10,0"/>
                 <Button x:Name="ExitResizeModeButton"
+                        Grid.Column="1"
                         Content="Done"
                         Click="OnExitResizeModeClick"
                         Cursor="Hand"
-                        Padding="10,3"
-                        FontFamily="Segoe UI"
-                        FontSize="11.5"
+                        MinHeight="26"
+                        Padding="10,4"
+                        FontFamily="{DynamicResource UIFont}"
+                        FontSize="12"
                         FontWeight="SemiBold"
                         Foreground="{Binding HeaderChipForeground, Converter={StaticResource ColorToBrush}}"
                         Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                         BorderThickness="0"
+                        AutomationProperties.Name="Exit resize mode"
                         ToolTip="Exit Resize Mode and hide the resize frame (Esc)">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="DoneChip"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="5"
-                                    Padding="{TemplateBinding Padding}">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                            <Grid>
+                                <Border x:Name="DoneChip"
+                                        Background="{TemplateBinding Background}"
+                                        CornerRadius="6"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <Border x:Name="FocusRing"
+                                        CornerRadius="6"
+                                        BorderThickness="2"
+                                        BorderBrush="{DynamicResource FocusIndicatorBrush}"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed"/>
+                            </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="DoneChip" Property="Opacity" Value="0.88"/>
@@ -989,11 +1118,17 @@
                                 <Trigger Property="IsPressed" Value="True">
                                     <Setter TargetName="DoneChip" Property="Opacity" Value="0.74"/>
                                 </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="DoneChip" Property="Opacity" Value="0.4"/>
+                                </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
-            </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Transient HUD pill for live resize / Ctrl+Scroll card zoom feedback -->
@@ -1002,17 +1137,17 @@
                 IsHitTestVisible="False"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Bottom"
-                Margin="0,0,0,48"
-                Padding="10,5"
+                Margin="8,0,8,58"
+                Padding="10,6"
                 CornerRadius="8"
-                Background="#E6141414"
+                Background="{DynamicResource SurfaceBgBrush}"
                 BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                 BorderThickness="1">
             <TextBlock x:Name="OverlayHudText"
-                       FontFamily="Segoe UI"
-                       FontSize="11.5"
+                       FontFamily="{DynamicResource UIFont}"
+                       FontSize="12"
                        FontWeight="SemiBold"
-                       Foreground="#FFF3F3F3"/>
+                       Foreground="{DynamicResource TextPrimaryBrush}"/>
         </Border>
     </Grid>
 </Window>

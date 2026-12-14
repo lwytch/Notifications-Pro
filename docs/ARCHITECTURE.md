@@ -20,7 +20,7 @@ App.xaml.cs
 ├── NotificationListener       WinRT capture, targeted accessibility hooks (SHOW/NAMECHANGE), diagnostics, retry, suppression
 ├── SpokenNotificationService  Built-in WinRT + dedicated-STA SAPI narration pipeline and voice playback tracking
 ├── HotkeyManager              Register global shortcuts on a dedicated hidden message-only HwndSource
-├── SettingsThemeService       Apply runtime settings-window theme resources (frozen brushes + dynamic focus contrast)
+├── SettingsThemeService       Apply runtime settings-window and tray-menu theme palettes (frozen brushes, WCAG AA semantic status brushes, dynamic focus contrast)
 ├── OverlayWindow              Overlay shell, DPI-aware placement/fullscreen/hover bounds, Fixed/Auto height & measured card fit, native alpha=0 empty click-through, animation, scroll behavior
 │   └── OverlayViewModel       Bind visible queue state plus overlay-facing settings, height-mode state, and resize chrome visibility
 └── SettingsWindow             Tabbed settings surface with Alt+key mnemonics and dynamic DWM titlebar theming
@@ -28,7 +28,7 @@ App.xaml.cs
 ```
 
 `App.xaml.cs` also owns single-instance enforcement (`Mutex` + user-scoped named pipe CLI forwarding for `--pause`, `--resume`, `--theme`, `--send-test`, `--hide`, `--show`, `--show-settings`), non-destructive High Contrast runtime rendering, the tray icon, focus-mode timer, presentation-mode polling, scheduled theme switching, first-run flow, and unified shutdown cleanup.
-Shared cross-cutting helpers include `DpiCoordinateHelper` (per-monitor DPI physical-pixel ↔ WPF DIP conversions) and `SafeClipboardHelper` (retry wrapper for locked Windows clipboards).
+Shared cross-cutting helpers include `WindowChromeHelper` (shared DWM dark/light titlebar theming, Windows 11 corner rounding, and `RectangleGeometry` rounded clipping for borderless popups and cards), `DpiCoordinateHelper` (per-monitor DPI physical-pixel ↔ WPF DIP conversions), and `SafeClipboardHelper` (retry wrapper for locked Windows clipboards).
 
 ## Settings Surface
 

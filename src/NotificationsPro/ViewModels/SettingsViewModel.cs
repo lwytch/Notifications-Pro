@@ -120,12 +120,14 @@ public partial class SettingsViewModel : BaseViewModel
     public Visibility BannerCompactVisibility => SingleLineWrapText ? Visibility.Collapsed : Visibility.Visible;
     public Visibility BannerWrappedVisibility => SingleLineWrapText ? Visibility.Visible : Visibility.Collapsed;
     public double PreviewBannerLineHeight => Math.Max(ShowAppName ? AppNameFontSize : 0, Math.Max(ShowNotificationTitle ? TitleFontSize : 0, Math.Max(ShowNotificationBody ? FontSize : 0, ShowTimestamp ? TimestampFontSize : 0))) * LineSpacing;
+    public double PreviewBodyLineHeight => Math.Max(1.0, FontSize * LineSpacing);
     public double PreviewBannerMaxHeight => Math.Max(4, SingleLineMaxLines * PreviewBannerLineHeight);
     private void NotifyBannerPreview()
     {
         OnPropertyChanged(nameof(BannerCompactVisibility));
         OnPropertyChanged(nameof(BannerWrappedVisibility));
         OnPropertyChanged(nameof(PreviewBannerLineHeight));
+        OnPropertyChanged(nameof(PreviewBodyLineHeight));
         OnPropertyChanged(nameof(PreviewBannerMaxHeight));
     }
 
@@ -614,7 +616,19 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Accessibility — Timing
     private bool _persistentNotifications;
-    public bool PersistentNotifications { get => _persistentNotifications; set { if (SetProperty(ref _persistentNotifications, value)) QueueSave(); } }
+    public bool PersistentNotifications
+    {
+        get => _persistentNotifications;
+        set
+        {
+            if (!SetProperty(ref _persistentNotifications, value))
+                return;
+            OnPropertyChanged(nameof(IsDurationConfigurable));
+            QueueSave();
+        }
+    }
+
+    public bool IsDurationConfigurable => !_persistentNotifications;
 
     // Accessibility — Master toggle
     private bool _accessibilityModeEnabled;
@@ -787,7 +801,7 @@ public partial class SettingsViewModel : BaseViewModel
     private string _densityPreset = "Comfortable";
     public string DensityPreset { get => _densityPreset; set { if (SetProperty(ref _densityPreset, value)) QueueSave(); } }
 
-    private string _notificationAccessStatusSummary = "Checking Windows notification access...";
+    private string _notificationAccessStatusSummary = "Checking Windows Notification Access...";
     public string NotificationAccessStatusSummary
     {
         get => _notificationAccessStatusSummary;
@@ -869,7 +883,7 @@ public partial class SettingsViewModel : BaseViewModel
                     : "Requires direct Windows Notification Access above to hide native Windows popups reliably.";
             }
 
-            return "Checking Windows notification access...";
+            return "Checking Windows Notification Access...";
         }
     }
 
@@ -1093,6 +1107,7 @@ public partial class SettingsViewModel : BaseViewModel
         if (!SetProperty(ref _settingsWindowCornerRadius, value, propertyName))
             return;
 
+        OnPropertyChanged(nameof(EffectiveSettingsCornerRadius));
         MarkSettingsThemeCustomIfNeeded();
         QueueSave();
     }
@@ -1171,6 +1186,7 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(SettingsSurfaceOpacity));
         OnPropertyChanged(nameof(SettingsElementOpacity));
         OnPropertyChanged(nameof(SettingsWindowCornerRadius));
+        OnPropertyChanged(nameof(EffectiveSettingsCornerRadius));
 
         if (queueSave)
             QueueSave();
@@ -1678,11 +1694,21 @@ public partial class SettingsViewModel : BaseViewModel
         {
             if (!SetProperty(ref _settingsDisplayMode, value)) return;
             OnPropertyChanged(nameof(IsPopupDisplayMode));
+            OnPropertyChanged(nameof(EffectiveSettingsCornerRadius));
+            OnPropertyChanged(nameof(SettingsRootBorderThickness));
             QueueSave();
         }
     }
 
     public bool IsPopupDisplayMode => string.Equals(_settingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
+
+    public CornerRadius EffectiveSettingsCornerRadius => IsPopupDisplayMode
+        ? new CornerRadius(Math.Clamp(_settingsWindowCornerRadius, 0, 48))
+        : new CornerRadius(0);
+
+    public Thickness SettingsRootBorderThickness => IsPopupDisplayMode
+        ? new Thickness(1)
+        : new Thickness(0);
 
     private bool _popupAutoClose;
     public bool PopupAutoClose { get => _popupAutoClose; set { if (SetProperty(ref _popupAutoClose, value)) QueueSave(); } }
@@ -2029,7 +2055,19 @@ public partial class SettingsViewModel : BaseViewModel
     public ObservableCollection<string> SavedProfiles { get; } = new();
 
     private string _newProfileName = "";
-    public string NewProfileName { get => _newProfileName; set => SetProperty(ref _newProfileName, value); }
+    public string NewProfileName
+    {
+        get => _newProfileName;
+        set
+        {
+            if (!SetProperty(ref _newProfileName, value))
+                return;
+            OnPropertyChanged(nameof(CanSaveProfile));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    public bool CanSaveProfile => !string.IsNullOrWhiteSpace(_newProfileName);
 
     public ImageSource TrayIconImage { get; }
 
@@ -2159,7 +2197,7 @@ public partial class SettingsViewModel : BaseViewModel
         SetFontPresetCommand = new RelayCommand(o => FontFamily = o as string ?? "Segoe UI");
         UndoCommand = new RelayCommand(_ => Undo(), _ => _undoStack.Count > 0);
         RedoCommand = new RelayCommand(_ => Redo(), _ => _redoStack.Count > 0);
-        SaveProfileCommand = new RelayCommand(_ => SaveProfile());
+        SaveProfileCommand = new RelayCommand(_ => SaveProfile(), _ => CanSaveProfile);
         LoadProfileCommand = new RelayCommand(o => LoadProfile(o as string));
         DeleteProfileCommand = new RelayCommand(o => DeleteProfile(o as string));
         DismissFirstRunTipCommand = new RelayCommand(_ => DismissFirstRunTip());
@@ -2624,6 +2662,9 @@ public partial class SettingsViewModel : BaseViewModel
 
         OnPropertyChanged(nameof(IsStackedLayout));
         OnPropertyChanged(nameof(IsPopupDisplayMode));
+        OnPropertyChanged(nameof(EffectiveSettingsCornerRadius));
+        OnPropertyChanged(nameof(SettingsRootBorderThickness));
+        OnPropertyChanged(nameof(IsDurationConfigurable));
         OnPropertyChanged(nameof(PreviewAccentBorderThickness));
         OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
         OnPropertyChanged(nameof(OverlayHeightSliderLabel));
@@ -4184,6 +4225,7 @@ public class PerAppConfigEntry : BaseViewModel
 
             OnPropertyChanged(nameof(BackgroundImageDisplay));
             OnPropertyChanged(nameof(BackgroundImageToolTip));
+            OnPropertyChanged(nameof(HasBackgroundImage));
             OnPropertyChanged(nameof(HasOverrides));
             _onChanged?.Invoke(this);
         }
@@ -4210,6 +4252,8 @@ public class PerAppConfigEntry : BaseViewModel
     public string BackgroundImageToolTip => string.IsNullOrWhiteSpace(BackgroundImagePath)
         ? "This app uses the global card background from Appearance."
         : BackgroundImagePath;
+
+    public bool HasBackgroundImage => !string.IsNullOrWhiteSpace(BackgroundImagePath);
 
     public bool HasOverrides =>
         !string.Equals(Sound, DefaultOption, StringComparison.OrdinalIgnoreCase)
@@ -4247,6 +4291,7 @@ public class PerAppConfigEntry : BaseViewModel
             OnPropertyChanged(nameof(BackgroundImagePath));
             OnPropertyChanged(nameof(BackgroundImageDisplay));
             OnPropertyChanged(nameof(BackgroundImageToolTip));
+            OnPropertyChanged(nameof(HasBackgroundImage));
             changed = true;
         }
 

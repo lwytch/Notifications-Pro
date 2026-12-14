@@ -101,6 +101,103 @@ public static class SettingsThemeService
         SetBrush(resources, "BorderLightBrush", WithAlpha(LightenColor(colors[8], 0.1), elementAlpha));
         SetBrush(resources, "PrimaryButtonForegroundBrush", GetReadableTextColor(colors[7]));
         SetBrush(resources, "FocusIndicatorBrush", GetReadableTextColor(colors[0]));
+
+        // Theme-aware semantic status brushes (WCAG AA contrast on Dark, Light, High Contrast, and Custom surfaces)
+        var isHighContrast = string.Equals(mode, ModeHighContrast, StringComparison.OrdinalIgnoreCase);
+        var semantic = GetSemanticStatusColors(colors[1], isHighContrast);
+        SetBrush(resources, "SuccessBrush", semantic.Success);
+        SetBrush(resources, "WarningBrush", semantic.Warning);
+        SetBrush(resources, "ErrorBrush", semantic.Error);
+        SetBrush(resources, "SuccessMutedBrush", semantic.SuccessMuted);
+        SetBrush(resources, "WarningMutedBrush", semantic.WarningMuted);
+        SetBrush(resources, "ErrorMutedBrush", semantic.ErrorMuted);
+    }
+
+    public readonly record struct SemanticStatusColors(
+        string Success,
+        string Warning,
+        string Error,
+        string SuccessMuted,
+        string WarningMuted,
+        string ErrorMuted);
+
+    /// <summary>
+    /// Computes WCAG-accessible semantic status colors (Success, Warning, Error + subtle muted tints)
+    /// matched to the active surface background luminance and High Contrast mode.
+    /// </summary>
+    public static SemanticStatusColors GetSemanticStatusColors(string surfaceBgHex, bool isHighContrast = false)
+    {
+        if (isHighContrast)
+        {
+            return new SemanticStatusColors(
+                Success: "#00FF00",
+                Warning: "#FFFF00",
+                Error: "#FF5555",
+                SuccessMuted: "#3300FF00",
+                WarningMuted: "#33FFFF00",
+                ErrorMuted: "#33FF5555");
+        }
+
+        var isLightSurface = IsLightColor(surfaceBgHex);
+        if (isLightSurface)
+        {
+            return new SemanticStatusColors(
+                Success: "#0B6632",
+                Warning: "#7D5100",
+                Error: "#B42318",
+                SuccessMuted: "#1F0B6632",
+                WarningMuted: "#247D5100",
+                ErrorMuted: "#1FB42318");
+        }
+
+        return new SemanticStatusColors(
+            Success: "#5FE09D",
+            Warning: "#F5B942",
+            Error: "#FF6B6B",
+            SuccessMuted: "#285FE09D",
+            WarningMuted: "#28F5B942",
+            ErrorMuted: "#28FF6B6B");
+    }
+
+    /// <summary>
+    /// Resolves the 9-channel UI palette [WindowBg, SurfaceBg, SurfaceLight, SurfaceHover,
+    /// TextPrimary, TextSecondary, TextMuted, Accent, Border] for the given AppSettings.
+    /// Used by both WPF DynamicResources and the WinForms system tray menu renderer.
+    /// </summary>
+    public static string[] ResolvePaletteColors(AppSettings settings)
+    {
+        var mode = NormalizeThemeMode(settings.SettingsThemeMode);
+        if (mode == ModeSystem)
+            return IsSystemLightTheme() ? (string[])WindowsLightDefaults.Clone() : (string[])WindowsDarkDefaults.Clone();
+        if (mode == ModeWindowsLight)
+            return (string[])WindowsLightDefaults.Clone();
+        if (mode == ModeWindowsDark)
+            return (string[])WindowsDarkDefaults.Clone();
+        if (mode == ModeHighContrast)
+            return (string[])HighContrastDefaults.Clone();
+
+        return new[]
+        {
+            settings.SettingsWindowBg, settings.SettingsWindowSurface,
+            settings.SettingsWindowSurfaceLight, settings.SettingsWindowSurfaceHover,
+            settings.SettingsWindowText, settings.SettingsWindowTextSecondary,
+            settings.SettingsWindowTextMuted,
+            settings.SettingsWindowAccent, settings.SettingsWindowBorder,
+        };
+    }
+
+    private static bool IsLightColor(string hex)
+    {
+        try
+        {
+            var rgb = ParseToRgbHex(hex);
+            return ContrastHelper.GetContrastRatio("#000000", rgb)
+                >= ContrastHelper.GetContrastRatio("#FFFFFF", rgb);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static string NormalizeThemeMode(string? mode)

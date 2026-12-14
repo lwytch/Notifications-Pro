@@ -42,11 +42,13 @@ public partial class App : Application
     private bool _highContrastOverrideActive;
     private bool _cleanedUp;
 
+    private WinForms.ContextMenuStrip? _trayContextMenu;
     private WinForms.ToolStripMenuItem? _showHideItem;
     private WinForms.ToolStripMenuItem? _pauseResumeItem;
     private WinForms.ToolStripMenuItem? _clickThroughItem;
     private WinForms.ToolStripMenuItem? _resizeOverlayItem;
     private WinForms.ToolStripMenuItem? _alwaysOnTopItem;
+    private WinForms.ToolStripMenuItem? _clearAllItem;
     private WinForms.ToolStripMenuItem? _statusItem;
     private WinForms.ToolStripMenuItem? _accessDetailItem;
     private WinForms.ToolStripMenuItem? _grantAccessItem;
@@ -54,6 +56,7 @@ public partial class App : Application
     private WinForms.ToolStripMenuItem? _quickMuteItem;
     private WinForms.ToolStripMenuItem? _themeSwitchItem;
     private WinForms.ToolStripMenuItem? _profileSwitchItem;
+    private string? _lastAppliedProfileName;
     private ProfileManager? _profileManager;
     private DispatcherTimer? _focusTimer;
     private DateTime _focusEndTime;
@@ -199,16 +202,27 @@ public partial class App : Application
         _queueManager.NotificationAdded += appName =>
             Services.SoundService.PlaySound(appName, _settingsManager.Settings);
 
-        // Update tray icon badge when notification count changes
+        // Update tray icon badge and Clear All availability when notification count changes
         ((System.Collections.Specialized.INotifyCollectionChanged)_queueManager.VisibleNotifications)
-            .CollectionChanged += (_, _) => Dispatcher.InvokeAsync(UpdateTrayIcon);
+            .CollectionChanged += (_, _) => Dispatcher.InvokeAsync(() =>
+            {
+                UpdateTrayIcon();
+                if (_clearAllItem != null)
+                    _clearAllItem.Enabled = (_queueManager?.VisibleNotifications.Count ?? 0) > 0;
+            });
 
         SetupTrayIcon();
 
-        // Apply settings window theme preset/custom palette.
-        Services.SettingsThemeService.ApplySettingsTheme(GetEffectiveRuntimeSettings());
+        // Apply settings window theme preset/custom palette + sync tray context menu theme.
+        var initialThemeSettings = GetEffectiveRuntimeSettings();
+        Services.SettingsThemeService.ApplySettingsTheme(initialThemeSettings);
+        ApplyTrayMenuTheme(initialThemeSettings);
         _settingsManager.SettingsChanged += () =>
-            Services.SettingsThemeService.ApplySettingsTheme(GetEffectiveRuntimeSettings());
+        {
+            var effective = GetEffectiveRuntimeSettings();
+            Services.SettingsThemeService.ApplySettingsTheme(effective);
+            ApplyTrayMenuTheme(effective);
+        };
         _settingsManager.SettingsChanged += RefreshOpenSettingsWindowFromCurrentSettings;
 
         // Apply High Contrast theme if active and respected (runtime override without clobbering saved theme)
@@ -465,6 +479,7 @@ public partial class App : Application
         var effective = GetEffectiveRuntimeSettings();
         _overlayViewModel?.ApplySettings(effective);
         Services.SettingsThemeService.ApplySettingsTheme(effective);
+        ApplyTrayMenuTheme(effective);
     }
 
     private void RefreshHotkeys()
@@ -505,22 +520,22 @@ public partial class App : Application
 
         _showHideItem = new WinForms.ToolStripMenuItem("Hide Overlay", null, (_, _) => ToggleOverlay());
         _pauseResumeItem = new WinForms.ToolStripMenuItem("Pause Notifications", null, (_, _) => TogglePause());
-        _clickThroughItem = new WinForms.ToolStripMenuItem("Enable Click-Through", null, (_, _) => ToggleClickThrough());
+        _clickThroughItem = new WinForms.ToolStripMenuItem("Click-Through Mode", null, (_, _) => ToggleClickThrough());
         _resizeOverlayItem = new WinForms.ToolStripMenuItem("Resize Overlay", null, (_, _) => ToggleResizeModeFromUi());
-        _alwaysOnTopItem = new WinForms.ToolStripMenuItem("Disable Always on Top", null, (_, _) => ToggleAlwaysOnTop());
+        _alwaysOnTopItem = new WinForms.ToolStripMenuItem("Always on Top", null, (_, _) => ToggleAlwaysOnTop());
+        _clearAllItem = new WinForms.ToolStripMenuItem("Clear All Notifications", null, (_, _) => _queueManager?.ClearAll());
 
         var contextMenu = new WinForms.ContextMenuStrip();
-        contextMenu.BackColor = Drawing.Color.FromArgb(28, 28, 28);
-        contextMenu.ForeColor = Drawing.Color.FromArgb(243, 243, 243);
-        contextMenu.Renderer = new DarkMenuRenderer();
+        _trayContextMenu = contextMenu;
+        ApplyTrayMenuTheme(GetEffectiveRuntimeSettings());
 
         _statusItem = new WinForms.ToolStripMenuItem("Capture: Checking...") { Enabled = false };
         _accessDetailItem = new WinForms.ToolStripMenuItem("Status: Initializing...") { Enabled = false };
-        _grantAccessItem = new WinForms.ToolStripMenuItem("Open Privacy → Notifications...", null, (_, _) => OpenNotificationSettings())
+        _grantAccessItem = new WinForms.ToolStripMenuItem("Open Windows Privacy → Notifications...", null, (_, _) => OpenNotificationSettings())
         {
             Visible = true
         };
-        var openWindowsDndItem = new WinForms.ToolStripMenuItem("Open Windows Do Not Disturb...", null, (_, _) => OpenWindowsNotificationsSettings());
+        var openWindowsDndItem = new WinForms.ToolStripMenuItem("Open Windows Do Not Disturb Settings...", null, (_, _) => OpenWindowsNotificationsSettings());
         var retryAccessItem = new WinForms.ToolStripMenuItem("Retry Access Check", null, async (_, _) =>
         {
             try
@@ -583,10 +598,10 @@ public partial class App : Application
         contextMenu.Opening += OnTrayMenuOpening;
 
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
-        contextMenu.Items.Add("Clear All Notifications", null, (_, _) => _queueManager?.ClearAll());
+        contextMenu.Items.Add(_clearAllItem);
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
         contextMenu.Items.Add("Copy Session Archive to Clipboard", null, (_, _) => ViewSessionArchive());
-        contextMenu.Items.Add("Settings...", null, (_, _) => ShowSettings());
+        contextMenu.Items.Add("Open Settings...", null, (_, _) => ShowSettings());
         contextMenu.Items.Add("About Notifications Pro", null, (_, _) => ShowAboutDialog());
         contextMenu.Items.Add(new WinForms.ToolStripSeparator());
         contextMenu.Items.Add("Quit", null, (_, _) => QuitApp());
@@ -703,29 +718,35 @@ public partial class App : Application
 
         if (_showHideItem != null)
         {
-            var label = _overlayWindow?.IsVisible == true ? "Hide Overlay" : "Show Overlay";
-            if (hotkeysOn && s != null && !string.IsNullOrWhiteSpace(s.HotkeyToggleOverlay))
-                label += $"    {s.HotkeyToggleOverlay}";
-            _showHideItem.Text = label;
+            _showHideItem.Text = _overlayWindow?.IsVisible == true ? "Hide Overlay" : "Show Overlay";
+            _showHideItem.ShortcutKeyDisplayString = hotkeysOn && s != null && !string.IsNullOrWhiteSpace(s.HotkeyToggleOverlay)
+                ? s.HotkeyToggleOverlay
+                : string.Empty;
         }
 
         var isPaused = _queueManager?.IsPaused == true;
         if (_pauseResumeItem != null)
         {
-            var label = isPaused ? "Resume Notifications" : "Pause Notifications";
-            if (hotkeysOn && s != null && !string.IsNullOrWhiteSpace(s.HotkeyToggleDnd))
-                label += $"    {s.HotkeyToggleDnd}";
-            _pauseResumeItem.Text = label;
+            _pauseResumeItem.Text = isPaused ? "Resume Notifications" : "Pause Notifications";
+            _pauseResumeItem.ShortcutKeyDisplayString = hotkeysOn && s != null && !string.IsNullOrWhiteSpace(s.HotkeyToggleDnd)
+                ? s.HotkeyToggleDnd
+                : string.Empty;
             _pauseResumeItem.Checked = isPaused;
         }
 
         if (_clickThroughItem != null)
         {
             var isClickThrough = _settingsManager?.Settings.ClickThrough == true;
-            _clickThroughItem.Text = isClickThrough
-                ? "Click-Through (Clicks Pass Through)"
-                : "Click-Through";
+            _clickThroughItem.Text = "Click-Through Mode";
             _clickThroughItem.Checked = isClickThrough;
+        }
+
+        if (_clearAllItem != null)
+        {
+            _clearAllItem.Enabled = (_queueManager?.VisibleNotifications.Count ?? 0) > 0;
+            _clearAllItem.ShortcutKeyDisplayString = hotkeysOn && s != null && !string.IsNullOrWhiteSpace(s.HotkeyDismissAll)
+                ? s.HotkeyDismissAll
+                : string.Empty;
         }
 
         if (_resizeOverlayItem != null)
@@ -861,7 +882,7 @@ public partial class App : Application
             if (repositionPopup)
             {
                 var expectedWidth = GetExpectedPopupSettingsWindowWidth(window, settings);
-                var expectedHeight = GetExpectedSettingsWindowHeight(window, 560.0);
+                var expectedHeight = GetExpectedSettingsWindowHeight(window, 740.0);
                 var popupBounds = CalculateSettingsPopupBounds(
                     expectedWidth,
                     expectedHeight,
@@ -897,7 +918,7 @@ public partial class App : Application
         if (popupMode && repositionPopup)
         {
             var expectedWidth = GetExpectedPopupSettingsWindowWidth(window, settings);
-            var expectedHeight = GetExpectedSettingsWindowHeight(window, 560.0);
+            var expectedHeight = GetExpectedSettingsWindowHeight(window, 740.0);
             var popupBounds = CalculateSettingsPopupBounds(
                 expectedWidth,
                 expectedHeight,
@@ -1029,7 +1050,7 @@ public partial class App : Application
     private static double GetExpectedPopupSettingsWindowWidth(SettingsWindow window, AppSettings settings)
     {
         return double.IsNaN(window.Width)
-            ? (settings.CompactSettingsWindow ? 560.0 : 780.0)
+            ? (settings.CompactSettingsWindow ? 620.0 : 780.0)
             : window.Width;
     }
 
@@ -1258,7 +1279,7 @@ public partial class App : Application
                     "Success"),
                 global::Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus.Denied => (
                     false,
-                    "Windows Notification Access is Denied. Click 'Open Windows Privacy → Notifications' to allow Notifications Pro, or choose Auto / Accessibility below.",
+                    "Windows Notification Access is Denied. Click 'Open Windows Privacy → Notifications' to allow Notifications Pro, or choose Auto / Accessibility above.",
                     "Error"),
                 _ => (
                     false,
@@ -1296,7 +1317,7 @@ public partial class App : Application
             _queueManager.AddPreviewNotification(
                 "Notifications Pro",
                 "Setup Complete — Accessibility Mode Active",
-                "Capturing visible Windows pop-ups via Accessibility. Drag to move, left-click to dismiss, or right-click the tray icon for Settings.");
+                "Capturing visible Windows popups via Accessibility. Drag to move, left-click to dismiss, or right-click the tray icon for Settings.");
         }
         else
         {
@@ -1408,6 +1429,7 @@ public partial class App : Application
 
     private void OnTrayMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        UpdateMenuLabels();
         PopulateQuickMuteMenu();
         PopulateThemeSwitchMenu();
         PopulateProfileSwitchMenu();
@@ -1421,14 +1443,15 @@ public partial class App : Application
         var apps = _queueManager.SeenAppNames.OrderBy(a => a, StringComparer.OrdinalIgnoreCase).ToList();
         if (apps.Count == 0)
         {
-            _quickMuteItem.DropDownItems.Add(new WinForms.ToolStripMenuItem("(no apps seen yet)") { Enabled = false });
+            _quickMuteItem.DropDownItems.Add(new WinForms.ToolStripMenuItem("No apps seen yet") { Enabled = false });
             return;
         }
 
         foreach (var app in apps)
         {
             var isMuted = _queueManager.IsAppMuted(app);
-            var label = isMuted ? $"Unmute: {app}" : $"Mute: {app}";
+            var escapedApp = app.Replace("&", "&&");
+            var label = isMuted ? $"Unmute {escapedApp}" : $"Mute {escapedApp}";
             var capturedApp = app;
             _quickMuteItem.DropDownItems.Add(label, null, (_, _) =>
             {
@@ -1445,11 +1468,16 @@ public partial class App : Application
         if (_themeSwitchItem == null || _settingsManager == null || _themeManager == null) return;
 
         _themeSwitchItem.DropDownItems.Clear();
+        var current = _settingsManager.Settings;
 
         foreach (var theme in ThemePreset.BuiltInThemes)
         {
             var captured = theme;
-            _themeSwitchItem.DropDownItems.Add(theme.Name, null, (_, _) => ApplyThemeFromTray(captured));
+            var item = new WinForms.ToolStripMenuItem(theme.Name.Replace("&", "&&"), null, (_, _) => ApplyThemeFromTray(captured))
+            {
+                Checked = IsOverlayThemeMatching(theme, current)
+            };
+            _themeSwitchItem.DropDownItems.Add(item);
         }
 
         var customThemes = _themeManager.LoadCustomThemes();
@@ -1459,9 +1487,22 @@ public partial class App : Application
             foreach (var theme in customThemes)
             {
                 var captured = theme;
-                _themeSwitchItem.DropDownItems.Add(theme.Name, null, (_, _) => ApplyThemeFromTray(captured));
+                var item = new WinForms.ToolStripMenuItem(theme.Name.Replace("&", "&&"), null, (_, _) => ApplyThemeFromTray(captured))
+                {
+                    Checked = IsOverlayThemeMatching(theme, current)
+                };
+                _themeSwitchItem.DropDownItems.Add(item);
             }
         }
+    }
+
+    private static bool IsOverlayThemeMatching(ThemePreset theme, AppSettings current)
+    {
+        return string.Equals(theme.BackgroundColor, current.BackgroundColor, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(theme.TextColor, current.TextColor, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(theme.TitleColor, current.TitleColor, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(theme.AccentColor, current.AccentColor, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(theme.BorderColor, current.BorderColor, StringComparison.OrdinalIgnoreCase);
     }
 
     private void PopulateProfileSwitchMenu()
@@ -1472,13 +1513,17 @@ public partial class App : Application
         var profiles = _profileManager.GetProfileNames();
         if (profiles.Count == 0)
         {
-            _profileSwitchItem.DropDownItems.Add(new WinForms.ToolStripMenuItem("(no saved profiles)") { Enabled = false });
+            _profileSwitchItem.DropDownItems.Add(new WinForms.ToolStripMenuItem("No saved profiles") { Enabled = false });
             return;
         }
         foreach (var name in profiles)
         {
             var captured = name;
-            _profileSwitchItem.DropDownItems.Add(name, null, (_, _) => ApplyProfileFromTray(captured));
+            var item = new WinForms.ToolStripMenuItem(name.Replace("&", "&&"), null, (_, _) => ApplyProfileFromTray(captured))
+            {
+                Checked = string.Equals(name, _lastAppliedProfileName, StringComparison.OrdinalIgnoreCase)
+            };
+            _profileSwitchItem.DropDownItems.Add(item);
         }
     }
 
@@ -1488,6 +1533,7 @@ public partial class App : Application
         var profile = _profileManager.LoadProfile(profileName);
         if (profile != null)
         {
+            _lastAppliedProfileName = profileName;
             SetSettingsWindowBulkApplyState(true);
             try
             {
@@ -1564,7 +1610,7 @@ public partial class App : Application
         if (archive.Count == 0)
         {
             System.Windows.MessageBox.Show(
-                "No archived notifications yet.\n\nEnable Session Archive in Settings > System to keep captured notifications in memory for the current app session.",
+                "No archived notifications yet.\n\nEnable Session Archive in Settings → System to keep captured notifications in memory for the current app session.",
                 "Session Archive", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1693,6 +1739,18 @@ public partial class App : Application
         Shutdown();
     }
 
+    private void ApplyTrayMenuTheme(AppSettings settings)
+    {
+        if (_trayContextMenu == null)
+            return;
+
+        var palette = Services.SettingsThemeService.ResolvePaletteColors(settings);
+        var colors = new ThemedTrayMenuColors(palette);
+        _trayContextMenu.BackColor = colors.ToolStripDropDownBackground;
+        _trayContextMenu.ForeColor = colors.PrimaryTextColor;
+        _trayContextMenu.Renderer = new ThemedTrayMenuRenderer(colors);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         CleanupRuntimeResources();
@@ -1701,32 +1759,81 @@ public partial class App : Application
 }
 
 /// <summary>
-/// Custom renderer for dark-themed tray context menu.
+/// Theme-aware renderer for the WinForms system tray context menu.
+/// Follows Dark, Light, High Contrast, System, and Custom UI palettes and renders disabled items in muted text.
 /// </summary>
-internal class DarkMenuRenderer : WinForms.ToolStripProfessionalRenderer
+internal sealed class ThemedTrayMenuRenderer : WinForms.ToolStripProfessionalRenderer
 {
-    public DarkMenuRenderer() : base(new DarkMenuColors()) { }
+    private readonly ThemedTrayMenuColors _colors;
+
+    public ThemedTrayMenuRenderer(ThemedTrayMenuColors colors) : base(colors)
+    {
+        _colors = colors;
+    }
 
     protected override void OnRenderItemText(WinForms.ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = Drawing.Color.FromArgb(243, 243, 243);
+        e.TextColor = e.Item.Enabled ? _colors.PrimaryTextColor : _colors.MutedTextColor;
         base.OnRenderItemText(e);
+    }
+
+    protected override void OnRenderArrow(WinForms.ToolStripArrowRenderEventArgs e)
+    {
+        e.ArrowColor = e.Item is { Enabled: false } ? _colors.MutedTextColor : _colors.SecondaryTextColor;
+        base.OnRenderArrow(e);
     }
 }
 
-internal class DarkMenuColors : WinForms.ProfessionalColorTable
+internal sealed class ThemedTrayMenuColors : WinForms.ProfessionalColorTable
 {
-    public override Drawing.Color MenuItemSelected => Drawing.Color.FromArgb(45, 45, 45);
-    public override Drawing.Color MenuItemBorder => Drawing.Color.FromArgb(65, 65, 65);
-    public override Drawing.Color MenuBorder => Drawing.Color.FromArgb(65, 65, 65);
-    public override Drawing.Color MenuItemSelectedGradientBegin => Drawing.Color.FromArgb(45, 45, 45);
-    public override Drawing.Color MenuItemSelectedGradientEnd => Drawing.Color.FromArgb(45, 45, 45);
-    public override Drawing.Color MenuItemPressedGradientBegin => Drawing.Color.FromArgb(38, 38, 38);
-    public override Drawing.Color MenuItemPressedGradientEnd => Drawing.Color.FromArgb(38, 38, 38);
-    public override Drawing.Color ToolStripDropDownBackground => Drawing.Color.FromArgb(28, 28, 28);
-    public override Drawing.Color ImageMarginGradientBegin => Drawing.Color.FromArgb(28, 28, 28);
-    public override Drawing.Color ImageMarginGradientMiddle => Drawing.Color.FromArgb(28, 28, 28);
-    public override Drawing.Color ImageMarginGradientEnd => Drawing.Color.FromArgb(28, 28, 28);
-    public override Drawing.Color SeparatorDark => Drawing.Color.FromArgb(65, 65, 65);
-    public override Drawing.Color SeparatorLight => Drawing.Color.FromArgb(65, 65, 65);
+    private readonly Drawing.Color _bg;
+    private readonly Drawing.Color _hover;
+    private readonly Drawing.Color _pressed;
+    private readonly Drawing.Color _border;
+
+    public Drawing.Color PrimaryTextColor { get; }
+    public Drawing.Color SecondaryTextColor { get; }
+    public Drawing.Color MutedTextColor { get; }
+
+    public ThemedTrayMenuColors(string[] palette)
+    {
+        // Palette channels: [0]=WindowBg, [1]=SurfaceBg, [2]=SurfaceLight, [3]=SurfaceHover,
+        // [4]=TextPrimary, [5]=TextSecondary, [6]=TextMuted, [7]=Accent, [8]=Border
+        _bg = ParseHex(palette.Length > 1 ? palette[1] : "#1C1C1C", Drawing.Color.FromArgb(28, 28, 28));
+        _hover = ParseHex(palette.Length > 3 ? palette[3] : "#303030", Drawing.Color.FromArgb(48, 48, 48));
+        _pressed = ParseHex(palette.Length > 2 ? palette[2] : "#262626", Drawing.Color.FromArgb(38, 38, 38));
+        _border = ParseHex(palette.Length > 8 ? palette[8] : "#353535", Drawing.Color.FromArgb(65, 65, 65));
+        PrimaryTextColor = ParseHex(palette.Length > 4 ? palette[4] : "#F3F3F3", Drawing.Color.FromArgb(243, 243, 243));
+        SecondaryTextColor = ParseHex(palette.Length > 5 ? palette[5] : "#C7C7C7", Drawing.Color.FromArgb(199, 199, 199));
+        MutedTextColor = ParseHex(palette.Length > 6 ? palette[6] : "#8A8A8A", Drawing.Color.FromArgb(138, 138, 138));
+    }
+
+    public override Drawing.Color MenuItemSelected => _hover;
+    public override Drawing.Color MenuItemBorder => _border;
+    public override Drawing.Color MenuBorder => _border;
+    public override Drawing.Color MenuItemSelectedGradientBegin => _hover;
+    public override Drawing.Color MenuItemSelectedGradientEnd => _hover;
+    public override Drawing.Color MenuItemPressedGradientBegin => _pressed;
+    public override Drawing.Color MenuItemPressedGradientEnd => _pressed;
+    public override Drawing.Color ToolStripDropDownBackground => _bg;
+    public override Drawing.Color ImageMarginGradientBegin => _bg;
+    public override Drawing.Color ImageMarginGradientMiddle => _bg;
+    public override Drawing.Color ImageMarginGradientEnd => _bg;
+    public override Drawing.Color SeparatorDark => _border;
+    public override Drawing.Color SeparatorLight => _border;
+
+    private static Drawing.Color ParseHex(string? hex, Drawing.Color fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+            return fallback;
+        try
+        {
+            var normalized = ContrastHelper.NormalizeOpaqueHex(hex, "#1C1C1C");
+            return Drawing.ColorTranslator.FromHtml(normalized);
+        }
+        catch
+        {
+            return fallback;
+        }
+    }
 }

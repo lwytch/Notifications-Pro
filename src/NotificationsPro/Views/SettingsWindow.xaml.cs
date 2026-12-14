@@ -1,7 +1,7 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Navigation;
@@ -17,21 +17,13 @@ namespace NotificationsPro.Views;
 public partial class SettingsWindow : Window
 {
     private readonly SettingsManager? _settingsManager;
-    private const int DwmUseImmersiveDarkMode = 20;
-    private const int DwmUseImmersiveDarkModeLegacy = 19;
-    private const int DwmWindowCornerPreference = 33;
-    private const int DWMWCP_DONOTROUND = 1;
-    private const int DWMWCP_ROUND = 2;
-    private const int DWMWCP_ROUNDSMALL = 3;
-
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     public SettingsWindow(SettingsViewModel viewModel, SettingsManager? settingsManager = null)
     {
         InitializeComponent();
         DataContext = viewModel;
         _settingsManager = settingsManager;
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         Loaded += OnLoaded;
         Closing += OnClosing;
@@ -42,6 +34,8 @@ public partial class SettingsWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        UpdateRoundedClips();
+
         if (IsPopupDisplayMode())
             return;
 
@@ -51,9 +45,40 @@ public partial class SettingsWindow : Window
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (DataContext is SettingsViewModel vm)
+        {
+            vm.PropertyChanged -= OnViewModelPropertyChanged;
             vm.FlushPendingSaveIfNeeded();
+        }
         RememberCurrentPosition();
         _settingsManager?.Save();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SettingsViewModel.EffectiveSettingsCornerRadius)
+            or nameof(SettingsViewModel.SettingsWindowCornerRadius)
+            or nameof(SettingsViewModel.CornerRadius)
+            or nameof(SettingsViewModel.BorderThickness)
+            or nameof(SettingsViewModel.ShowBorder))
+        {
+            UpdateRoundedClips();
+        }
+    }
+
+    private void OnRootBorderSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        WindowChromeHelper.UpdateRoundedClip(RootContentGrid, RootBorder, IsPopupDisplayMode());
+    }
+
+    private void OnPreviewCardSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        WindowChromeHelper.UpdateRoundedClip(PreviewCardContentGrid, PreviewCardAccent, isPopupShellMode: true);
+    }
+
+    private void UpdateRoundedClips()
+    {
+        WindowChromeHelper.UpdateRoundedClip(RootContentGrid, RootBorder, IsPopupDisplayMode());
+        WindowChromeHelper.UpdateRoundedClip(PreviewCardContentGrid, PreviewCardAccent, isPopupShellMode: true);
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -266,35 +291,9 @@ public partial class SettingsWindow : Window
 
     private void ApplyWindowedTitleBarTheme()
     {
-        try
-        {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero)
-                return;
-
-            var bgHex = _settingsManager?.Settings.SettingsWindowBg ?? "#111111";
-            var useDarkTitleBar = ContrastHelper.GetContrastRatio("#FFFFFF", bgHex)
-                >= ContrastHelper.GetContrastRatio("#000000", bgHex);
-            var enabled = useDarkTitleBar ? 1 : 0;
-            var size = Marshal.SizeOf<int>();
-            var result = DwmSetWindowAttribute(hwnd, DwmUseImmersiveDarkMode, ref enabled, size);
-            if (result != 0)
-            {
-                // Fallback for older Windows builds.
-                DwmSetWindowAttribute(hwnd, DwmUseImmersiveDarkModeLegacy, ref enabled, size);
-            }
-
-            // Apply DWM corner preference based on settings radius
-            var radius = _settingsManager?.Settings.SettingsWindowCornerRadius ?? 12;
-            var cornerPref = radius <= 0 ? DWMWCP_DONOTROUND
-                           : radius <= 6 ? DWMWCP_ROUNDSMALL
-                           : DWMWCP_ROUND;
-            DwmSetWindowAttribute(hwnd, DwmWindowCornerPreference, ref cornerPref, size);
-        }
-        catch
-        {
-            // Non-critical visual enhancement.
-        }
+        var bgHex = _settingsManager?.Settings.SettingsWindowBg;
+        var radius = _settingsManager?.Settings.SettingsWindowCornerRadius ?? 20;
+        WindowChromeHelper.ApplyWindowedChrome(this, bgHex, radius);
     }
 
     public bool IsPopupShellMode => WindowStyle == WindowStyle.None;
@@ -310,10 +309,13 @@ public partial class SettingsWindow : Window
 
     public void RefreshChromeFromCurrentSettings()
     {
-        if (!IsLoaded || IsPopupShellMode)
+        if (!IsLoaded)
             return;
 
-        ApplyWindowedTitleBarTheme();
+        UpdateRoundedClips();
+
+        if (!IsPopupShellMode)
+            ApplyWindowedTitleBarTheme();
     }
 
     public void NavigateToTab(string tabHeader)

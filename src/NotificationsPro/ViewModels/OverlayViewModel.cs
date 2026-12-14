@@ -184,6 +184,7 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _cardGap, value)) return;
             OnPropertyChanged(nameof(CardMargin));
+            OnPropertyChanged(nameof(IdleCardMargin));
         }
     }
 
@@ -347,6 +348,7 @@ public class OverlayViewModel : BaseViewModel
             OnPropertyChanged(nameof(IsFixedHeightMode));
             OnPropertyChanged(nameof(FixedIdleFrameVisibility));
             OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+            OnPropertyChanged(nameof(IdleCardMargin));
             OnPropertyChanged(nameof(IdleHintText));
         }
     }
@@ -393,6 +395,11 @@ public class OverlayViewModel : BaseViewModel
     public VerticalAlignment IdleCardVerticalAlignment =>
         IsFixedHeightMode && ShowResizeHandles ? VerticalAlignment.Center : VerticalAlignment.Top;
 
+    public Thickness IdleCardMargin =>
+        IdleCardVerticalAlignment == VerticalAlignment.Center ? new Thickness(0) : CardMargin;
+
+    public double IdleHintFontSize => Math.Clamp(Math.Round(IdleFontSize * 0.78), 10, 18);
+
     public string IdleHintText
     {
         get
@@ -403,7 +410,7 @@ public class OverlayViewModel : BaseViewModel
                 {
                     var estimated = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, OverlayMaxHeight - 8), CurrentSettings);
                     var unit = estimated == 1 ? "card" : "cards";
-                    return $"{OverlayWidth:0} × {OverlayMaxHeight:0} px · fits ~{estimated} {unit} · Drag any edge or corner";
+                    return $"{OverlayWidth:0} × {OverlayMaxHeight:0}px · fits ~{estimated} {unit} · Drag any edge or corner";
                 }
 
                 return "Drag any edge or corner to resize · Click Done or press Esc";
@@ -471,6 +478,7 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(ResizeHandlesVisibility));
         OnPropertyChanged(nameof(FixedIdleFrameVisibility));
         OnPropertyChanged(nameof(IdleCardVerticalAlignment));
+        OnPropertyChanged(nameof(IdleCardMargin));
         OnPropertyChanged(nameof(IdleHintText));
     }
 
@@ -638,7 +646,15 @@ public class OverlayViewModel : BaseViewModel
     private double _idleOpacity = 0.42;
     public double IdleOpacity { get => _idleOpacity; set => SetProperty(ref _idleOpacity, value); }
     private double _idleFontSize = 14;
-    public double IdleFontSize { get => _idleFontSize; set => SetProperty(ref _idleFontSize, value); }
+    public double IdleFontSize
+    {
+        get => _idleFontSize;
+        set
+        {
+            if (!SetProperty(ref _idleFontSize, value)) return;
+            OnPropertyChanged(nameof(IdleHintFontSize));
+        }
+    }
     private double _idlePadding = 16;
     public double IdlePadding { get => _idlePadding; set => SetProperty(ref _idlePadding, value); }
     private double _idleCornerRadius = 20;
@@ -1113,6 +1129,8 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(BodyEffectiveMaxHeight));
         OnPropertyChanged(nameof(SingleLineWrappedMaxHeight));
         OnPropertyChanged(nameof(CardMargin));
+        OnPropertyChanged(nameof(IdleCardMargin));
+        OnPropertyChanged(nameof(IdleHintFontSize));
         OnPropertyChanged(nameof(OuterContentMargin));
         OnPropertyChanged(nameof(AccentBorderThickness));
         OnPropertyChanged(nameof(CardBorderThickness));

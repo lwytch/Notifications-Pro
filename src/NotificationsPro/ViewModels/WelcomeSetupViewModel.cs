@@ -25,6 +25,7 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     public bool IsPopupDisplayMode { get; }
     public Visibility WindowControlsVisibility => IsPopupDisplayMode ? Visibility.Visible : Visibility.Collapsed;
     public CornerRadius EffectiveCornerRadius { get; }
+    public double ConfiguredCornerRadius { get; }
     public CornerRadius HeaderCornerRadius { get; }
     public CornerRadius FooterCornerRadius { get; }
     public Thickness RootBorderThickness => IsPopupDisplayMode ? new Thickness(1) : new Thickness(0);
@@ -113,7 +114,7 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     public string SelectedCaptureModeSummary => NotificationCaptureModeHelper.GetModeDescription(SelectedCaptureMode);
     public Visibility IsWinRtAccessSectionVisible => IsAccessibilityOnlySelected ? Visibility.Collapsed : Visibility.Visible;
 
-    private string _accessCheckStatusText = "Not checked yet — nothing requests permission until you click Check / Request Access or finish setup.";
+    private string _accessCheckStatusText = "Not checked yet — nothing requests permission until you click Request / Check Windows Access or finish setup.";
     public string AccessCheckStatusText
     {
         get => _accessCheckStatusText;
@@ -131,8 +132,16 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     public bool IsCheckingAccess
     {
         get => _isCheckingAccess;
-        set => SetProperty(ref _isCheckingAccess, value);
+        set
+        {
+            if (!SetProperty(ref _isCheckingAccess, value))
+                return;
+            OnPropertyChanged(nameof(CanCheckAccess));
+            CommandManager.InvalidateRequerySuggested();
+        }
     }
+
+    public bool CanCheckAccess => !_isCheckingAccess;
 
     private string _newMutedAppName = string.Empty;
     public string NewMutedAppName
@@ -193,7 +202,8 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
         var current = _settingsManager.Settings;
         TrayIconImage = IconHelper.CreateTrayIconImageSource(32);
         IsPopupDisplayMode = string.Equals(current.SettingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
-        var radius = IsPopupDisplayMode ? Math.Clamp(current.SettingsWindowCornerRadius, 0, 48) : 0;
+        ConfiguredCornerRadius = Math.Clamp(current.SettingsWindowCornerRadius, 0, 48);
+        var radius = IsPopupDisplayMode ? ConfiguredCornerRadius : 0;
         var innerRadius = Math.Max(0, radius - 1);
         EffectiveCornerRadius = new CornerRadius(radius);
         HeaderCornerRadius = new CornerRadius(innerRadius, innerRadius, 0, 0);
@@ -233,7 +243,7 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
                 SelectedCaptureMode = m;
         });
         SendSampleCardCommand = new RelayCommand(_ => SendSampleCard());
-        CheckWindowsAccessCommand = new RelayCommand(async _ => await CheckWindowsAccessAsync());
+        CheckWindowsAccessCommand = new RelayCommand(async _ => await CheckWindowsAccessAsync(), _ => CanCheckAccess);
         OpenWindowsPrivacyCommand = new RelayCommand(_ => _openWindowsPrivacySettings?.Invoke());
         AddMutedAppCommand = new RelayCommand(_ => AddMutedApp());
         RemoveMutedAppCommand = new RelayCommand(RemoveMutedApp);

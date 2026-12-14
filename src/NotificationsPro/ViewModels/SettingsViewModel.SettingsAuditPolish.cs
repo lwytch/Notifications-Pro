@@ -117,7 +117,27 @@ public partial class SettingsViewModel
     private void RefreshPerAppConfigFilters()
     {
         _perAppConfigEntriesView?.Refresh();
+        OnPropertyChanged(nameof(HasVisiblePerAppConfigEntries));
+        OnPropertyChanged(nameof(PerAppEmptyVisibility));
+        OnPropertyChanged(nameof(PerAppEmptyMessage));
     }
+
+    public bool HasVisiblePerAppConfigEntries
+    {
+        get
+        {
+            if (_perAppConfigEntriesView == null)
+                return PerAppConfigEntries.Count > 0;
+
+            return _perAppConfigEntriesView.Cast<object>().Any();
+        }
+    }
+
+    public Visibility PerAppEmptyVisibility => HasVisiblePerAppConfigEntries ? Visibility.Collapsed : Visibility.Visible;
+
+    public string PerAppEmptyMessage => PerAppConfigEntries.Count == 0
+        ? "No apps seen yet — notifications will populate this list."
+        : "No apps match your current filter";
 
     private void RefreshMutedAppFilters()
     {
