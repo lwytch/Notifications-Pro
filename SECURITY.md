@@ -45,6 +45,15 @@ Notifications Pro reads all Windows toast notifications via the WinRT `UserNotif
 - The app does **not** store, transmit, or log notification content, limiting the window of exposure to what is currently visible on screen (or retained in RAM while the opt-in Session Archive is enabled for the current session).
 
 
+## Release security review — 14 December 2026
+
+Scope: the working tree, tracked files, full Git history, NuGet dependencies, notification-content persistence boundaries, `WinRT Only` capture mode, First-Time Setup onboarding, app-exclusion/unknown-app guards, UI standardization & alignment changes, and signed MSIX payload for the **v1.1.10.43** public release.
+
+- **Secret & history scan passed (`gitleaks v8.30.1` + `sanitise-for-publish`):** `gitleaks detect` scanned all commits in Git history with **0 leaks found**; tracked-file regex scans found 0 credentials, 0 hardcoded user paths, 0 sensitive files (`settings.json`, `.pfx`, `.key`, `.env`, local `.agents/`/`scripts/app-packaging/`/`AppPackages/`), noreply author emails only, and complete `.gitignore` and legal governance file coverage (`LICENSE`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `THIRD_PARTY_NOTICES.md`, `licenses/OpenDyslexic-OFL-1.1.txt`).
+- **Dependency advisory check passed:** both `NotificationsPro.csproj` (zero third-party runtime NuGet dependencies) and `NotificationsPro.Tests.csproj` passed explicit-source `nuget.org` vulnerability audits (`--vulnerable --include-transitive --source https://api.nuget.org/v3/index.json`) with **0 vulnerable packages**.
+- **Privacy & capture-mode review passed:** `Package.appxmanifest` declares `uap3:Capability Name="userNotificationListener"` alongside `runFullTrust`; fresh installs defer capture until the user completes First-Time Setup (`WinRT Only` pre-selected); `WinRT Only` stops capture completely without Accessibility fallback when Windows permission is denied or unavailable; `BlockUnknownAppsWhenExclusionsActive` defaults on when exclusions are configured; muted apps are excluded before native toast suppression; diagnostics remain collapsed/off by default; and zero notification title/body content is written to disk, logs, registry, or network.
+- **Release payload & signature checked:** signed with the same certificate as `v1.1.10.39` (`0C1D9A627D094CFFC18AE41FFF5FBAAC288CBEDF`) via Windows certificate store (`Cert:\CurrentUser\My`), bundling .NET / Windows Desktop 10.0.15 and license files with `.pdb` debug symbols, personal settings, and private keys excluded.
+
 ## Release security review — 6 December 2026
 
 Scope: the working tree, tracked files, reachable Git history, NuGet dependencies, notification-content persistence boundaries, local asset/import handling, and signing/distribution guidance for the v1.1.10.39 release.

@@ -11,7 +11,7 @@
   <Identity
     Name="NotificationsPro"
     Publisher="CN=LiamWytcherley"
-    Version="1.1.10.42" />
+    Version="1.1.10.43" />
 
   <Properties>
     <DisplayName>Notifications Pro</DisplayName>
@@ -56,3 +56,4 @@
     <rescap:Capability Name="runFullTrust" />
   </Capabilities>
 </Package>
+
