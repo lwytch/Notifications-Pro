@@ -342,8 +342,21 @@ public class Issue36PrivacyAndSetupTests : IDisposable
             Assert.True(freshVm.BlockUnknownAppsWhenExclusionsActive);
             Assert.False(freshVm.StartWithWindows);
             Assert.False(freshVm.SuppressToastPopups);
+            Assert.True(freshVm.IsPopupDisplayMode);
+            Assert.Equal(Visibility.Visible, freshVm.WindowControlsVisibility);
+            Assert.True(freshVm.EffectiveCornerRadius.TopLeft > 0);
+            Assert.Equal(1, freshVm.RootBorderThickness.Left);
             Assert.Equal(Visibility.Collapsed, freshVm.RerunBannerVisibility);
             Assert.Equal("Close Without Starting", freshVm.CancelButtonText);
+
+            // Standard Window mode disables frameless rounded corners & custom window buttons
+            settingsManager.Settings.SettingsDisplayMode = "Window";
+            var windowedVm = new WelcomeSetupViewModel(settingsManager, queueManager, isRerun: false);
+            Assert.False(windowedVm.IsPopupDisplayMode);
+            Assert.Equal(Visibility.Collapsed, windowedVm.WindowControlsVisibility);
+            Assert.Equal(0, windowedVm.EffectiveCornerRadius.TopLeft);
+            Assert.Equal(0, windowedVm.RootBorderThickness.Left);
+            settingsManager.Settings.SettingsDisplayMode = "Popup";
 
             freshVm.NextStepCommand.Execute(null);
             Assert.Equal(2, freshVm.CurrentStep);

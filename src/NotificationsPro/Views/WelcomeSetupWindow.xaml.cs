@@ -15,6 +15,8 @@ public partial class WelcomeSetupWindow : Window
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
+    public bool IsPopupShellMode => WindowStyle == WindowStyle.None;
+
     public WelcomeSetupWindow(WelcomeSetupViewModel viewModel)
     {
         InitializeComponent();
@@ -26,6 +28,9 @@ public partial class WelcomeSetupWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (IsPopupShellMode)
+            return;
+
         ApplyTitleBarTheme();
     }
 
@@ -33,6 +38,19 @@ public partial class WelcomeSetupWindow : Window
     {
         if (IsLoaded)
             Close();
+    }
+
+    private void OnTitleBarMouseDown(object sender, WpfInput.MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == WpfInput.MouseButton.Left)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e)
+    {
+        Close();
     }
 
     private void OnKeyDown(object sender, WpfInput.KeyEventArgs e)

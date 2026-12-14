@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using NotificationsPro.Helpers;
 using NotificationsPro.Services;
 
@@ -20,6 +21,11 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
 
     public bool IsRerun { get; }
     public bool Completed { get; private set; }
+    public ImageSource TrayIconImage { get; }
+    public bool IsPopupDisplayMode { get; }
+    public Visibility WindowControlsVisibility => IsPopupDisplayMode ? Visibility.Visible : Visibility.Collapsed;
+    public CornerRadius EffectiveCornerRadius { get; }
+    public Thickness RootBorderThickness => IsPopupDisplayMode ? new Thickness(1) : new Thickness(0);
     public Visibility RerunBannerVisibility => IsRerun ? Visibility.Visible : Visibility.Collapsed;
     public string CancelButtonText => IsRerun ? "Cancel" : "Close Without Starting";
     public string CancelButtonToolTip => IsRerun
@@ -39,11 +45,14 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsStep1));
             OnPropertyChanged(nameof(IsStep2));
             OnPropertyChanged(nameof(IsStep3));
+            OnPropertyChanged(nameof(IsStep2OrLater));
+            OnPropertyChanged(nameof(IsStep3OrLater));
             OnPropertyChanged(nameof(Step1Visibility));
             OnPropertyChanged(nameof(Step2Visibility));
             OnPropertyChanged(nameof(Step3Visibility));
             OnPropertyChanged(nameof(StepProgressText));
             OnPropertyChanged(nameof(StepHeading));
+            OnPropertyChanged(nameof(StepSubtitle));
             OnPropertyChanged(nameof(CanGoBack));
             OnPropertyChanged(nameof(BackButtonVisibility));
             OnPropertyChanged(nameof(NextButtonVisibility));
@@ -54,6 +63,8 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     public bool IsStep1 => CurrentStep == 1;
     public bool IsStep2 => CurrentStep == 2;
     public bool IsStep3 => CurrentStep == 3;
+    public bool IsStep2OrLater => CurrentStep >= 2;
+    public bool IsStep3OrLater => CurrentStep >= 3;
     public Visibility Step1Visibility => IsStep1 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility Step2Visibility => IsStep2 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility Step3Visibility => IsStep3 ? Visibility.Visible : Visibility.Collapsed;
@@ -62,7 +73,13 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     {
         1 => "Welcome to Notifications Pro",
         2 => "Choose How Notifications Are Captured",
-        _ => "Privacy Exclusions & Optional Preferences"
+        _ => "Privacy Exclusions & Optional Settings"
+    };
+    public string StepSubtitle => CurrentStep switch
+    {
+        1 => "Local, RAM-only notification mirroring — nothing starts until you choose.",
+        2 => "Pick whether to allow only official Windows access or permit Accessibility backup.",
+        _ => "Exclude sensitive apps up front and choose optional features."
     };
     public bool CanGoBack => CurrentStep > 1;
     public Visibility BackButtonVisibility => CanGoBack ? Visibility.Visible : Visibility.Collapsed;
@@ -148,6 +165,7 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
 
     public ICommand NextStepCommand { get; }
     public ICommand PreviousStepCommand { get; }
+    public ICommand GoToStepCommand { get; }
     public ICommand SelectCaptureModeCommand { get; }
     public ICommand SendSampleCardCommand { get; }
     public ICommand CheckWindowsAccessCommand { get; }
@@ -171,6 +189,12 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
         _openWindowsPrivacySettings = openWindowsPrivacySettings;
 
         var current = _settingsManager.Settings;
+        TrayIconImage = IconHelper.CreateTrayIconImageSource(32);
+        IsPopupDisplayMode = string.Equals(current.SettingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
+        EffectiveCornerRadius = IsPopupDisplayMode
+            ? new CornerRadius(Math.Clamp(current.SettingsWindowCornerRadius, 0, 48))
+            : new CornerRadius(0);
+
         // Brand-new installs default to the strictest WinRT Only choice so no notifications
         // are captured until the user explicitly chooses a route and grants permission.
         _selectedCaptureMode = isRerun
@@ -192,6 +216,13 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
 
         NextStepCommand = new RelayCommand(_ => { if (CurrentStep < 3) CurrentStep++; });
         PreviousStepCommand = new RelayCommand(_ => { if (CurrentStep > 1) CurrentStep--; });
+        GoToStepCommand = new RelayCommand(step =>
+        {
+            if (step is int i)
+                CurrentStep = i;
+            else if (step is string s && int.TryParse(s, out var parsed))
+                CurrentStep = parsed;
+        });
         SelectCaptureModeCommand = new RelayCommand(mode =>
         {
             if (mode is string m)

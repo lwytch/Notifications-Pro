@@ -1188,6 +1188,7 @@ public partial class App : Application
             openWindowsPrivacySettings: OpenNotificationSettings);
 
         var window = new WelcomeSetupWindow(vm);
+        InitializeWelcomeSetupWindowShell(window, _settingsManager.Settings);
         _welcomeSetupWindow = window;
         window.Closed += async (_, _) =>
         {
@@ -1219,6 +1220,29 @@ public partial class App : Application
 
         window.Show();
         window.Activate();
+    }
+
+    private static void InitializeWelcomeSetupWindowShell(WelcomeSetupWindow window, AppSettings settings)
+    {
+        var popupMode = string.Equals(settings.SettingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
+        if (popupMode)
+        {
+            window.WindowStyle = WindowStyle.None;
+            window.ResizeMode = ResizeMode.NoResize;
+            window.ShowInTaskbar = true;
+            window.AllowsTransparency = true;
+            window.Background = System.Windows.Media.Brushes.Transparent;
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+        else
+        {
+            window.WindowStyle = WindowStyle.SingleBorderWindow;
+            window.ResizeMode = ResizeMode.CanResize;
+            window.ShowInTaskbar = true;
+            window.AllowsTransparency = false;
+            window.SetResourceReference(Window.BackgroundProperty, "WindowBgBrush");
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
     }
 
     private static async Task<(bool Granted, string StatusText, string Tone)> CheckWinRtAccessForSetupAsync()

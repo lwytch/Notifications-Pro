@@ -2376,11 +2376,11 @@
                                 <DockPanel>
                                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}"
                                                   IsChecked="{Binding BlockUnknownAppsWhenExclusionsActive}"
-                                                  ToolTip="When enabled and you have at least one muted app or app-scoped mute rule, notifications whose source app cannot be identified (such as some Accessibility fallback toasts) are discarded before display, Session Archive, or narration."/>
+                                                  ToolTip="Why leave this on? In Accessibility backup mode, some Windows pop-ups arrive without a sender app name. Keeping this ON stops unidentified pop-ups from sneaking past your muted apps or app-specific mute rules. In Direct WinRT mode, or when no apps are muted, it never blocks anything."/>
                                     <TextBlock Text="Block Unknown-App Notifications" Style="{StaticResource SettingLabel}"
                                                VerticalAlignment="Center"
                                                Margin="0,0,12,0"
-                                               ToolTip="Fail-closed privacy guard (on by default): prevents unattributed fallback notifications from slipping past per-app mutes or app-scoped mute rules. Has no effect when no app exclusions are set or when WinRT supplies an app name."/>
+                                               ToolTip="Why leave this on? In Accessibility backup mode, some Windows pop-ups arrive without a sender app name. Keeping this ON stops unidentified pop-ups from sneaking past your muted apps or app-specific mute rules. In Direct WinRT mode, or when no apps are muted, it never blocks anything."/>
                                 </DockPanel>
                             </StackPanel>
                         </Border>
