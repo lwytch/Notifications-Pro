@@ -517,7 +517,7 @@ While extensively tested, this software hooks into Windows UI Automation and not
 <details>
 <summary><strong>Release Notes</strong></summary>
 
-### Release v1.1.10.40
+### Release v1.1.10.41
 
 Local review candidate prepared on 14 December 2026 for Windows verification (not yet published publicly). All 356 automated tests pass on .NET 10 LTS.
 
