@@ -25,6 +25,8 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
     public bool IsPopupDisplayMode { get; }
     public Visibility WindowControlsVisibility => IsPopupDisplayMode ? Visibility.Visible : Visibility.Collapsed;
     public CornerRadius EffectiveCornerRadius { get; }
+    public CornerRadius HeaderCornerRadius { get; }
+    public CornerRadius FooterCornerRadius { get; }
     public Thickness RootBorderThickness => IsPopupDisplayMode ? new Thickness(1) : new Thickness(0);
     public Visibility RerunBannerVisibility => IsRerun ? Visibility.Visible : Visibility.Collapsed;
     public string CancelButtonText => IsRerun ? "Cancel" : "Close Without Starting";
@@ -191,9 +193,11 @@ public class WelcomeSetupViewModel : INotifyPropertyChanged
         var current = _settingsManager.Settings;
         TrayIconImage = IconHelper.CreateTrayIconImageSource(32);
         IsPopupDisplayMode = string.Equals(current.SettingsDisplayMode, "Popup", StringComparison.OrdinalIgnoreCase);
-        EffectiveCornerRadius = IsPopupDisplayMode
-            ? new CornerRadius(Math.Clamp(current.SettingsWindowCornerRadius, 0, 48))
-            : new CornerRadius(0);
+        var radius = IsPopupDisplayMode ? Math.Clamp(current.SettingsWindowCornerRadius, 0, 48) : 0;
+        var innerRadius = Math.Max(0, radius - 1);
+        EffectiveCornerRadius = new CornerRadius(radius);
+        HeaderCornerRadius = new CornerRadius(innerRadius, innerRadius, 0, 0);
+        FooterCornerRadius = new CornerRadius(0, 0, innerRadius, innerRadius);
 
         // Brand-new installs default to the strictest WinRT Only choice so no notifications
         // are captured until the user explicitly chooses a route and grants permission.

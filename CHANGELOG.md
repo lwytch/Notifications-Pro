@@ -1,6 +1,6 @@
 # Changelog
 
-## [v1.1.10.41] - 2026-12-14
+## [v1.1.10.42] - 2026-12-14
 
 Local review candidate built and installed in place for Windows verification (not yet published publicly). Addresses GitHub Issue #36 privacy, permission, and capture-mode feedback alongside First-Time Setup, UI polish, and Help upgrades.
 

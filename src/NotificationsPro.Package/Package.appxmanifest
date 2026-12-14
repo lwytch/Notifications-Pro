@@ -11,7 +11,7 @@
   <Identity
     Name="NotificationsPro"
     Publisher="CN=LiamWytcherley"
-    Version="1.1.10.41" />
+    Version="1.1.10.42" />
 
   <Properties>
     <DisplayName>Notifications Pro</DisplayName>

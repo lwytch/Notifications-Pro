@@ -4,7 +4,7 @@
         xmlns:helpers="clr-namespace:NotificationsPro.Helpers"
         Title="Notifications Pro — First-Time Setup"
         Icon="{Binding TrayIconImage}"
-        Width="600" Height="690"
+        Width="600" Height="720"
         MinWidth="520" MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Background="Transparent"
@@ -106,8 +106,8 @@
             Background="{DynamicResource WindowBgBrush}"
             BorderBrush="{DynamicResource BorderBrush}"
             BorderThickness="{Binding RootBorderThickness}"
-            ClipToBounds="True">
-        <Grid>
+            SizeChanged="OnRootBorderSizeChanged">
+        <Grid x:Name="RootContentGrid">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -116,6 +116,7 @@
 
             <!-- Styled Draggable Header & 3-Step Progress Bar (matches SettingsWindow Popup style) -->
             <Border Grid.Row="0" Padding="24,18,24,16"
+                    CornerRadius="{Binding HeaderCornerRadius}"
                     Background="{DynamicResource SurfaceBgBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,0,0,1"
@@ -245,7 +246,7 @@
             </Border>
 
             <!-- Step Body -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,18">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,6,0" Padding="24,16,12,16">
                 <StackPanel>
 
                     <!-- STEP 1: Welcome & Privacy Promise -->
@@ -713,6 +714,7 @@
 
             <!-- Footer Actions -->
             <Border Grid.Row="2" Padding="24,14"
+                    CornerRadius="{Binding FooterCornerRadius}"
                     Background="{DynamicResource SurfaceBgBrush}"
                     BorderBrush="{DynamicResource BorderBrush}"
                     BorderThickness="0,1,0,0">
