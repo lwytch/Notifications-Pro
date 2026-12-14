@@ -16,6 +16,11 @@ public class ColorToBrushConverter : IValueConverter
             try
             {
                 var color = (Color)ColorConverter.ConvertFromString(hex);
+                if (parameter != null
+                    && double.TryParse(parameter.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity))
+                {
+                    color.A = (byte)Math.Round(Math.Clamp(opacity, 0.0, 1.0) * 255.0);
+                }
                 return new SolidColorBrush(color);
             }
             catch

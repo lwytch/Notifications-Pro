@@ -157,7 +157,16 @@ public partial class SettingsViewModel : BaseViewModel
 
     // Card shape
     private double _cornerRadius = 12;
-    public double CornerRadius { get => _cornerRadius; set { if (SetProperty(ref _cornerRadius, value)) QueueSave(); } }
+    public double CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            if (!SetProperty(ref _cornerRadius, value)) return;
+            OnPropertyChanged(nameof(PreviewInnerCornerRadius));
+            QueueSave();
+        }
+    }
 
     private double _padding = 16;
     public double Padding { get => _padding; set { if (SetProperty(ref _padding, value)) QueueSave(); } }
@@ -176,6 +185,7 @@ public partial class SettingsViewModel : BaseViewModel
         {
             if (!SetProperty(ref _showAccent, value)) return;
             OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+        OnPropertyChanged(nameof(PreviewInnerCornerRadius));
             QueueSave();
         }
     }
@@ -188,6 +198,7 @@ public partial class SettingsViewModel : BaseViewModel
         {
             if (!SetProperty(ref _accentThickness, value)) return;
             OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+        OnPropertyChanged(nameof(PreviewInnerCornerRadius));
             QueueSave();
         }
     }
@@ -197,13 +208,35 @@ public partial class SettingsViewModel : BaseViewModel
         : new Thickness(0);
 
     private bool _showBorder;
-    public bool ShowBorder { get => _showBorder; set { if (SetProperty(ref _showBorder, value)) QueueSave(); } }
+    public bool ShowBorder
+    {
+        get => _showBorder;
+        set
+        {
+            if (!SetProperty(ref _showBorder, value)) return;
+            OnPropertyChanged(nameof(PreviewInnerCornerRadius));
+            QueueSave();
+        }
+    }
 
     private string _borderColor = "#3A3A3A";
     public string BorderColor { get => _borderColor; set { if (SetProperty(ref _borderColor, value)) QueueSave(); } }
 
     private double _borderThickness = 1;
-    public double BorderThickness { get => _borderThickness; set { if (SetProperty(ref _borderThickness, value)) QueueSave(); } }
+    public double BorderThickness
+    {
+        get => _borderThickness;
+        set
+        {
+            if (!SetProperty(ref _borderThickness, value)) return;
+            OnPropertyChanged(nameof(PreviewInnerCornerRadius));
+            QueueSave();
+        }
+    }
+
+    public double PreviewInnerCornerRadius => ShowBorder
+        ? Math.Max(0, CornerRadius - Math.Max(0, BorderThickness))
+        : CornerRadius;
 
     // Behavior
     private bool _replaceMode;
@@ -2666,6 +2699,7 @@ public partial class SettingsViewModel : BaseViewModel
         OnPropertyChanged(nameof(SettingsRootBorderThickness));
         OnPropertyChanged(nameof(IsDurationConfigurable));
         OnPropertyChanged(nameof(PreviewAccentBorderThickness));
+        OnPropertyChanged(nameof(PreviewInnerCornerRadius));
         OnPropertyChanged(nameof(IsFixedOverlayHeightMode));
         OnPropertyChanged(nameof(OverlayHeightSliderLabel));
         OnPropertyChanged(nameof(IsReduceMotionOverrideActive));

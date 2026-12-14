@@ -108,4 +108,63 @@ public static class WindowChromeHelper
         geometry.Freeze();
         contentElement.Clip = geometry;
     }
+
+    /// <summary>
+    /// Applies a rounded clip matching each corner of a notification card's AccentBorder independently so
+    /// a left-only accent stripe subtracts only from the left corners without over-clipping the right corners.
+    /// </summary>
+    public static void UpdateCardRoundedClip(FrameworkElement? contentElement, Border? accentBorder)
+    {
+        if (contentElement == null || accentBorder == null)
+            return;
+
+        var width = contentElement.ActualWidth;
+        var height = contentElement.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        var corners = accentBorder.CornerRadius;
+        if (corners.TopLeft <= 0 && corners.TopRight <= 0 && corners.BottomRight <= 0 && corners.BottomLeft <= 0)
+        {
+            contentElement.Clip = null;
+            return;
+        }
+
+        var border = accentBorder.BorderThickness;
+        var maxR = Math.Min(width / 2.0, height / 2.0);
+        var tl = Math.Clamp(corners.TopLeft - Math.Max(border.Left, border.Top), 0, maxR);
+        var tr = Math.Clamp(corners.TopRight - Math.Max(border.Right, border.Top), 0, maxR);
+        var br = Math.Clamp(corners.BottomRight - Math.Max(border.Right, border.Bottom), 0, maxR);
+        var bl = Math.Clamp(corners.BottomLeft - Math.Max(border.Left, border.Bottom), 0, maxR);
+
+        if (Math.Abs(tl - tr) < 0.01 && Math.Abs(tl - br) < 0.01 && Math.Abs(tl - bl) < 0.01)
+        {
+            var rect = new RectangleGeometry(new Rect(0, 0, width, height), tl, tl);
+            rect.Freeze();
+            contentElement.Clip = rect;
+            return;
+        }
+
+        var figure = new PathFigure { StartPoint = new System.Windows.Point(tl, 0), IsClosed = true };
+        figure.Segments.Add(new LineSegment(new System.Windows.Point(width - tr, 0), true));
+        if (tr > 0)
+            figure.Segments.Add(new ArcSegment(new System.Windows.Point(width, tr), new System.Windows.Size(tr, tr), 0, false, SweepDirection.Clockwise, true));
+
+        figure.Segments.Add(new LineSegment(new System.Windows.Point(width, height - br), true));
+        if (br > 0)
+            figure.Segments.Add(new ArcSegment(new System.Windows.Point(width - br, height), new System.Windows.Size(br, br), 0, false, SweepDirection.Clockwise, true));
+
+        figure.Segments.Add(new LineSegment(new System.Windows.Point(bl, height), true));
+        if (bl > 0)
+            figure.Segments.Add(new ArcSegment(new System.Windows.Point(0, height - bl), new System.Windows.Size(bl, bl), 0, false, SweepDirection.Clockwise, true));
+
+        figure.Segments.Add(new LineSegment(new System.Windows.Point(0, tl), true));
+        if (tl > 0)
+            figure.Segments.Add(new ArcSegment(new System.Windows.Point(tl, 0), new System.Windows.Size(tl, tl), 0, false, SweepDirection.Clockwise, true));
+
+        var path = new PathGeometry();
+        path.Figures.Add(figure);
+        path.Freeze();
+        contentElement.Clip = path;
+    }
 }

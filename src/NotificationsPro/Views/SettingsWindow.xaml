@@ -32,6 +32,7 @@
         <converters:BoolToMuteLabelConverter x:Key="BoolToMuteLabel"/>
         <converters:ZeroToVisibleConverter x:Key="ZeroToVisible"/>
         <converters:NotificationBannerGapConverter x:Key="NotificationBannerGap"/>
+        <converters:NotificationStackedFieldMarginConverter x:Key="NotificationStackedFieldMargin"/>
         <converters:NotificationOneLineContentConverter x:Key="NotificationOneLineContent"/>
         <converters:TimestampTextConverter x:Key="TimestampText"/>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
@@ -41,22 +42,20 @@
             <Setter Property="MinWidth" Value="56"/>
         </Style>
 
+        <Style x:Key="CardColorPickButton" TargetType="Button" BasedOn="{StaticResource CardSecondaryButton}">
+            <Setter Property="MinWidth" Value="56"/>
+        </Style>
+
         <Style x:Key="RuleCard" TargetType="Border" BasedOn="{StaticResource StandardCard}"/>
 
         <Style x:Key="RuleFieldStack" TargetType="StackPanel">
             <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
 
-        <Style x:Key="RuleColorSwatch" TargetType="Border" BasedOn="{StaticResource ColorSwatch}">
-            <Setter Property="Margin" Value="0,0,8,0"/>
-        </Style>
-
-        <Style x:Key="RuleActionButton" TargetType="Button" BasedOn="{StaticResource CardSecondaryButton}">
-            <Setter Property="Margin" Value="0,0,8,8"/>
-        </Style>
+        <Style x:Key="RuleColorSwatch" TargetType="Border" BasedOn="{StaticResource ColorSwatch}"/>
 
         <Style x:Key="RulePreviewButton" TargetType="Button" BasedOn="{StaticResource InlinePrimaryButton}">
-            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Margin" Value="0"/>
         </Style>
 
         <Style x:Key="RuleRegexToggle" TargetType="ToggleButton" BasedOn="{StaticResource ToggleChipButton}">
@@ -65,6 +64,7 @@
 
         <Style x:Key="RuleExpandToggle" TargetType="ToggleButton" BasedOn="{StaticResource DisclosureToggleButton}">
             <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Content" Value="Edit"/>
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
@@ -73,12 +73,9 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="RuleHeaderActionButton" TargetType="Button" BasedOn="{StaticResource CompactActionButton}">
-            <Setter Property="Margin" Value="0,0,6,0"/>
-        </Style>
-
         <Style x:Key="RuleHeaderPreviewButton" TargetType="Button" BasedOn="{StaticResource CompactPrimaryButton}">
-            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
     </Window.Resources>
 
@@ -98,7 +95,9 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Padding="20,16" Background="Transparent" MouseLeftButtonDown="OnTitleBarMouseDown">
+        <Border Grid.Row="0" Padding="20,12" Background="Transparent"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                MouseLeftButtonDown="OnTitleBarMouseDown">
             <DockPanel LastChildFill="True">
                 <Image Source="{Binding TrayIconImage}" Width="26" Height="26"
                        Margin="0,0,10,0" VerticalAlignment="Center"/>
@@ -120,7 +119,7 @@
                     <ToggleButton Style="{StaticResource ToggleSwitch}" IsChecked="{Binding ShowPreviewCard}"
                                   Checked="OnPreviewExpanded" Unchecked="OnPreviewCollapsed"
                                   AutomationProperties.Name="Show live preview card"
-                                  ToolTip="Show or hide the live notification preview card." Margin="0,0,4,0"/>
+                                  ToolTip="Show or hide the live notification preview card."/>
 
                     <!-- Window Controls (only shown in borderless Popup mode; standard Window mode uses native titlebar) -->
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
@@ -139,6 +138,7 @@
                 <TextBlock Text="Notifications Pro" FontFamily="{StaticResource UIFont}"
                            FontSize="18" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"
+                           Margin="0,0,0,1"
                            VerticalAlignment="Center"/>
             </DockPanel>
         </Border>
@@ -146,7 +146,7 @@
         <!-- First-run tip bar & one-time upgrade privacy notice -->
         <StackPanel Grid.Row="1">
             <Border Padding="20,10" Background="{DynamicResource AccentMutedBrush}"
-                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,1,0,1"
+                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,0,1"
                     Visibility="{Binding ShowUpgradePrivacyNotice, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
@@ -166,10 +166,11 @@
             </Border>
 
             <Border Padding="20,10" Background="{DynamicResource SurfaceLightBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,1"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                     Visibility="{Binding ShowFirstRunTip, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="Got it" Margin="12,0,0,0"
+                            VerticalAlignment="Center"
                             Style="{StaticResource InlineSecondaryButton}"
                             Command="{Binding DismissFirstRunTipCommand}"/>
                     <TextBlock Text="Quick tips: Use the left sidebar to switch sections. Card themes are under Appearance; idle and size controls are in Overlay. Capture Mode lives in System. Use Ctrl+T for a test notification."
@@ -196,7 +197,7 @@
                         </Style.Triggers>
                     </Style>
                 </Border.Style>
-                <Border x:Name="PreviewCardAccent" CornerRadius="{Binding CornerRadius}"
+                <Border x:Name="PreviewCardAccent" CornerRadius="{Binding PreviewInnerCornerRadius}"
                         BorderBrush="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                         BorderThickness="{Binding PreviewAccentBorderThickness}"
                         SizeChanged="OnPreviewCardSizeChanged">
@@ -303,7 +304,7 @@
                                        Visibility="{Binding ShowAppName, Converter={StaticResource BoolToVis}}"
                                        HorizontalAlignment="Stretch"
                                        TextAlignment="{Binding TextAlignment}"
-                                       Margin="0,0,0,4"/>
+                                       Margin="0"/>
                             <TextBlock Text="Sarah sent a message"
                                        FontFamily="{Binding FontFamily}"
                                        FontSize="{Binding TitleFontSize}"
@@ -311,8 +312,18 @@
                                        Foreground="{Binding TitleColor, Converter={StaticResource ColorToBrush}}"
                                        Visibility="{Binding ShowNotificationTitle, Converter={StaticResource BoolToVis}}"
                                        HorizontalAlignment="Stretch"
-                                       TextAlignment="{Binding TextAlignment}"
-                                       Margin="0,0,0,4"/>
+                                       TextAlignment="{Binding TextAlignment}">
+                                <TextBlock.Margin>
+                                    <MultiBinding Converter="{StaticResource NotificationStackedFieldMargin}" ConverterParameter="title">
+                                        <Binding Path="ShowAppName"/>
+                                        <Binding Source="Microsoft Teams"/>
+                                        <Binding Path="ShowNotificationTitle"/>
+                                        <Binding Source="Sarah sent a message"/>
+                                        <Binding Path="ShowNotificationBody"/>
+                                        <Binding Source="Hey, are you available for a quick call about the project?"/>
+                                    </MultiBinding>
+                                </TextBlock.Margin>
+                            </TextBlock>
                             <TextBlock Text="Hey, are you available for a quick call about the project?"
                                        FontFamily="{Binding FontFamily}"
                                        FontSize="{Binding FontSize}"
@@ -322,7 +333,18 @@
                                        Visibility="{Binding ShowNotificationBody, Converter={StaticResource BoolToVis}}"
                                        HorizontalAlignment="Stretch"
                                        TextAlignment="{Binding TextAlignment}"
-                                       TextWrapping="Wrap"/>
+                                       TextWrapping="Wrap">
+                                <TextBlock.Margin>
+                                    <MultiBinding Converter="{StaticResource NotificationStackedFieldMargin}" ConverterParameter="body">
+                                        <Binding Path="ShowAppName"/>
+                                        <Binding Source="Microsoft Teams"/>
+                                        <Binding Path="ShowNotificationTitle"/>
+                                        <Binding Source="Sarah sent a message"/>
+                                        <Binding Path="ShowNotificationBody"/>
+                                        <Binding Source="Hey, are you available for a quick call about the project?"/>
+                                    </MultiBinding>
+                                </TextBlock.Margin>
+                            </TextBlock>
                             <TextBlock FontFamily="{Binding FontFamily}"
                                        FontSize="{Binding TimestampFontSize}"
                                        FontWeight="{Binding TimestampFontWeight}"
@@ -330,8 +352,17 @@
                                        Visibility="{Binding ShowTimestamp, Converter={StaticResource BoolToVis}}"
                                        HorizontalAlignment="Stretch"
                                        TextAlignment="{Binding TextAlignment}"
-                                       Opacity="0.7"
-                                       Margin="0,4,0,0">
+                                       Opacity="0.7">
+                                <TextBlock.Margin>
+                                    <MultiBinding Converter="{StaticResource NotificationStackedFieldMargin}" ConverterParameter="timestamp">
+                                        <Binding Path="ShowAppName"/>
+                                        <Binding Source="Microsoft Teams"/>
+                                        <Binding Path="ShowNotificationTitle"/>
+                                        <Binding Source="Sarah sent a message"/>
+                                        <Binding Path="ShowNotificationBody"/>
+                                        <Binding Source="Hey, are you available for a quick call about the project?"/>
+                                    </MultiBinding>
+                                </TextBlock.Margin>
                                 <TextBlock.Text>
                                     <MultiBinding Converter="{StaticResource TimestampText}">
                                         <Binding Source="2m ago"/>
@@ -433,22 +464,18 @@
                                         </MultiBinding>
                                     </Border.Visibility>
                                 </Border>
-                            </InlineUIContainer><InlineUIContainer BaselineAlignment="Center">
-                                <TextBlock Visibility="{Binding ShowTimestamp, Converter={StaticResource BoolToVis}}"
-                                           FontFamily="{Binding FontFamily}"
-                                           FontSize="{Binding TimestampFontSize}"
-                                           FontWeight="{Binding TimestampFontWeight}"
-                                           Foreground="{Binding TimestampColor, Converter={StaticResource ColorToBrush}}"
-                                           Opacity="0.7">
-                                    <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource TimestampText}">
-                                            <Binding Source="2m ago"/>
-                                            <Binding Source="2026-01-01"/>
-                                            <Binding Path="TimestampDisplayMode"/>
-                                        </MultiBinding>
-                                    </TextBlock.Text>
-                                </TextBlock>
-                            </InlineUIContainer></TextBlock>
+                            </InlineUIContainer><Run FontSize="{Binding TimestampFontSize}"
+                                 FontWeight="{Binding TimestampFontWeight}"
+                                 Foreground="{Binding TimestampColor, Converter={StaticResource ColorToBrush}, ConverterParameter=0.7}">
+                                <Run.Text>
+                                    <MultiBinding Converter="{StaticResource TimestampText}" Mode="OneWay">
+                                        <Binding Source="2m ago"/>
+                                        <Binding Source="2026-01-01"/>
+                                        <Binding Path="TimestampDisplayMode"/>
+                                        <Binding Path="ShowTimestamp"/>
+                                    </MultiBinding>
+                                </Run.Text>
+                            </Run></TextBlock>
 
                         <TextBlock
                                    Visibility="{Binding BannerWrappedVisibility}"
@@ -541,22 +568,18 @@
                                         </MultiBinding>
                                     </Border.Visibility>
                                 </Border>
-                            </InlineUIContainer><InlineUIContainer BaselineAlignment="Center">
-                                <TextBlock Visibility="{Binding ShowTimestamp, Converter={StaticResource BoolToVis}}"
-                                           FontFamily="{Binding FontFamily}"
-                                           FontSize="{Binding TimestampFontSize}"
-                                           FontWeight="{Binding TimestampFontWeight}"
-                                           Foreground="{Binding TimestampColor, Converter={StaticResource ColorToBrush}}"
-                                           Opacity="0.7">
-                                    <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource TimestampText}">
-                                            <Binding Source="2m ago"/>
-                                            <Binding Source="2026-01-01"/>
-                                            <Binding Path="TimestampDisplayMode"/>
-                                        </MultiBinding>
-                                    </TextBlock.Text>
-                                </TextBlock>
-                            </InlineUIContainer></TextBlock>
+                            </InlineUIContainer><Run FontSize="{Binding TimestampFontSize}"
+                                 FontWeight="{Binding TimestampFontWeight}"
+                                 Foreground="{Binding TimestampColor, Converter={StaticResource ColorToBrush}, ConverterParameter=0.7}">
+                                <Run.Text>
+                                    <MultiBinding Converter="{StaticResource TimestampText}" Mode="OneWay">
+                                        <Binding Source="2m ago"/>
+                                        <Binding Source="2026-01-01"/>
+                                        <Binding Path="TimestampDisplayMode"/>
+                                        <Binding Path="ShowTimestamp"/>
+                                    </MultiBinding>
+                                </Run.Text>
+                            </Run></TextBlock>
                     </Grid>
                         </Grid>
                     </Grid>
@@ -565,14 +588,14 @@
         </Border>
 
         <!-- Tabs -->
-        <TabControl x:Name="MainTabControl" Grid.Row="3" Style="{StaticResource SettingsTabControl}" Margin="20,12,20,8"
+        <TabControl x:Name="MainTabControl" Grid.Row="3" Style="{StaticResource SettingsTabControl}" Margin="20,12,20,0"
                     AutomationProperties.Name="Settings categories"
                     KeyboardNavigation.TabNavigation="Cycle">
 
             <!-- ═══ APPEARANCE TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Appearance settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- palette -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -632,27 +655,40 @@
                                      ToolTip="Enter a name for the custom card theme."/>
                         </DockPanel>
 
-                        <ItemsControl ItemsSource="{Binding CustomThemes}">
+                        <ItemsControl ItemsSource="{Binding CustomThemes}" Margin="0,0,0,-6">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,0,6">
                                         <Button DockPanel.Dock="Right" Content="Delete" Style="{StaticResource InlineDestructiveButton}"
-                                                Margin="8,0,0,0"
+                                                Margin="8,0,0,0" VerticalAlignment="Center"
                                                 Command="{Binding DataContext.DeleteCustomThemeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding Name}"
                                                 ToolTip="Delete this custom theme."/>
                                         <Button Style="{StaticResource InlineSecondaryButton}"
-                                                HorizontalContentAlignment="Left"
+                                                HorizontalContentAlignment="Stretch"
                                                 Command="{Binding DataContext.ApplyThemeCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}"
                                                 ToolTip="Apply this custom theme.">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Border Width="12" Height="12" CornerRadius="4"
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="12" Height="12" CornerRadius="4"
                                                         Background="{Binding AccentColor, Converter={StaticResource ColorToBrush}}"
                                                         Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
                                         </Button>
                                     </DockPanel>
                                 </DataTemplate>
@@ -660,7 +696,7 @@
                         </ItemsControl>
 
                         <TextBlock Text="No custom themes saved yet."
-                                   Style="{StaticResource CaptionText}" Margin="0,2,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0"
                                    Visibility="{Binding CustomThemes.Count, Converter={StaticResource ZeroToVisible}}"/>
 
                         <!-- THEME SCHEDULE section -->
@@ -678,7 +714,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding ThemeScheduleEnabled}">
-                            <TextBlock Text="Day Theme" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Day Theme" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Theme to apply during daytime hours."/>
                             <ComboBox Style="{StaticResource SettingsComboBox}"
                                       ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -696,26 +732,30 @@
                                       Margin="0,4,0,0"
                                       ToolTip="Select the theme for nighttime."/>
 
-                            <Grid Margin="0,4,0,4">
+                            <Grid Margin="0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Day Start (HH:mm)" Style="{StaticResource SettingLabel}"
-                                               ToolTip="Time when the day theme activates (24-hour format)."/>
-                                    <TextBox Style="{StaticResource SettingsValueTextBox}" MaxLength="5"
-                                             Text="{Binding DayStartTime, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Enter time in 24-hour format (e.g., 07:00)."/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Night Start (HH:mm)" Style="{StaticResource SettingLabel}"
-                                               ToolTip="Time when the night theme activates (24-hour format)."/>
-                                    <TextBox Style="{StaticResource SettingsValueTextBox}" MaxLength="5"
-                                             Text="{Binding NightStartTime, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Enter time in 24-hour format (e.g., 19:00)."/>
-                                </StackPanel>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Day Start (HH:mm)"
+                                           Style="{StaticResource SettingLabel}" VerticalAlignment="Bottom"
+                                           ToolTip="Time when the day theme activates (24-hour format)."/>
+                                <TextBox Grid.Row="1" Grid.Column="0" Style="{StaticResource SettingsValueTextBox}"
+                                         MaxLength="5" Margin="0,4,0,0"
+                                         Text="{Binding DayStartTime, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Enter time in 24-hour format (e.g., 07:00)."/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="Night Start (HH:mm)"
+                                           Style="{StaticResource SettingLabel}" VerticalAlignment="Bottom"
+                                           ToolTip="Time when the night theme activates (24-hour format)."/>
+                                <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource SettingsValueTextBox}"
+                                         MaxLength="5" Margin="0,4,0,0"
+                                         Text="{Binding NightStartTime, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Enter time in 24-hour format (e.g., 19:00)."/>
                             </Grid>
                         </StackPanel>
 
@@ -725,7 +765,7 @@
                                        ToolTip="Configure font family, sizes, weights, line spacing, and alignment for notification cards."/>
                         </Border>
 
-                        <TextBlock Text="Font Family" Style="{StaticResource SettingLabel}" ToolTip="Typeface used for all notification text in the overlay."/>
+                        <TextBlock Text="Font Family" Style="{StaticResource FirstSettingLabel}" ToolTip="Typeface used for all notification text in the overlay."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                   ItemsSource="{Binding AvailableFontOptions}"
@@ -734,7 +774,7 @@
                                   SelectedValue="{Binding FontFamily}"
                                   ToolTip="Typeface used for notification text."
                                   Margin="0,4,0,0"/>
-                        <WrapPanel Margin="0,8,0,0">
+                        <WrapPanel Margin="0,8,0,-8">
                             <Button Content="OpenDyslexic" Style="{StaticResource InlineSecondaryButton}"
                                     Margin="0,0,8,8"
                                     Command="{Binding SetFontPresetCommand}" CommandParameter="pack://application:,,,/Fonts/#OpenDyslexic"
@@ -825,7 +865,7 @@
                                        ToolTip="Quickly rebalance typography and spacing. This is a visual layout control, so it lives in Appearance."/>
                         </Border>
 
-                        <WrapPanel Margin="0,4,0,4">
+                        <WrapPanel Margin="0,4,0,-2">
                             <Button Content="Compact" Style="{StaticResource InlineSecondaryButton}" Margin="0,0,8,8"
                                     Command="{Binding ApplyDensityPresetCommand}" CommandParameter="Compact"
                                     ToolTip="Smaller text, tighter spacing, and lower line counts so more cards fit on screen."/>
@@ -839,7 +879,7 @@
 
                         <TextBlock Text="{Binding DensityPreset, StringFormat='Current preset: {0}'}"
                                    Style="{StaticResource CaptionText}"
-                                   Margin="0,0,0,4"/>
+                                   Margin="0"/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="TIMESTAMP APPEARANCE" Style="{StaticResource SectionHeader}"
@@ -847,7 +887,7 @@
                         </Border>
 
                         <StackPanel IsEnabled="{Binding ShowTimestamp}">
-                            <TextBlock Text="Timestamp Style" Style="{StaticResource SettingLabel}" ToolTip="Relative: '2m ago'. Time: '14:35'. DateTime: localized date and time."/>
+                            <TextBlock Text="Timestamp Style" Style="{StaticResource FirstSettingLabel}" ToolTip="Relative: '2m ago'. Time: '14:35'. DateTime: localized date and time."/>
                             <ComboBox Style="{StaticResource SettingsComboBox}"
                                       ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                       ItemsSource="{Binding AvailableTimestampDisplayModes}"
@@ -895,7 +935,7 @@
                                        ToolTip="Customize text, background, and accent colors for notification cards."/>
                         </Border>
 
-                        <TextBlock Text="Title Color" Style="{StaticResource SettingLabel}" ToolTip="Color of the notification title text."/>
+                        <TextBlock Text="Title Color" Style="{StaticResource FirstSettingLabel}" ToolTip="Color of the notification title text."/>
                         <DockPanel Margin="0,4,0,0">
                             <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                     Background="{Binding TitleColor, Converter={StaticResource ColorToBrush}}"/>
@@ -980,7 +1020,7 @@
                                        ToolTip="Optional local image shown inside each stacked notification card. Use Image Coverage to keep it inside the padded content area or let it span the full card, and use Image Fit to handle portrait artwork cleanly. Single-line banner mode stays solid-color for readability."/>
                         </Border>
 
-                        <TextBlock Text="Background Mode" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Background Mode" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Solid uses the plain card background color. Image replaces the flat fill with a treated local image on each stacked notification card."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -989,11 +1029,11 @@
                                   Margin="0,4,0,0"
                                   ToolTip="Switch between solid-color cards and image-backed cards. Single-line banner mode stays solid-color for readability."/>
 
-                        <StackPanel Margin="12,4,0,0"
+                        <StackPanel Margin="12,0,0,0"
                                     Visibility="{Binding IsCardBackgroundImageMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="Card Background Image" Style="{StaticResource SettingLabel}"
                                        ToolTip="Choose a local image to render behind notification text. The background color remains underneath as the fallback base and tint layer."/>
-                            <DockPanel Margin="0,4,0,8">
+                            <DockPanel Margin="0,4,0,0">
                                 <Button DockPanel.Dock="Right" Content="Clear" Style="{StaticResource InlineDestructiveButton}"
                                         Margin="8,0,0,0"
                                         Command="{Binding ClearCardBackgroundImageCommand}"
@@ -1098,7 +1138,7 @@
                                         ToolTip="1.0 keeps the original contrast. Lower values soften the image; higher values increase contrast."/>
                             </DockPanel>
 
-                            <DockPanel Margin="0,8,0,8">
+                            <DockPanel Margin="0,12,0,0">
                                 <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                               IsChecked="{Binding CardBackgroundImageBlackAndWhite}"
                                               ToolTip="Render the selected card background image in grayscale."/>
@@ -1112,7 +1152,7 @@
                             <TextBlock Text="SHAPE" Style="{StaticResource SectionHeader}"/>
                         </Border>
 
-                        <TextBlock Text="Corner Radius" Style="{StaticResource SettingLabel}" ToolTip="0 for sharp corners, higher values for rounder cards"/>
+                        <TextBlock Text="Corner Radius" Style="{StaticResource FirstSettingLabel}" ToolTip="0 for sharp corners, higher values for rounder cards"/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                 <Run Text="{Binding CornerRadius, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -1169,7 +1209,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding ShowAccent}">
-                            <TextBlock Text="Accent Thickness" Style="{StaticResource SettingLabel}" ToolTip="Width of the left accent stripe in pixels."/>
+                            <TextBlock Text="Accent Thickness" Style="{StaticResource FirstSettingLabel}" ToolTip="Width of the left accent stripe in pixels."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding AccentThickness, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -1194,7 +1234,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding ShowBorder}">
-                            <TextBlock Text="Border Color" Style="{StaticResource SettingLabel}" ToolTip="Color of the border around notification cards."/>
+                            <TextBlock Text="Border Color" Style="{StaticResource FirstSettingLabel}" ToolTip="Color of the border around notification cards."/>
                             <DockPanel Margin="0,4,0,0">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                         Background="{Binding BorderColor, Converter={StaticResource ColorToBrush}}"/>
@@ -1225,7 +1265,7 @@
                                        ToolTip="Controls how app-group headers look when Group Notifications by App is enabled in Appearance → Stacked Layout."/>
                         </Border>
 
-                        <TextBlock Text="Grouping Style" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Grouping Style" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Choose whether grouped apps appear inside a framed section, a filled header chip, or a minimal label."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -1234,7 +1274,7 @@
                                   Margin="0,4,0,8"
                                   ToolTip="Framed Group feels like a section, Header Chip is compact, and Minimal Label keeps things light."/>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,0">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding ShowAppGroupCounts}"
                                           ToolTip="Append the visible notification count to each group header."/>
@@ -1256,7 +1296,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding ShowNotificationIcons}">
-                            <TextBlock Text="Icon Size" Style="{StaticResource SettingLabel}" ToolTip="Controls the size of icons displayed next to notifications."/>
+                            <TextBlock Text="Icon Size" Style="{StaticResource FirstSettingLabel}" ToolTip="Controls the size of icons displayed next to notifications."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding IconSize, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -1276,7 +1316,7 @@
                                       ToolTip="Built-in icon preset shown for all apps unless overridden."/>
 
                             <Button Content="Browse Custom Icon..." Style="{StaticResource InlineSecondaryButton}"
-                                    Margin="0,8,0,4" HorizontalAlignment="Left"
+                                    Margin="0,10,0,0" HorizontalAlignment="Left"
                                     Command="{Binding BrowseCustomIconCommand}"
                                     ToolTip="Import a custom image file as a notification icon (PNG/JPG/ICO)."/>
                         </StackPanel>
@@ -1294,7 +1334,7 @@
                                        ToolTip="Display a themed scrollbar when notifications exceed the overlay height. Turning this on automatically turns off Auto-Adjust Count to Fit Height."/>
                         </DockPanel>
 
-                        <Border Style="{StaticResource CalloutBanner}"
+                        <Border Style="{StaticResource CalloutBanner}" Margin="0,4,0,4"
                                 Visibility="{Binding IsScrollbarSuppressedByAutoFit, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <TextBlock Text="Auto-Adjust Count to Fit Height (Overlay) is currently on, which trims overflowing notifications instead of scrolling them."
@@ -1310,7 +1350,7 @@
                         </Border>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding OverlayScrollbarVisible}">
-                            <TextBlock Text="Scrollbar Width" Style="{StaticResource SettingLabel}" ToolTip="Controls how wide the scrollbar appears in the overlay."/>
+                            <TextBlock Text="Scrollbar Width" Style="{StaticResource FirstSettingLabel}" ToolTip="Controls how wide the scrollbar appears in the overlay."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding OverlayScrollbarWidth, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -1437,7 +1477,7 @@
                             <TextBlock Text="Show Timestamp" Style="{StaticResource ToggleLabel}" ToolTip="Show when each notification arrived. Configure timestamp style and color in Appearance → Timestamp Appearance."/>
                         </DockPanel>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,0">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding ReplaceMode}"
                                           ToolTip="New notifications replace the current one instead of stacking."/>
@@ -1474,7 +1514,7 @@
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding IsStackedLayout, Converter={StaticResource BoolToVis}}">
                             <StackPanel Visibility="{Binding LimitTextLines, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="App Name Max Lines" Style="{StaticResource SettingLabel}" ToolTip="Limit source app text height before truncation in stacked mode."/>
+                                <TextBlock Text="App Name Max Lines" Style="{StaticResource FirstSettingLabel}" ToolTip="Limit source app text height before truncation in stacked mode."/>
                                 <DockPanel Margin="0,4,0,0">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
                                                Text="{Binding MaxAppNameLines, StringFormat='{}{0:0}'}"/>
@@ -1526,7 +1566,7 @@
                                 <TextBlock Text="Wrap Banner Text" Style="{StaticResource ToggleLabel}" ToolTip="Useful on smaller monitors: preserves content by wrapping onto additional lines."/>
                             </DockPanel>
 
-                            <TextBlock Text="Banner Max Lines" Style="{StaticResource SettingLabel}" ToolTip="Lower values keep more cards visible at once; higher values show more text per card."/>
+                            <TextBlock Text="Banner Max Lines" Style="{StaticResource FirstSettingLabel}" ToolTip="Lower values keep more cards visible at once; higher values show more text per card."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
                                            Text="{Binding SingleLineMaxLines, StringFormat='{}{0:0}'}"/>
@@ -1545,7 +1585,7 @@
                                         TickFrequency="1" IsSnapToTickEnabled="True"
                                         ToolTip="Horizontal gap between text segments in single-line banner mode."/>
                             </DockPanel>
-                            <DockPanel Margin="0,4,0,8">
+                            <DockPanel Margin="0,4,0,0">
                                 <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                               IsChecked="{Binding SingleLineAutoFullWidth}"
                                               ToolTip="Automatically expand banner width to near full monitor width."/>
@@ -1566,8 +1606,8 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding PerAppTintEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Tint Intensity" Style="{StaticResource SettingLabel}" ToolTip="Higher values make the per-app color more visible; lower values are more subtle."/>
-                            <DockPanel Margin="0,4,0,0">
+                            <TextBlock Text="Tint Intensity" Style="{StaticResource FirstSettingLabel}" ToolTip="Higher values make the per-app color more visible; lower values are more subtle."/>
+                            <DockPanel Margin="0,4,0,8">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
                                            Text="{Binding PerAppTintOpacity, StringFormat='{}{0:P0}'}"/>
                                 <Slider Style="{StaticResource SettingsSlider}"
@@ -1584,7 +1624,7 @@
             <!-- ═══ OVERLAY TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Overlay settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
                                 <Rectangle Canvas.Left="3" Canvas.Top="4" Width="18" Height="16" RadiusX="2" RadiusY="2" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.75" Fill="Transparent"/>
@@ -1616,7 +1656,7 @@
                                            ToolTip="Show move and right-click guidance under the waiting message. Resize guidance remains visible during Resize Overlay."/>
                             </DockPanel>
 
-                            <TextBlock Text="Waiting Background Color" Style="{StaticResource SettingLabel}" ToolTip="Background color of the idle waiting card."/>
+                            <TextBlock Text="Waiting Background Color" Style="{StaticResource FirstSettingLabel}" ToolTip="Background color of the idle waiting card."/>
                             <DockPanel Margin="0,4,0,0">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                         Background="{Binding IdleBackgroundColor, Converter={StaticResource ColorToBrush}}"/>
@@ -1692,7 +1732,7 @@
                             </DockPanel>
 
                             <TextBlock Text="Waiting Card Border Thickness" Style="{StaticResource SettingLabel}" ToolTip="Border width around the idle waiting card (0 hides the border)."/>
-                            <DockPanel Margin="0,4,0,8">
+                            <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding IdleBorderThickness, StringFormat='{}{0:0}'}"/><Run Text="px"/>
                                 </TextBlock>
@@ -1701,7 +1741,7 @@
                                         ToolTip="Border thickness in pixels for the waiting card."/>
                             </DockPanel>
 
-                            <Border Margin="0,8,0,12" Background="{Binding IdleBackgroundColor, Converter={StaticResource ColorToBrush}}"
+                            <Border Margin="0,12,0,0" Background="{Binding IdleBackgroundColor, Converter={StaticResource ColorToBrush}}"
                                     BorderBrush="{Binding IdleBorderColor, Converter={StaticResource ColorToBrush}}"
                                     BorderThickness="{Binding IdleBorderThickness}"
                                     CornerRadius="{Binding IdleCornerRadius}"
@@ -1724,7 +1764,7 @@
                                        ToolTip="Configure overlay width, height limits, and quick presets."/>
                         </Border>
 
-                        <TextBlock Text="Overlay Width" Style="{StaticResource SettingLabel}" ToolTip="Wider overlays show more text per line and work best with single-line mode."/>
+                        <TextBlock Text="Overlay Width" Style="{StaticResource FirstSettingLabel}" ToolTip="Wider overlays show more text per line and work best with single-line mode."/>
                         <DockPanel Margin="0,4,0,0">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                                 <TextBox Style="{StaticResource SettingsValueTextBox}" Width="78"
@@ -1742,17 +1782,17 @@
                         </DockPanel>
 
                         <TextBlock Text="Width Presets" Style="{StaticResource SettingLabel}" ToolTip="Quickly set width targets for common display classes."/>
-                        <UniformGrid Columns="4" Margin="-4,4,-4,4">
-                            <Button Content="1080p" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="6,4" Margin="4"
+                        <UniformGrid Columns="4" Margin="-4,0,-4,-4">
+                            <Button Content="1080p" Style="{StaticResource PresetActionButton}" Margin="4"
                                     Command="{Binding SetOverlayWidthPresetCommand}" CommandParameter="1080p"
                                     ToolTip="Set overlay width suited for 1080p displays."/>
-                            <Button Content="2K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="6,4" Margin="4"
+                            <Button Content="2K" Style="{StaticResource PresetActionButton}" Margin="4"
                                     Command="{Binding SetOverlayWidthPresetCommand}" CommandParameter="2k"
                                     ToolTip="Set overlay width suited for 2K / 1440p displays."/>
-                            <Button Content="4K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="6,4" Margin="4"
+                            <Button Content="4K" Style="{StaticResource PresetActionButton}" Margin="4"
                                     Command="{Binding SetOverlayWidthPresetCommand}" CommandParameter="4k"
                                     ToolTip="Set overlay width suited for 4K displays."/>
-                            <Button Content="8K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="6,4" Margin="4"
+                            <Button Content="8K" Style="{StaticResource PresetActionButton}" Margin="4"
                                     Command="{Binding SetOverlayWidthPresetCommand}" CommandParameter="8k"
                                     ToolTip="Set overlay width suited for 8K displays."/>
                         </UniformGrid>
@@ -1774,11 +1814,17 @@
                                        ToolTip="Recommended: automatically adapts height limit to whichever monitor the overlay is on. Turn off or drag the slider/overlay handle to set a custom height."/>
                         </DockPanel>
 
-                        <TextBlock Text="{Binding OverlayHeightSliderLabel}" Style="{StaticResource SettingLabel}" ToolTip="In Fixed Size mode, sets the exact overlay zone height. In Auto-Fit Content mode, sets the maximum height before fitting or scrolling."/>
+                        <TextBlock Text="{Binding OverlayHeightSliderLabel}" Style="{StaticResource FirstSettingLabel}" ToolTip="In Fixed Size mode, sets the exact overlay zone height. In Auto-Fit Content mode, sets the maximum height before fitting or scrolling."/>
                         <DockPanel Margin="0,4,0,0">
-                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
-                                <Run Text="{Binding OverlayMaxHeight, StringFormat='{}{0:0}'}"/><Run Text="px"/>
-                            </TextBlock>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <TextBox Style="{StaticResource SettingsValueTextBox}" Width="78"
+                                         VerticalAlignment="Center"
+                                         Text="{Binding OverlayMaxHeight, UpdateSourceTrigger=LostFocus, StringFormat='{}{0:0}'}"
+                                         ToolTip="Type exact height in pixels (200–4320)."/>
+                                <TextBlock Text="px" FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                                           Margin="6,0,0,0"/>
+                            </StackPanel>
                             <Slider Style="{StaticResource SettingsSlider}"
                                     Minimum="200" Maximum="4320" Value="{Binding OverlayMaxHeight}"
                                     TickFrequency="10" IsSnapToTickEnabled="True"
@@ -1786,25 +1832,25 @@
                         </DockPanel>
 
                         <TextBlock Text="Height Presets" Style="{StaticResource SettingLabel}" ToolTip="Match your current screen height or pick a fixed height cap."/>
-                        <UniformGrid Columns="5" Margin="-4,4,-4,4">
-                            <Button Content="Screen" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                        <UniformGrid Columns="5" Margin="-4,0,-4,-4">
+                            <Button Content="Screen" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MatchScreenHeightCommand}"
                                     ToolTip="Match the selected monitor's full work-area height automatically."/>
-                            <Button Content="1080p" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="1080p" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding SetOverlayHeightPresetCommand}" CommandParameter="1080p"
                                     ToolTip="Set overlay height cap suited for 1080p displays."/>
-                            <Button Content="2K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="2K" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding SetOverlayHeightPresetCommand}" CommandParameter="2k"
                                     ToolTip="Set overlay height cap suited for 2K / 1440p displays."/>
-                            <Button Content="4K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="4K" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding SetOverlayHeightPresetCommand}" CommandParameter="4k"
                                     ToolTip="Set overlay height cap suited for 4K displays."/>
-                            <Button Content="8K" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="8K" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding SetOverlayHeightPresetCommand}" CommandParameter="8k"
                                     ToolTip="Set overlay height cap suited for 8K displays."/>
                         </UniformGrid>
 
-                        <DockPanel Margin="0,8,0,8">
+                        <DockPanel Margin="0,12,0,8">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding AutoFitNotificationCount}"
                                           ToolTip="Trim visible notifications to whole cards that fit inside your overlay height without scrolling."/>
@@ -1813,7 +1859,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,8" Visibility="{Binding AutoFitNotificationCount, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="When Overlay Is Full" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="When Overlay Is Full" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Replace Oldest works like a live rolling feed. Count Overflow keeps current cards until expiry and counts extras as +N not shown."/>
                             <ComboBox Style="{StaticResource SettingsComboBox}"
                                       ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -1833,7 +1879,7 @@
                         <Button Content="{Binding ResizeOverlayButtonText}"
                                 Style="{StaticResource InlineSecondaryButton}"
                                 HorizontalAlignment="Left"
-                                Margin="0,2,0,8"
+                                Margin="12,0,0,0"
                                 IsEnabled="{Binding CanToggleOverlayResizeMode}"
                                 Command="{Binding ToggleOverlayResizeModeCommand}"
                                 ToolTip="Show or hide the interactive 8-way resize frame on the overlay. Press Esc or click Done on the overlay when finished."/>
@@ -1852,7 +1898,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding FullscreenOverlayMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Background Color" Style="{StaticResource SettingLabel}" ToolTip="Background color for the fullscreen overlay backdrop."/>
+                            <TextBlock Text="Background Color" Style="{StaticResource FirstSettingLabel}" ToolTip="Background color for the fullscreen overlay backdrop."/>
                             <DockPanel Margin="0,4,0,0">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                         Background="{Binding FullscreenOverlayColor, Converter={StaticResource ColorToBrush}}"/>
@@ -1962,7 +2008,7 @@
                                         ToolTip="Lower values soften the backdrop. Higher values increase contrast."/>
                             </DockPanel>
 
-                            <DockPanel Margin="0,8,0,8">
+                            <DockPanel Margin="0,12,0,8">
                                 <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                               IsChecked="{Binding FullscreenOverlayImageBlackAndWhite}"
                                               ToolTip="Render the fullscreen backdrop image in grayscale."/>
@@ -1978,7 +2024,7 @@
             <!-- ═══ BEHAVIOR TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Behavior settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- settings -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -2006,7 +2052,7 @@
                         </DockPanel>
 
                         <StackPanel IsEnabled="{Binding IsDurationConfigurable}">
-                            <TextBlock Text="Notification Duration" Style="{StaticResource SettingLabel}" ToolTip="Seconds each notification remains on screen before auto-dismissing."/>
+                            <TextBlock Text="Notification Duration" Style="{StaticResource FirstSettingLabel}" ToolTip="Seconds each notification remains on screen before auto-dismissing."/>
                             <DockPanel Margin="0,4,0,8">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding NotificationDuration, StringFormat='{}{0:0}'}"/><Run Text="s"/>
@@ -2025,8 +2071,8 @@
                                            ToolTip="Automatically adds extra on-screen time for longer notifications so they remain readable."/>
                             </DockPanel>
 
-                            <StackPanel Margin="12,0,0,0" Visibility="{Binding AutoDurationEnabled, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="Base Duration" Style="{StaticResource SettingLabel}"
+                            <StackPanel Margin="12,0,0,8" Visibility="{Binding AutoDurationEnabled, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Base Duration" Style="{StaticResource FirstSettingLabel}"
                                            ToolTip="Starting duration before time is added for longer content."/>
                                 <DockPanel Margin="0,4,0,0">
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
@@ -2052,10 +2098,10 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <TextBlock Text="Retained Notifications" Style="{StaticResource SettingLabel}" ToolTip="Default is 40. Notifications Pro keeps between 1 and 1000 cards in RAM for the live overlay. Cards beyond this limit are discarded immediately and counted as +N not shown."/>
+                        <TextBlock Text="Retained Notifications" Style="{StaticResource FirstSettingLabel}" ToolTip="Default is 40. Notifications Pro keeps between 1 and 1000 cards in RAM for the live overlay. Cards beyond this limit are discarded immediately and counted as +N not shown."/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBox DockPanel.Dock="Right" Style="{StaticResource SettingsValueTextBox}"
-                                     Width="68" Margin="10,0,0,0" VerticalAlignment="Center"
+                                     Width="78" Margin="10,0,0,0" VerticalAlignment="Center"
                                      Text="{Binding MaxVisibleNotifications, UpdateSourceTrigger=LostFocus, StringFormat='{}{0:0}'}"
                                      ToolTip="Type exact count of retained notifications (1–1000)."/>
                             <Slider Style="{StaticResource SettingsSlider}"
@@ -2077,7 +2123,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding AnimationsEnabled}">
-                            <TextBlock Text="Entry Animation Style" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Entry Animation Style" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Choose the entry effect. Exit matches these controls unless Customize Exit Animation is enabled."/>
                             <ComboBox Style="{StaticResource SettingsComboBox}"
                                       ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -2124,7 +2170,7 @@
                             </DockPanel>
 
                             <StackPanel Margin="12,0,0,0" Visibility="{Binding UseSeparateExitAnimation, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="Exit Animation Style" Style="{StaticResource SettingLabel}"
+                                <TextBlock Text="Exit Animation Style" Style="{StaticResource FirstSettingLabel}"
                                            ToolTip="Choose how expired notification cards animate out."/>
                                 <ComboBox Style="{StaticResource SettingsComboBox}" ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                           ItemsSource="{Binding AvailableNotificationAnimationStyles}"
@@ -2151,12 +2197,12 @@
                                 <TextBlock Text="Exit Easing" Style="{StaticResource SettingLabel}" ToolTip="Motion easing as the card leaves. Opacity always uses a smooth fade to avoid flicker."/>
                                 <ComboBox Style="{StaticResource SettingsComboBox}" ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                           ItemsSource="{Binding AvailableAnimationEasings}"
-                                          SelectedItem="{Binding ExitAnimationEasing}" Margin="0,4,0,4"
+                                          SelectedItem="{Binding ExitAnimationEasing}" Margin="0,4,0,0"
                                           ToolTip="Choose the easing curve used for exit motion."/>
                             </StackPanel>
                         </StackPanel>
 
-                        <Border Style="{StaticResource CalloutBanner}"
+                        <Border Style="{StaticResource CalloutBanner}" Margin="0,12,0,0"
                                 Visibility="{Binding IsReduceMotionOverrideActive, Converter={StaticResource BoolToVis}}">
                             <StackPanel>
                                 <TextBlock Text="Windows Animation Effects are off, and Respect Reduce Motion (Accessibility) is active — motion animations are currently simplified to Fade."
@@ -2184,7 +2230,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding DeduplicationEnabled}">
-                            <TextBlock Text="Deduplication Window" Style="{StaticResource SettingLabel}" ToolTip="How long (in seconds) identical notifications are treated as duplicates."/>
+                            <TextBlock Text="Deduplication Window" Style="{StaticResource FirstSettingLabel}" ToolTip="How long (in seconds) identical notifications are treated as duplicates."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding DeduplicationWindowSeconds, StringFormat='{}{0:0.0}'}"/><Run Text="s"/>
@@ -2209,26 +2255,30 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding QuietHoursEnabled, Converter={StaticResource BoolToVis}}">
-                            <Grid Margin="0,0,0,4">
+                            <Grid Margin="0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="10"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Start Time (HH:mm)" Style="{StaticResource SettingLabel}" ToolTip="Time to begin suppressing notifications (24-hour format, e.g., 22:00)."/>
-                                    <TextBox Style="{StaticResource SettingsValueTextBox}"
-                                             Text="{Binding QuietHoursStart, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Enter start time in 24-hour format (e.g., 22:00)."
-                                             MaxLength="5"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="End Time (HH:mm)" Style="{StaticResource SettingLabel}" ToolTip="Time to stop suppressing notifications (24-hour format, e.g., 08:00)."/>
-                                    <TextBox Style="{StaticResource SettingsValueTextBox}"
-                                             Text="{Binding QuietHoursEnd, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Enter end time in 24-hour format (e.g., 08:00)."
-                                             MaxLength="5"/>
-                                </StackPanel>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Start Time (HH:mm)"
+                                           Style="{StaticResource FirstSettingLabel}" VerticalAlignment="Bottom"
+                                           ToolTip="Time to begin suppressing notifications (24-hour format, e.g., 22:00)."/>
+                                <TextBox Grid.Row="1" Grid.Column="0" Style="{StaticResource SettingsValueTextBox}"
+                                         Margin="0,4,0,0" MaxLength="5"
+                                         Text="{Binding QuietHoursStart, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Enter start time in 24-hour format (e.g., 22:00)."/>
+                                <TextBlock Grid.Row="0" Grid.Column="2" Text="End Time (HH:mm)"
+                                           Style="{StaticResource FirstSettingLabel}" VerticalAlignment="Bottom"
+                                           ToolTip="Time to stop suppressing notifications (24-hour format, e.g., 08:00)."/>
+                                <TextBox Grid.Row="1" Grid.Column="2" Style="{StaticResource SettingsValueTextBox}"
+                                         Margin="0,4,0,0" MaxLength="5"
+                                         Text="{Binding QuietHoursEnd, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Enter end time in 24-hour format (e.g., 08:00)."/>
                             </Grid>
                         </StackPanel>
 
@@ -2245,7 +2295,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding BurstLimitEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Max Notifications" Style="{StaticResource SettingLabel}" ToolTip="Number of notifications allowed before suppression kicks in."/>
+                            <TextBlock Text="Max Notifications" Style="{StaticResource FirstSettingLabel}" ToolTip="Number of notifications allowed before suppression kicks in."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
                                            Text="{Binding BurstLimitCount, StringFormat='{}{0:0}'}"/>
@@ -2295,7 +2345,7 @@
             <!-- ═══ FILTERING TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Filtering settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- filter -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -2314,7 +2364,7 @@
                                        ToolTip="Exclude apps before or after they send notifications. Muted apps are discarded before display, Session Archive, sound, and narration, and their native Windows toasts are left untouched."/>
                         </Border>
 
-                        <Border Style="{StaticResource RuleCard}">
+                        <Border Style="{StaticResource RuleCard}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Mute an App by Name" Style="{StaticResource RuleFieldLabel}"
                                            ToolTip="Pre-exclude a sensitive app before its first notification arrives (exact app display name, case-insensitive)."/>
@@ -2351,23 +2401,33 @@
                                               ToolTip="Hide apps that are currently allowed through."/>
                                 </Grid>
 
-                                <ItemsControl ItemsSource="{Binding MutedAppEntriesView}">
+                                <ItemsControl ItemsSource="{Binding MutedAppEntriesView}" Margin="0,0,0,-6">
+                                    <ItemsControl.Style>
+                                        <Style TargetType="ItemsControl">
+                                            <Style.Triggers>
+                                                <Trigger Property="HasItems" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ItemsControl.Style>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <DockPanel Margin="0,0,0,6">
                                                 <Button DockPanel.Dock="Right" Content="{Binding IsMuted, Converter={StaticResource BoolToMuteLabel}}"
                                                         Style="{StaticResource CompactActionButton}" MinWidth="74" Margin="8,0,0,0"
+                                                        VerticalAlignment="Center"
                                                         Command="{Binding DataContext.ToggleMuteAppCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding AppName}"
                                                         ToolTip="Mute or unmute notifications from this app."/>
                                                 <TextBlock Text="{Binding AppName}" Style="{StaticResource ToggleLabel}"
-                                                           TextTrimming="CharacterEllipsis"/>
+                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                             </DockPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <TextBlock Text="{Binding MutedAppsEmptyMessage}"
-                                           Style="{StaticResource CaptionText}" Margin="0,2,0,0"
+                                           Style="{StaticResource CaptionText}" Margin="0"
                                            Visibility="{Binding MutedAppsEmptyVisibility}"/>
 
                                 <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12,0,12"/>
@@ -2387,7 +2447,7 @@
                                        ToolTip="These defaults apply to highlighted notifications unless a highlight rule overrides them. Use Send Highlight Preview to verify tint, border, and animation changes immediately."/>
                         </Border>
 
-                        <Border Style="{StaticResource RuleCard}">
+                        <Border Style="{StaticResource RuleCard}" Margin="0">
                             <StackPanel>
                                 <TextBlock Text="Default Highlight Color" Style="{StaticResource RuleFieldLabel}"
                                            ToolTip="Default tint used for highlighted notifications and new highlight rules."/>
@@ -2412,8 +2472,7 @@
 
                                     <Button Grid.Column="2"
                                             Content="Pick"
-                                            Style="{StaticResource CardSecondaryButton}"
-                                            MinWidth="56"
+                                            Style="{StaticResource CardColorPickButton}"
                                             Tag="HighlightColor"
                                             Click="OnPickColorClick"
                                             ToolTip="Open the color picker for the default highlight tint."/>
@@ -2481,7 +2540,7 @@
 
                         <TextBlock Text="New Highlight Rule" Style="{StaticResource RuleFieldLabel}"
                                    ToolTip="Type a keyword, phrase, or pattern, then add a highlight rule you can edit in place."/>
-                        <DockPanel Margin="0,0,0,10">
+                        <DockPanel Margin="0,0,0,12">
                             <Button DockPanel.Dock="Right" Content="Add Rule" Style="{StaticResource InlinePrimaryButton}"
                                     Margin="8,0,0,0"
                                     Command="{Binding AddHighlightKeywordCommand}"
@@ -2492,7 +2551,16 @@
                                      ToolTip="Type a keyword, phrase, or pattern and click Add Rule."/>
                         </DockPanel>
 
-                        <ItemsControl ItemsSource="{Binding HighlightKeywordEntries}">
+                        <ItemsControl ItemsSource="{Binding HighlightKeywordEntries}" Margin="0,0,0,-12">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Style="{StaticResource RuleCard}">
@@ -2507,23 +2575,25 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Keyword}"
                                                                Style="{StaticResource CardTitle}"
-                                                               TextTrimming="CharacterEllipsis"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{Binding SummaryText}"
                                                                Style="{StaticResource CaptionText}"
-                                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
-                                            <WrapPanel HorizontalAlignment="Right" Margin="0,8,0,0">
+                                            <WrapPanel HorizontalAlignment="Right" Margin="0,8,0,-6">
                                                 <Button Content="Preview"
                                                         Style="{StaticResource RuleHeaderPreviewButton}"
                                                         Command="{Binding DataContext.PreviewHighlightNotificationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}"
                                                         ToolTip="Send a local preview notification using this rule's current styling."/>
                                                 <ToggleButton Style="{StaticResource RuleExpandToggle}"
+                                                              Margin="0,0,6,6"
                                                               IsChecked="{Binding IsExpanded}"
                                                               ToolTip="Expand or collapse rule options."/>
                                                 <Button Content="Remove"
                                                         Style="{StaticResource CompactDestructiveButton}"
+                                                        Margin="0,0,0,6" VerticalAlignment="Center"
                                                         Command="{Binding DataContext.RemoveHighlightKeywordCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                         CommandParameter="{Binding}"
                                                         ToolTip="Remove this highlight rule."/>
@@ -2557,7 +2627,7 @@
                                                              Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}"
                                                              ToolTip="Hex color for this highlight rule."/>
                                                     <Button Grid.Column="2" Content="Pick"
-                                                            Style="{StaticResource CardSecondaryButton}" MinWidth="56"
+                                                            Style="{StaticResource CardColorPickButton}"
                                                             Click="OnPickKeywordColorClick"
                                                             ToolTip="Open color picker for this highlight rule."/>
                                                 </Grid>
@@ -2618,7 +2688,7 @@
                                                     <CheckBox Content="Custom Overlay Opacity"
                                                               IsChecked="{Binding UseCustomOverlayOpacity}"
                                                               ToolTip="Enable this to give the rule its own highlight tint strength instead of using the global default."/>
-                                                    <DockPanel Margin="0,4,0,0">
+                                                    <DockPanel Margin="0,6,0,0">
                                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
                                                                    Text="{Binding OverlayOpacity, StringFormat='{}{0:P0}'}"/>
                                                         <Slider Style="{StaticResource SettingsSlider}"
@@ -2633,7 +2703,7 @@
                                                     <CheckBox Content="Custom Border Thickness"
                                                               IsChecked="{Binding UseCustomBorderThickness}"
                                                               ToolTip="Enable this to give the rule its own highlight border width instead of using the global default."/>
-                                                    <DockPanel Margin="0,4,0,0">
+                                                    <DockPanel Margin="0,6,0,0">
                                                         <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                                             <Run Text="{Binding BorderThickness, StringFormat='{}{0:0.0}'}"/><Run Text="px"/>
                                                         </TextBlock>
@@ -2651,7 +2721,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="No highlight rules added yet."
-                                   Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0"
                                    Visibility="{Binding HighlightKeywordEntries.Count, Converter={StaticResource ZeroToVisible}}"/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -2661,7 +2731,7 @@
 
                         <TextBlock Text="New Mute Rule" Style="{StaticResource RuleFieldLabel}"
                                    ToolTip="Type a keyword or pattern, then add a mute rule you can edit in place."/>
-                        <DockPanel Margin="0,0,0,10">
+                        <DockPanel Margin="0,0,0,12">
                             <Button DockPanel.Dock="Right" Content="Add Rule" Style="{StaticResource InlinePrimaryButton}"
                                     Margin="8,0,0,0"
                                     Command="{Binding AddMuteKeywordCommand}"
@@ -2672,7 +2742,16 @@
                                      ToolTip="Type a keyword or pattern and click Add Rule."/>
                         </DockPanel>
 
-                        <ItemsControl ItemsSource="{Binding MuteKeywordEntries}">
+                        <ItemsControl ItemsSource="{Binding MuteKeywordEntries}" Margin="0,0,0,-12">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Border Style="{StaticResource RuleCard}">
@@ -2684,6 +2763,7 @@
                                                                   ToolTip="Expand or collapse rule options."/>
                                                     <Button Content="Remove"
                                                             Style="{StaticResource CompactDestructiveButton}"
+                                                            VerticalAlignment="Center"
                                                             Command="{Binding DataContext.RemoveMuteKeywordCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
                                                             ToolTip="Remove this mute rule."/>
@@ -2691,10 +2771,10 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Keyword}"
                                                                Style="{StaticResource CardTitle}"
-                                                               TextTrimming="CharacterEllipsis"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{Binding SummaryText}"
                                                                Style="{StaticResource CaptionText}"
-                                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
 
@@ -2708,7 +2788,7 @@
                                                          helpers:TextBoxPlaceholderHelper.Placeholder="Keyword or regex pattern"
                                                          Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
                                                          ToolTip="Edit the text or pattern used by this mute rule."
-                                                         Margin="0,0,0,10"/>
+                                                         Margin="0,0,0,12"/>
 
                                                 <WrapPanel Margin="0,0,0,4">
                                                     <ToggleButton Content="Regex (.*)"
@@ -2742,7 +2822,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="No mute rules added yet."
-                                   Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0"
                                    Visibility="{Binding MuteKeywordEntries.Count, Converter={StaticResource ZeroToVisible}}"/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -2762,7 +2842,7 @@
 
                         <TextBlock Text="New Narration Rule" Style="{StaticResource RuleFieldLabel}"
                                    ToolTip="Type a keyword or handle, then add a narration rule you can edit in place."/>
-                        <DockPanel Margin="0,0,0,10">
+                        <DockPanel Margin="0,0,0,12">
                             <Button DockPanel.Dock="Right" Content="Add Rule" Style="{StaticResource InlinePrimaryButton}"
                                     Margin="8,0,0,0"
                                     Command="{Binding AddNarrationRuleCommand}"
@@ -2785,6 +2865,7 @@
                                                                   ToolTip="Expand or collapse rule options."/>
                                                     <Button Content="Remove"
                                                             Style="{StaticResource CompactDestructiveButton}"
+                                                            VerticalAlignment="Center"
                                                             Command="{Binding DataContext.RemoveNarrationRuleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}"
                                                             ToolTip="Remove this narration rule."/>
@@ -2792,10 +2873,10 @@
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Keyword}"
                                                                Style="{StaticResource CardTitle}"
-                                                               TextTrimming="CharacterEllipsis"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                                     <TextBlock Text="{Binding SummaryText}"
                                                                Style="{StaticResource CaptionText}"
-                                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
                                                 </StackPanel>
                                             </DockPanel>
 
@@ -2809,7 +2890,7 @@
                                                          helpers:TextBoxPlaceholderHelper.Placeholder="Keyword, handle, or regex pattern"
                                                          Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}"
                                                          ToolTip="Edit the text or pattern used by this narration rule."
-                                                         Margin="0,0,0,10"/>
+                                                         Margin="0,0,0,12"/>
 
                                                 <WrapPanel Margin="0,0,0,4">
                                                     <ToggleButton Content="Regex (.*)"
@@ -2863,7 +2944,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="No narration rules added yet."
-                                   Style="{StaticResource CaptionText}" Margin="0,0,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                                    Visibility="{Binding NarrationRuleEntries.Count, Converter={StaticResource ZeroToVisible}}"/>
 
                     </StackPanel>
@@ -2873,7 +2954,7 @@
             <!-- ═══ APPS TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Apps settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
                                 <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" StrokeThickness="1.75" Fill="Transparent"
@@ -2920,6 +3001,7 @@
                                                 <Button DockPanel.Dock="Right"
                                                         Content="Clear Overrides"
                                                         Style="{StaticResource CompactDestructiveButton}"
+                                                        VerticalAlignment="Center"
                                                         Margin="12,0,0,0"
                                                         IsEnabled="{Binding HasOverrides}"
                                                         Command="{Binding ElementName=SettingsRoot, Path=DataContext.ClearPerAppOverridesCommand}"
@@ -2928,10 +3010,11 @@
                                                 <TextBlock Text="{Binding AppName}"
                                                            Style="{StaticResource CardTitle}"
                                                            VerticalAlignment="Center"
+                                                           TextWrapping="NoWrap"
                                                            TextTrimming="CharacterEllipsis"/>
                                             </DockPanel>
 
-                                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,10,0,12"/>
+                                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,12,0,12"/>
 
                                             <DockPanel Margin="0,0,0,12">
                                                 <ToggleButton DockPanel.Dock="Right"
@@ -2974,13 +3057,14 @@
                                                          Text="{Binding BackgroundImageDisplay, Mode=OneWay}"
                                                          IsReadOnly="True"
                                                          ToolTip="{Binding BackgroundImageToolTip}"/>
-                                                <WrapPanel Margin="0,8,0,0">
+                                                <WrapPanel Margin="0,8,0,-8">
                                                     <Button Content="Browse..." Style="{StaticResource CardSecondaryButton}"
-                                                            Margin="0,0,8,0"
+                                                            Margin="0,0,8,8"
                                                             Command="{Binding ElementName=SettingsRoot, Path=DataContext.BrowsePerAppBackgroundImageCommand}"
                                                             CommandParameter="{Binding}"
                                                             ToolTip="Choose a local image to use only for this app's notification cards."/>
                                                     <Button Content="Clear" Style="{StaticResource CardDestructiveButton}"
+                                                            Margin="0,0,0,8"
                                                             IsEnabled="{Binding HasBackgroundImage}"
                                                             Command="{Binding ElementName=SettingsRoot, Path=DataContext.ClearPerAppBackgroundImageCommand}"
                                                             CommandParameter="{Binding}"
@@ -2993,7 +3077,7 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <TextBlock Text="{Binding PerAppEmptyMessage}"
-                                   Style="{StaticResource CaptionText}" Margin="0,2,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                                    Visibility="{Binding PerAppEmptyVisibility}"/>
 
                     </StackPanel>
@@ -3003,7 +3087,7 @@
             <!-- ═══ LAYOUT TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Layout settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- layout-template -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3022,52 +3106,52 @@
                                        ToolTip="Choose which display hosts the notification overlay."/>
                         </Border>
 
-                        <TextBlock Text="Target Monitor" Style="{StaticResource SettingLabel}" ToolTip="Choose a monitor, then click Move Overlay to reposition it. Position presets also use this monitor."/>
+                        <TextBlock Text="Target Monitor" Style="{StaticResource FirstSettingLabel}" ToolTip="Choose a monitor, then click Move Overlay to reposition it. Position presets also use this monitor."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                   Margin="0,4,0,8"
                                   ItemsSource="{Binding MonitorItems}"
                                   SelectedIndex="{Binding SelectedMonitorIndex}"
                                   ToolTip="Select which monitor the overlay appears on."/>
-                        <WrapPanel Margin="0,0,0,0">
-                            <Button Content="Refresh Monitors" Style="{StaticResource InlineSecondaryButton}"
-                                    Command="{Binding RefreshMonitorsCommand}" Margin="0,0,8,8"
-                                    ToolTip="Re-detect connected monitors."/>
+                        <WrapPanel Margin="0,0,0,-8">
                             <Button Content="Move Overlay" Style="{StaticResource InlinePrimaryButton}"
                                     Command="{Binding MoveToMonitorCommand}" Margin="0,0,8,8"
                                     ToolTip="Move the overlay to the selected monitor."/>
+                            <Button Content="Refresh Monitors" Style="{StaticResource InlineSecondaryButton}"
+                                    Command="{Binding RefreshMonitorsCommand}" Margin="0,0,0,8"
+                                    ToolTip="Re-detect connected monitors."/>
                         </WrapPanel>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="QUICK POSITION" Style="{StaticResource SectionHeader}"
                                        ToolTip="Move the overlay to common anchor positions on the selected monitor."/>
                         </Border>
-                        <UniformGrid Columns="3" Margin="-4,4,-4,0">
-                            <Button Content="Top Left" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                        <UniformGrid Columns="3" Margin="-4,0,-4,-4">
+                            <Button Content="Top Left" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="top-left"
                                     ToolTip="Anchor overlay to the top-left corner of the selected monitor."/>
-                            <Button Content="Top Center" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Top Center" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="top-center"
                                     ToolTip="Anchor overlay to the top center of the selected monitor."/>
-                            <Button Content="Top Right" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Top Right" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="top-right"
                                     ToolTip="Anchor overlay to the top-right corner of the selected monitor."/>
-                            <Button Content="Middle Left" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Middle Left" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="middle-left"
                                     ToolTip="Anchor overlay to the middle left of the selected monitor."/>
-                            <Button Content="Middle Center" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Middle Center" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="middle-center"
                                     ToolTip="Center the overlay on the selected monitor."/>
-                            <Button Content="Middle Right" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Middle Right" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="middle-right"
                                     ToolTip="Anchor overlay to the middle right of the selected monitor."/>
-                            <Button Content="Bottom Left" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Bottom Left" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="bottom-left"
                                     ToolTip="Anchor overlay to the bottom-left corner of the selected monitor."/>
-                            <Button Content="Bottom Center" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Bottom Center" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="bottom-center"
                                     ToolTip="Anchor overlay to the bottom center of the selected monitor."/>
-                            <Button Content="Bottom Right" Style="{StaticResource CompactActionButton}" MinHeight="32" Padding="4,4" Margin="4"
+                            <Button Content="Bottom Right" Style="{StaticResource PresetActionButton}" Padding="4,4" Margin="4"
                                     Command="{Binding MoveOverlayPresetCommand}" CommandParameter="bottom-right"
                                     ToolTip="Anchor overlay to the bottom-right corner of the selected monitor."/>
                         </UniformGrid>
@@ -3086,8 +3170,8 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding SnapToEdges}">
-                            <TextBlock Text="Snap Distance" Style="{StaticResource SettingLabel}" ToolTip="How close (in pixels) the overlay needs to be before snapping into place."/>
-                            <DockPanel Margin="0,4,0,0">
+                            <TextBlock Text="Snap Distance" Style="{StaticResource FirstSettingLabel}" ToolTip="How close (in pixels) the overlay needs to be before snapping into place."/>
+                            <DockPanel Margin="0,4,0,8">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding SnapDistance, StringFormat='{}{0:0}'}"/><Run Text="px"/>
                                 </TextBlock>
@@ -3104,7 +3188,7 @@
             <!-- ═══ SOUNDS TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Sounds settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- volume-2 -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3132,7 +3216,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding SoundEnabled}">
-                            <TextBlock Text="Default Sound" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Default Sound" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Windows sound played for all notifications unless overridden per app in the Apps tab."/>
                             <DockPanel Margin="0,4,0,8">
                                 <Button DockPanel.Dock="Right" Content="Test" Style="{StaticResource InlineSecondaryButton}"
@@ -3147,7 +3231,7 @@
                             </DockPanel>
 
                             <Button Content="Browse Custom Sound..." Style="{StaticResource InlineSecondaryButton}"
-                                    Margin="0,4,0,4" HorizontalAlignment="Left"
+                                    Margin="0,0,0,4" HorizontalAlignment="Left"
                                     Command="{Binding BrowseCustomSoundCommand}"
                                     ToolTip="Import a WAV file as a custom notification sound."/>
                         </StackPanel>
@@ -3159,7 +3243,7 @@
             <!-- ═══ STREAMING TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Streaming settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- video -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3197,20 +3281,20 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding ChromaKeyEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Chroma Key Color" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Chroma Key Color" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Choose a chroma key preset or enter a custom hex color matching your OBS Chroma Key filter."/>
-                            <WrapPanel Margin="0,4,0,8">
-                                <Button Content="Green" Style="{StaticResource CompactActionButton}" MinHeight="32" Margin="0,0,8,4"
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button Content="Green" Style="{StaticResource PresetActionButton}" Margin="0,0,8,8"
                                         Tag="ChromaKeyColor" Click="OnPickChromaPreset" CommandParameter="#00FF00"
                                         ToolTip="Standard green screen (#00FF00)."/>
-                                <Button Content="Blue" Style="{StaticResource CompactActionButton}" MinHeight="32" Margin="0,0,8,4"
+                                <Button Content="Blue" Style="{StaticResource PresetActionButton}" Margin="0,0,8,8"
                                         Tag="ChromaKeyColor" Click="OnPickChromaPreset" CommandParameter="#0000FF"
                                         ToolTip="Blue screen (#0000FF)."/>
-                                <Button Content="Magenta" Style="{StaticResource CompactActionButton}" MinHeight="32" Margin="0,0,8,4"
+                                <Button Content="Magenta" Style="{StaticResource PresetActionButton}" Margin="0,0,0,8"
                                         Tag="ChromaKeyColor" Click="OnPickChromaPreset" CommandParameter="#FF00FF"
                                         ToolTip="Magenta screen (#FF00FF)."/>
                             </WrapPanel>
-                            <DockPanel Margin="0,0,0,4">
+                            <DockPanel Margin="0">
                                 <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                         Background="{Binding ChromaKeyColor, Converter={StaticResource ColorToBrush}}"/>
                                 <Button DockPanel.Dock="Right" Content="Pick" Style="{StaticResource ColorPickButton}" Margin="8,0,0,0"
@@ -3236,7 +3320,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding ObsFixedWindowMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Fixed Width" Style="{StaticResource SettingLabel}" ToolTip="Fixed overlay width in pixels when OBS Fixed Window Size is active."/>
+                            <TextBlock Text="Fixed Width" Style="{StaticResource FirstSettingLabel}" ToolTip="Fixed overlay width in pixels when OBS Fixed Window Size is active."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
                                     <Run Text="{Binding ObsFixedWidth, StringFormat='{}{0:0}'}"/><Run Text="px"/>
@@ -3273,7 +3357,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding PresentationModeEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Monitored Apps" Style="{StaticResource SettingLabel}" ToolTip="Notifications pause automatically when any of these apps run fullscreen."/>
+                            <TextBlock Text="Monitored Apps" Style="{StaticResource FirstSettingLabel}" ToolTip="Notifications pause automatically when any of these apps run fullscreen."/>
 
                             <DockPanel Margin="0,4,0,10">
                                 <Button DockPanel.Dock="Right" Content="Add App" Style="{StaticResource InlinePrimaryButton}"
@@ -3290,17 +3374,20 @@
                                     <DataTemplate>
                                         <DockPanel Margin="0,0,0,6">
                                             <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource CompactDestructiveButton}"
+                                                    Background="{DynamicResource SurfaceLightBrush}"
+                                                    VerticalAlignment="Center"
                                                     Command="{Binding ElementName=SettingsRoot, Path=DataContext.RemovePresentationAppCommand}"
                                                     CommandParameter="{Binding}" Margin="8,0,0,0"
                                                     ToolTip="Remove this app from presentation-mode monitoring."/>
                                             <TextBlock Text="{Binding}" Style="{StaticResource ToggleLabel}"
+                                                       TextWrapping="NoWrap"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Text="No presentation apps added yet."
-                                       Style="{StaticResource CaptionText}" Margin="0,2,0,4"
+                                       Style="{StaticResource CaptionText}" Margin="0,0,0,8"
                                        Visibility="{Binding PresentationApps.Count, Converter={StaticResource ZeroToVisible}}"/>
                         </StackPanel>
 
@@ -3310,7 +3397,7 @@
             <!-- ═══ ACCESSIBILITY TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Accessibility settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- accessibility (universal person icon) -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3329,7 +3416,7 @@
                                        ToolTip="Accessibility options for reading and navigating notifications. Configure Capture Mode and Windows permissions in Settings → System."/>
                         </Border>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,0">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding AccessibilityModeEnabled}"
                                           ToolTip="Enable recommended accessibility settings as a bundle."/>
@@ -3356,7 +3443,7 @@
                             <TextBlock Text="Respect High Contrast" Style="{StaticResource ToggleLabel}" ToolTip="Automatically switch to the High Contrast built-in theme when Windows High Contrast mode activates."/>
                         </DockPanel>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,0">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding RespectTextScaling}"
                                           ToolTip="Scale overlay font sizes according to your Windows text scaling setting."/>
@@ -3377,7 +3464,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding ReadNotificationsAloudEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Narration Trigger" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Narration Trigger" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Choose whether narration speaks every allowed notification or only items matching a Narration Rule in Filtering."/>
                             <ComboBox Style="{StaticResource SettingsComboBox}"
                                       ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -3431,14 +3518,14 @@
                                         ToolTip="100% matches the selected voice's default loudness before system volume is applied."/>
                             </DockPanel>
 
-                            <WrapPanel Margin="0,12,0,0">
+                            <WrapPanel Margin="0,12,0,-8">
                                 <Button Content="Preview Voice" Style="{StaticResource InlinePrimaryButton}"
                                         Command="{Binding TestNarrationCommand}"
                                         Margin="0,0,8,8"
                                         ToolTip="Speak a sample notification using the current voice, speed, volume, and spoken-content mode."/>
                                 <Button Content="Refresh Voices" Style="{StaticResource InlineSecondaryButton}"
                                         Command="{Binding RefreshNarrationVoicesCommand}"
-                                        Margin="0,0,8,8"
+                                        Margin="0,0,0,8"
                                         ToolTip="Re-scan installed Windows voices without reopening Notifications Pro."/>
                             </WrapPanel>
                         </StackPanel>
@@ -3448,7 +3535,7 @@
                                        ToolTip="Control the live UI Automation label that Microsoft Voice Access reads for visible cards. RAM-only and never spoken automatically."/>
                         </Border>
 
-                        <TextBlock Text="Voice Access Card Labels" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Voice Access Card Labels" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Off keeps a generic card label. Other modes expose selected text via Windows UI Automation while the card is visible."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -3471,7 +3558,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" Visibility="{Binding GlobalHotkeysEnabled, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Show/Hide Overlay" Style="{StaticResource SettingLabel}" ToolTip="Keyboard shortcut to show or hide the overlay."/>
+                            <TextBlock Text="Show/Hide Overlay" Style="{StaticResource FirstSettingLabel}" ToolTip="Keyboard shortcut to show or hide the overlay."/>
                             <TextBox Style="{StaticResource SettingsValueTextBox}" Margin="0,4,0,0"
                                      helpers:TextBoxPlaceholderHelper.Placeholder="e.g., Ctrl+Alt+N"
                                      Text="{Binding HotkeyToggleOverlay, UpdateSourceTrigger=PropertyChanged}"
@@ -3484,7 +3571,7 @@
                                      ToolTip="Use a modifier+key combination like Ctrl+Alt+D."/>
 
                             <TextBlock Text="Toggle Do Not Disturb" Style="{StaticResource SettingLabel}" ToolTip="Keyboard shortcut to pause or resume notification capture."/>
-                            <TextBox Style="{StaticResource SettingsValueTextBox}" Margin="0,4,0,0"
+                            <TextBox Style="{StaticResource SettingsValueTextBox}" Margin="0,4,0,8"
                                      helpers:TextBoxPlaceholderHelper.Placeholder="e.g., Ctrl+Alt+P"
                                      Text="{Binding HotkeyToggleDnd, UpdateSourceTrigger=PropertyChanged}"
                                      ToolTip="Use a modifier+key combination like Ctrl+Alt+P."/>
@@ -3500,7 +3587,7 @@
             <!-- ═══ SETTINGS WINDOW TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Settings window tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- brush -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3519,7 +3606,7 @@
                                        ToolTip="Customize the appearance and behavior of this settings window. These options do not affect the notification overlay."/>
                         </Border>
 
-                        <TextBlock Text="Display Mode" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Display Mode" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Window: standard resizable window. Popup (default): borderless settings window that remembers its last position and stays put during live saves."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -3549,7 +3636,7 @@
                                        ToolTip="Available in Popup mode only. Automatically closes the settings window when it loses focus."/>
                         </DockPanel>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,0">
                             <ToggleButton DockPanel.Dock="Right" Style="{StaticResource ToggleSwitch}" Margin="12,0,0,0"
                                           IsChecked="{Binding CompactSettingsWindow}"
                                           Click="OnCompactToggleClicked"
@@ -3562,7 +3649,7 @@
                                        ToolTip="Control the corner rounding of the settings window in both Popup and standard Window modes."/>
                         </Border>
 
-                        <TextBlock Text="Corner Radius" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Corner Radius" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Adjust how rounded the settings window corners appear (0 = square, 20 = rounded)."/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}">
@@ -3579,7 +3666,7 @@
                                        ToolTip="Choose a preset theme for the settings window or customize individual palette colors below."/>
                         </Border>
 
-                        <TextBlock Text="UI Theme Preset" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="UI Theme Preset" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Choose a built-in settings window theme, follow Windows (System), or customize colors below (Custom)."/>
                         <ComboBox Style="{StaticResource SettingsComboBox}"
                                   ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
@@ -3596,7 +3683,7 @@
                                        ToolTip="Off (recommended): overlay themes and settings window theme stay independent. On: applying a theme updates both."/>
                         </DockPanel>
 
-                        <TextBlock Text="Settings Background Opacity" Style="{StaticResource SettingLabel}"
+                        <TextBlock Text="Settings Background Opacity" Style="{StaticResource FirstSettingLabel}"
                                    ToolTip="Fine-tune the transparency of the settings window background (e.g., for Frosted Glass effects)."/>
                         <DockPanel Margin="0,4,0,0">
                             <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
@@ -3634,7 +3721,7 @@
                                        ToolTip="Fine-tune settings window colors. Editing any color automatically switches UI Theme Preset to Custom."/>
                         </Border>
 
-                        <TextBlock Text="Background" Style="{StaticResource SettingLabel}" ToolTip="Main background color of the settings window."/>
+                        <TextBlock Text="Background" Style="{StaticResource FirstSettingLabel}" ToolTip="Main background color of the settings window."/>
                         <DockPanel Margin="0,4,0,0">
                             <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                     Background="{Binding SettingsWindowBg, Converter={StaticResource ColorToBrush}}"/>
@@ -3731,7 +3818,7 @@
                         </DockPanel>
 
                         <TextBlock Text="Border" Style="{StaticResource SettingLabel}" ToolTip="Border color for cards, inputs, and dividers."/>
-                        <DockPanel Margin="0,4,0,4">
+                        <DockPanel Margin="0,4,0,8">
                             <Border DockPanel.Dock="Left" Style="{StaticResource ColorSwatch}"
                                     Background="{Binding SettingsWindowBorder, Converter={StaticResource ColorToBrush}}"/>
                             <Button DockPanel.Dock="Right" Content="Pick" Style="{StaticResource ColorPickButton}"
@@ -3749,7 +3836,7 @@
             <!-- ═══ SYSTEM TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="System settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- cpu / system -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -3769,11 +3856,11 @@
                         </Border>
 
                         <!-- Clean Notification Access Status Card -->
-                        <Border Style="{StaticResource StandardCard}">
+                        <Border Style="{StaticResource StandardCard}" Margin="0">
                             <StackPanel>
                                 <!-- Status dot + wrapping headline + theme-aware live mode badge -->
                                 <DockPanel>
-                                    <Border DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top">
+                                    <Border DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Top">
                                         <Border.Style>
                                             <Style TargetType="Border" BasedOn="{StaticResource StatusBadge}">
                                                 <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}"/>
@@ -3873,7 +3960,7 @@
                                 </WrapPanel>
 
                                 <!-- Promoted Capture Mode selector with live plain-English explanation -->
-                                <StackPanel Margin="0,4,0,4">
+                                <StackPanel Margin="0">
                                     <TextBlock Text="Capture Mode"
                                                Style="{StaticResource RuleFieldLabel}"
                                                ToolTip="Choose how Notifications Pro reads Windows notifications: WinRT Only (stops capture if permission is unavailable), Auto (WinRT with Accessibility backup), Prefer WinRT, or Force Accessibility."/>
@@ -3881,7 +3968,7 @@
                                               ItemContainerStyle="{StaticResource SettingsComboBoxItem}"
                                               ItemsSource="{Binding AvailableNotificationCaptureModes}"
                                               SelectedItem="{Binding NotificationCaptureMode}"
-                                              Margin="0,2,0,6"
+                                              Margin="0,0,0,6"
                                               ToolTip="Use WinRT Only for strict privacy (never falls back to Accessibility). Use Auto for seamless fallback."/>
                                     <TextBlock Text="{Binding SelectedCaptureModeDescription}"
                                                Style="{StaticResource CaptionText}"/>
@@ -3890,12 +3977,13 @@
                                 <!-- Collapsible technical details & on-demand diagnostics (collapsed/off by default) -->
                                 <Border BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="0,1,0,0"
-                                        Margin="0,10,0,0"
-                                        Padding="0,10,0,0">
+                                        Margin="0,12,0,0"
+                                        Padding="0,12,0,0">
                                     <StackPanel>
                                         <DockPanel>
                                             <ToggleButton DockPanel.Dock="Right"
                                                           IsChecked="{Binding IsCaptureDetailsExpanded}"
+                                                          VerticalAlignment="Center"
                                                           Margin="8,0,0,0"
                                                           ToolTip="Show or hide build info, live capture counters, and on-demand diagnostics.">
                                                 <ToggleButton.Style>
@@ -3966,7 +4054,7 @@
                         <Button Content="Open Windows Do Not Disturb Settings"
                                 Style="{StaticResource InlineSecondaryButton}"
                                 HorizontalAlignment="Left"
-                                Margin="0,0,0,4"
+                                Margin="0"
                                 Command="{Binding OpenWindowsNotificationsSettingsCommand}"
                                 ToolTip="Open Windows Settings → System → Notifications. Turning on Windows Do Not Disturb stops native banner flashes completely while direct WinRT capture still mirrors notifications."/>
 
@@ -3984,7 +4072,7 @@
                         </DockPanel>
 
                         <StackPanel Margin="12,0,0,0" IsEnabled="{Binding SessionArchiveEnabled}">
-                            <TextBlock Text="Max Archive Items" Style="{StaticResource SettingLabel}"
+                            <TextBlock Text="Max Archive Items" Style="{StaticResource FirstSettingLabel}"
                                        ToolTip="Maximum number of notifications to keep in the session archive (10–1000). Oldest entries are dropped when the limit is reached."/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource SliderValue}"
@@ -3997,7 +4085,7 @@
 
                             <Button Content="Copy Session Archive to Clipboard" Style="{StaticResource InlineSecondaryButton}"
                                     Command="{Binding ViewSessionArchiveCommand}"
-                                    Margin="0,10,0,4" HorizontalAlignment="Left"
+                                    Margin="0,12,0,0" HorizontalAlignment="Left"
                                     ToolTip="Copy archived session notifications to the Windows clipboard. Notifications Pro keeps the archive in RAM only, though Windows clipboard history may retain copied text."/>
                         </StackPanel>
 
@@ -4021,7 +4109,7 @@
             <!-- ═══ PROFILES TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Profiles settings tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- users -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -4040,7 +4128,7 @@
                                        ToolTip="Save and switch between named configuration profiles (e.g., Work, Gaming, Streaming). Each profile stores all settings."/>
                         </Border>
 
-                        <DockPanel Margin="0,4,0,8">
+                        <DockPanel Margin="0,4,0,10">
                             <Button DockPanel.Dock="Right" Content="Save" Style="{StaticResource InlinePrimaryButton}"
                                     Margin="8,0,0,0" Command="{Binding SaveProfileCommand}"
                                     ToolTip="Save current settings as a named profile."/>
@@ -4050,7 +4138,16 @@
                                      ToolTip="Enter a name for the profile (e.g., Work, Gaming, Streaming)."/>
                         </DockPanel>
 
-                        <ItemsControl ItemsSource="{Binding SavedProfiles}">
+                        <ItemsControl ItemsSource="{Binding SavedProfiles}" Margin="0,0,0,-6">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Style.Triggers>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,0,6">
@@ -4065,6 +4162,7 @@
                                                 CommandParameter="{Binding}"
                                                 ToolTip="Load this profile (replaces all current settings).">
                                             <TextBlock Text="{Binding}" VerticalAlignment="Center"
+                                                       TextWrapping="NoWrap"
                                                        TextTrimming="CharacterEllipsis"/>
                                         </Button>
                                     </DockPanel>
@@ -4073,7 +4171,7 @@
                         </ItemsControl>
 
                         <TextBlock Text="No profiles saved yet."
-                                   Style="{StaticResource CaptionText}" Margin="0,2,0,4"
+                                   Style="{StaticResource CaptionText}" Margin="0"
                                    Visibility="{Binding SavedProfiles.Count, Converter={StaticResource ZeroToVisible}}"/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -4086,7 +4184,7 @@
                                     Margin="0,0,8,8" Command="{Binding ExportSettingsCommand}"
                                     ToolTip="Save all current settings to a JSON file."/>
                             <Button Content="Import Settings..." Style="{StaticResource InlineSecondaryButton}"
-                                    Margin="0,0,8,8" Command="{Binding ImportSettingsCommand}"
+                                    Margin="0,0,0,8" Command="{Binding ImportSettingsCommand}"
                                     ToolTip="Load settings from a previously exported JSON file. Import replaces all settings, including behavior, appearance, position, and filtering."/>
                         </WrapPanel>
 
@@ -4097,7 +4195,7 @@
             <!-- ═══ HELP TAB ═══ -->
             <TabItem Style="{StaticResource SettingsTabItem}" AutomationProperties.Name="Help tab">
                 <TabItem.Header>
-                    <StackPanel Orientation="Horizontal" Margin="4,0">
+                    <StackPanel Orientation="Horizontal">
                         <!-- circle-help -->
                         <Viewbox Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center">
                             <Canvas Width="24" Height="24">
@@ -4114,15 +4212,15 @@
                         <Border Style="{StaticResource FirstSectionHeaderPanel}">
                             <TextBlock Text="ABOUT" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0"
                                    Text="Notifications Pro mirrors Windows toast notifications into a fully customizable always-on-top overlay — so you can read every notification, in full, without clicking anything."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="USING TOOLTIPS" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Most settings in this window have a built-in tooltip that explains what the setting does and how to use it. Hover over any setting label, control, or section header to view its tooltip."/>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Tip: If you are unsure what a setting does, hover over its label — the tooltip appears within a second."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
@@ -4133,7 +4231,7 @@
                         <Button Content="Run First-Time Setup..."
                                 Style="{StaticResource InlineSecondaryButton}"
                                 HorizontalAlignment="Left"
-                                Margin="0,0,0,8"
+                                Margin="0"
                                 Command="{Binding OpenFirstTimeSetupCommand}"
                                 ToolTip="Open the guided 3-step First-Time Setup wizard (your existing themes, layout, and profiles stay preserved)."/>
 
@@ -4142,33 +4240,33 @@
                         </Border>
                         <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="Notifications Pro supports two Windows capture technologies. Choose how they are used in Settings → System → Capture Mode:"/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Direct Windows Notification Access (WinRT) — "/>
                                 <Run Text="Uses the official Windows notification listener permission (userNotificationListener). Windows asks your consent first, supplies authoritative app names directly, and supports reliable native toast suppression. Requires the installed MSIX package."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,10">
+                        <Grid Margin="12,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Accessibility Capture (UI Automation backup) — "/>
                                 <Run Text="Reads visible Windows toast popups on screen using Windows UI Automation. Works without Windows Notification Access or in unpackaged builds, but must infer app names from toast text and cannot reliably prevent native popups from flashing."/>
                             </TextBlock>
                         </Grid>
 
-                        <Grid Margin="0,4,0,6">
+                        <Grid Margin="0,4,0,4">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="0.34*"/>
-                                <ColumnDefinition Width="0.66*"/>
+                                <ColumnDefinition Width="0.36*"/>
+                                <ColumnDefinition Width="0.64*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -4186,62 +4284,62 @@
                             <TextBlock Grid.Row="3" Grid.Column="1" Text="Skips WinRT completely and reads visible Windows toast popups via Accessibility." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                         </Grid>
 
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="To enable Direct Windows Notification Access (WinRT):"/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Open Windows Settings → Privacy &amp; security → Notifications (or click Open Windows Privacy → Notifications in Settings → System or the tray menu)."/>
                         </Grid>
-                        <Grid Margin="12,0,0,6">
+                        <Grid Margin="12,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Enable notification access for Notifications Pro, then click Retry Access Check in Settings → System or the tray menu."/>
                         </Grid>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,2,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Diagnostics stay collapsed and off by default under Settings → System → Capture Details &amp; Diagnostics. Run Capture Diagnostic only runs when you explicitly click it."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="APP EXCLUSIONS, MUTING &amp; UNKNOWN-APP SAFETY" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="Settings → Filtering → Per-App Muting lets you exclude sensitive apps before or after they send a notification:"/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Pre-mute sensitive apps — "/>
                                 <Run Text="Type an app name (e.g., Signal, 1Password, Proton Mail) and click Add App so it is excluded before its first notification ever arrives."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Discarded before every pipeline — "/>
                                 <Run Text="Muted apps and mute rules are discarded immediately before the overlay queue, overflow counter, Session Archive, sounds, and spoken narration. Excluded apps' native Windows notifications are never removed, even when Suppress Toast Popups is on."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,8">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Block Unknown-App Notifications (on by default) — "/>
                                 <Run Text="When you have muted apps or app-scoped mute rules configured and a fallback toast arrives without an identifiable app name, Notifications Pro discards it safely instead of letting a muted app slip through. Has no effect when no exclusions are set or when WinRT provides the app name."/>
@@ -4253,8 +4351,8 @@
                         </Border>
                         <Grid Margin="0,4,0,4">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="0.34*"/>
-                                <ColumnDefinition Width="0.66*"/>
+                                <ColumnDefinition Width="0.36*"/>
+                                <ColumnDefinition Width="0.64*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -4288,34 +4386,34 @@
                             <TextBlock Grid.Row="6" Grid.Column="1" Text="Right-click the overlay (or tray icon) and choose Resize Overlay (or use Settings → Overlay → Resize Overlay Now) to reveal 8-way edge/corner handles; click Done or press Esc to exit." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                         </Grid>
 
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Empty Overlay &amp; Backdrop — "/>
                                 <Run Text="Settings → Overlay → Empty Overlay styles the waiting card separately from notification cards (colors, opacity, text size, padding, corners, border, and hints). Fullscreen backdrop is also in Overlay; tray Show/Hide Overlay controls the entire window."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Animations — "/>
                                 <Run Text="Settings → Behavior → Animations controls entry transitions and optional independent exit style, direction, duration, and easing via Customize Exit Animation. Manual dismissal stays immediate."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,8">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Stacked vs. Banner Mode — "/>
                                 <Run Text="Settings → Appearance owns content visibility, typography, borders, accents, and Banner Mode (including Banner Text Gap and Banner Max Lines). Card background images stay stacked-only."/>
@@ -4325,107 +4423,107 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="SPOKEN NOTIFICATIONS" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="Notifications Pro can narrate captured notifications directly with an installed Windows voice. This is separate from Microsoft Voice Access and works by turning on Settings → Accessibility → Read Notifications Aloud."/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Choose the spoken fields you want: concise modes like Body Only or Title Only, mixed modes like Title + Body, or timestamp-aware modes such as Body + Timestamp, Title + Timestamp, or Title + Body + Timestamp."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Pick any available voice, adjust speech rate and volume, then click Preview Voice. Use Narration Trigger in Accessibility or Only Speak Matching Rules in Filtering to narrate only rule matches, or use per-app Read Aloud toggles in Apps."/>
                         </Grid>
-                        <Grid Margin="12,0,0,6">
+                        <Grid Margin="12,0,0,8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="3." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="3." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Notifications Pro lists every voice Windows exposes through its app and desktop speech APIs. Some Narrator Natural voices remain Narrator-only and are not exposed to third-party apps. Finished cards are only read once."/>
                         </Grid>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,2,0,4">
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8">
                             <Run Text="Microsoft setup links: "/><Hyperlink NavigateUri="https://support.microsoft.com/windows/chapter-7-customizing-narrator-6e30e2d0-b2f3-b907-d264-a5d30502ad73" RequestNavigate="OnRequestNavigate">Customize Narrator voices</Hyperlink><Run Text=" and "/><Hyperlink NavigateUri="https://support.microsoft.com/windows/appendix-a-supported-languages-and-voices-for-narrator-448ec015-eb18-4ac2-8d0d-fac74d441e3b" RequestNavigate="OnRequestNavigate">Supported Narrator voices list</Hyperlink><Run Text="."/>
                         </TextBlock>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Privacy: Spoken notifications are generated from the live in-memory queue only. Notifications Pro never saves notification text to disk, never builds an overflow speech backlog, and does not send text over the network. Audio plays through your default Windows output."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="SCOPED RULES &amp; SOCIAL WORKFLOWS" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Settings → Filtering lets you target rules against Title Only, Body Only, or Title + Body, and optionally limit them to a specific app name such as X, Reddit, Outlook, Slack, Codex, or Antigravity."/>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Use Highlight Rules and Keyword Muting for visual rules, and Narration Rules to force Read Aloud or Skip Read Aloud. Turn on Filtering → Only Speak Matching Rules (or set Accessibility → Narration Trigger to Only Matching Narration Rules) for rule-only narration."/>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Notifications Pro reads Windows notification text only — it never accesses structured account IDs, post metadata, or platform APIs, so match against the actual text shown in your notifications."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="VOICE ACCESS" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Notifications Pro can expose a card-level Windows UI Automation label that Microsoft Voice Access can reference for visible notifications. This does not make the app speak on its own."/>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Configure it in Settings → Accessibility → Microsoft Voice Access. Choose Off, Body Only, or Title + Body + Timestamp based on how much text Voice Access should reference."/>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4">
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8">
                             <Run Text="Microsoft setup guide: "/><Hyperlink NavigateUri="https://support.microsoft.com/windows/use-voice-access-to-control-your-pc-author-text-with-your-voice-fec94565-c4bd-329d-e59a-af033fa5689f" RequestNavigate="OnRequestNavigate">Use Voice Access to control your PC</Hyperlink><Run Text="."/>
                         </TextBlock>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Transparency: This affects only the on-screen card's Windows accessibility label while visible, stays in RAM only, and is never written to disk, logged, or sent over the network."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="CARD BACKGROUND IMAGES" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Settings → Appearance → Background Image places a local image inside each stacked notification card. The normal background color stays underneath as the fallback base, while the image has its own opacity, hue, brightness, fit, and coverage controls."/>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="Use Settings → Apps for per-app card backgrounds, and Settings → Overlay → Fullscreen Backdrop for a local image behind fullscreen monitoring mode."/>
-                        <TextBlock Style="{StaticResource CaptionText}" Margin="0,0,0,8"
+                        <TextBlock Style="{StaticResource CaptionText}" Margin="0"
                                    Text="Images are copied into Notifications Pro's local backgrounds folder and stored as relative references in exports and profiles. Single-line banner mode stays solid-color for readability. Images affect appearance only and never contain notification text."/>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="WHY CAN'T I CLICK NOTIFICATIONS TO OPEN APPS?" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="This is intentional for three reasons:"/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Safety — "/>
                                 <Run Text="An always-on-top overlay with clickable URLs increases the risk of accidental clicks and phishing. URLs render as plain text only."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Predictability — "/>
                                 <Run Text="Windows toasts include action buttons and rich media. The overlay stays intentionally passive (read / dismiss / copy) so behavior is consistent across both WinRT and Accessibility capture paths."/>
                             </TextBlock>
                         </Grid>
-                        <Grid Margin="12,0,0,8">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Privacy — "/>
                                 <Run Text="Rendering images from notification payloads would require decoding potentially remote content."/>
@@ -4438,7 +4536,7 @@
                         <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="The header contains quick actions for previewing and managing settings. Drag empty space in the header to move the window in either Popup or Window mode."/>
 
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="22"/>
                                 <ColumnDefinition Width="*"/>
@@ -4475,8 +4573,8 @@
                                 <Run Text="Hides the settings window back to the tray without closing Notifications Pro."/>
                             </TextBlock>
 
-                            <TextBlock Grid.Row="4" Grid.Column="0" Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,6" VerticalAlignment="Top"/>
-                            <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0,0,0,6">
+                            <TextBlock Grid.Row="4" Grid.Column="0" Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,2,0,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Row="4" Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0">
                                 <Run FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="Close (Popup mode) — "/>
                                 <Run Text="Closes the settings window while Notifications Pro continues running in the tray."/>
                             </TextBlock>
@@ -4485,7 +4583,7 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="TROUBLESHOOTING" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <Grid Margin="0,4,0,4">
+                        <Grid Margin="0,4,0,-8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="0.36*"/>
                                 <ColumnDefinition Width="0.64*"/>
@@ -4536,7 +4634,7 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="KEYBOARD SHORTCUTS" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <Grid Margin="0,4,0,4">
+                        <Grid Margin="0,4,0,-8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="0.36*"/>
                                 <ColumnDefinition Width="0.64*"/>
@@ -4566,17 +4664,17 @@
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Tray right-click" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="6" Grid.Column="1" Text="Notification Access submenu, show/hide overlay, pause/resume, always on top, click-through, focus mode, quick mute app, switch theme/profile, clear all, copy session archive, and settings." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="CLI arguments" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="7" Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                            <TextBlock Grid.Row="7" Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
                                        Text="--pause, --resume, --theme &lt;name&gt;, --send-test, --hide, --show, --show-settings, --first-run-setup"/>
                         </Grid>
 
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="SETTINGS OVERVIEW" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <Grid Margin="0,4,0,4">
+                        <Grid Margin="0,4,0,-8">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="0.32*"/>
-                                <ColumnDefinition Width="0.68*"/>
+                                <ColumnDefinition Width="0.36*"/>
+                                <ColumnDefinition Width="0.64*"/>
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
@@ -4624,30 +4722,30 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="INSTALLING UPDATES" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="1." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Quit the tray app before installing an update, download the MSIX and public CER from the same GitHub release, and verify the publisher, certificate thumbprint, and release hashes."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="2." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="If Windows reports an untrusted package, install the matching CER via Install Certificate → Local Machine → Trusted People (administrator approval required), then retry."/>
                         </Grid>
-                        <Grid Margin="12,0,0,8">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="18"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="3." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="3." FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Install in place without uninstalling first so your settings are preserved. Never disable antivirus or trust a certificate solely by publisher name; see README for expected thumbprints and full steps."/>
                         </Grid>
@@ -4655,77 +4753,77 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="PRIVACY" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,6"
                                    Text="Notifications Pro is designed to avoid persisting notification content:"/>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="No notification title or body is ever written to disk — no database, no cache, no logs. Only your configuration settings, rule definitions, and configured app names (muted apps, per-app overrides, presentation apps) are saved in %AppData%\NotificationsPro\."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Notification content exists only in process RAM while visible (or while kept in the opt-in Session Archive for the current session) and is cleared when dismissed or when the app closes."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Copy Notification Text, Copy All Visible, and Copy Session Archive to Clipboard hand selected text to the Windows clipboard. Notifications Pro does not persist copied text itself, though Windows clipboard history may retain it."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="The app makes no network calls and includes no telemetry."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="If spoken notifications are enabled, text is read through your chosen audio output and may be audible to people nearby. Audio is generated from RAM-only text and is never saved to disk."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="In WinRT Only mode, capture stops completely if Windows Notification Access is denied or unavailable — no Windows Accessibility hooks are registered."/>
                         </Grid>
-                        <Grid Margin="12,0,0,4">
+                        <Grid Margin="12,0,0,6">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Muted apps, mute rules, and blocked unknown-app fallback toasts are discarded before entering the overlay queue, overflow counter, Session Archive, sounds, or spoken narration."/>
                         </Grid>
-                        <Grid Margin="12,0,0,8">
+                        <Grid Margin="12,0,0,0">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,1,6,0" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="•" FontFamily="{StaticResource UIFont}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Style="{StaticResource SettingDesc}" Margin="0"
                                        Text="Visible notification text is available to Windows accessibility tools while on screen. The Voice Access setting controls the card-level UI Automation label and never stores that text to disk."/>
                         </Grid>
@@ -4733,9 +4831,9 @@
                         <Border Style="{StaticResource SectionHeaderPanel}">
                             <TextBlock Text="SUPPORT &amp; UPDATES" Style="{StaticResource SectionHeader}"/>
                         </Border>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,4"
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8"
                                    Text="This project is free, open source (GPL v3), and actively maintained on GitHub."/>
-                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,2,0,6">
+                        <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,8">
                             <Run Text="Repository: "/><Hyperlink NavigateUri="https://github.com/lwytch/Notifications-Pro" RequestNavigate="OnRequestNavigate">github.com/lwytch/Notifications-Pro</Hyperlink>
                         </TextBlock>
                         <TextBlock Style="{StaticResource SettingDesc}" Margin="0,0,0,12"
@@ -4757,7 +4855,7 @@
                                         BorderBrush="{DynamicResource BorderBrush}"
                                         BorderThickness="1"
                                         VerticalAlignment="Top"
-                                        Margin="0,2,12,0">
+                                        Margin="0,0,12,0">
                                     <Path Width="18" Height="18"
                                           Stretch="Uniform"
                                           Stroke="{DynamicResource AccentBrush}"
@@ -4774,7 +4872,7 @@
                                 <StackPanel Grid.Column="1">
                                     <TextBlock Text="Support Notifications Pro"
                                                Style="{StaticResource CardTitle}"
-                                               Margin="0,0,0,2"/>
+                                               Margin="0,0,0,4"/>
                                     <TextBlock Text="Built and maintained independently by Liam Wytcherley (lwytch)"
                                                Style="{StaticResource CaptionText}"
                                                Margin="0,0,0,8"/>
@@ -4788,16 +4886,16 @@
                                                    Text="Notifications Pro is completely free, privacy-first, and open source with no ads, tracking, or paywalls. If it makes your day-to-day workflow easier and you'd like to support ongoing updates, you can buy me a coffee below — thank you!"/>
                                     </Border>
 
-                                    <WrapPanel VerticalAlignment="Center">
+                                    <WrapPanel VerticalAlignment="Center" Margin="0,0,0,-8">
                                         <Button Content="Buy Me a Coffee"
                                                 Style="{StaticResource InlinePrimaryButton}"
                                                 Click="OnOpenBuyMeACoffeeClick"
-                                                Margin="0,0,10,4"
+                                                Margin="0,0,12,8"
                                                 ToolTip="Open https://buymeacoffee.com/lwytch in your default browser."/>
                                         <TextBlock VerticalAlignment="Center"
                                                    FontFamily="{StaticResource UIFont}"
                                                    FontSize="12"
-                                                   Margin="0,0,0,4">
+                                                   Margin="0,0,0,8">
                                             <Hyperlink NavigateUri="https://buymeacoffee.com/lwytch" RequestNavigate="OnRequestNavigate">buymeacoffee.com/lwytch</Hyperlink>
                                         </TextBlock>
                                     </WrapPanel>
@@ -4824,12 +4922,12 @@
                 </StackPanel>
                 <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
                     <TextBlock Text="Changes are saved automatically"
-                               Style="{StaticResource CaptionText}" VerticalAlignment="Center"/>
+                               Style="{StaticResource CaptionText}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock x:Name="SavedIndicator" Text="· Saved"
                                FontFamily="{StaticResource UIFont}" FontSize="11"
                                Foreground="{DynamicResource SuccessBrush}"
                                FontWeight="SemiBold"
-                               Margin="6,0,0,0"
+                               Margin="0"
                                VerticalAlignment="Center"
                                AutomationProperties.LiveSetting="Polite"
                                Visibility="{Binding ShowSavedIndicator, Converter={StaticResource BoolToVis}}"/>

@@ -162,7 +162,7 @@ public partial class OverlayWindow : Window
     {
         if (sender is Border accentBorder && accentBorder.Child is FrameworkElement cardContent)
         {
-            WindowChromeHelper.UpdateRoundedClip(cardContent, accentBorder, isPopupShellMode: true);
+            WindowChromeHelper.UpdateCardRoundedClip(cardContent, accentBorder);
         }
     }
 
@@ -191,7 +191,8 @@ public partial class OverlayWindow : Window
 
         var width = Math.Round(liveWidth ?? ResolveDimension(ActualWidth, Width, MinWidth, _settingsManager.Settings.OverlayWidth));
         var height = Math.Round(liveHeight ?? ResolveDimension(ActualHeight, Height, 120, _settingsManager.Settings.OverlayMaxHeight));
-        var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, height - OuterContentMargin), _settingsManager.Settings);
+        var verticalOuterMargin = GetVerticalOuterMargin(_settingsManager.Settings);
+        var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, height - verticalOuterMargin), _settingsManager.Settings);
         var unit = est == 1 ? "card" : "cards";
         ResizeModeBarText.Text = $"{width:0} × {height:0}px · ~{est} {unit}";
     }
@@ -609,7 +610,7 @@ public partial class OverlayWindow : Window
         {
             var accentBorder = FindNamedDescendant<Border>(card, "AccentBorder");
             if (accentBorder?.Child is FrameworkElement cardContent)
-                WindowChromeHelper.UpdateRoundedClip(cardContent, accentBorder, isPopupShellMode: true);
+                WindowChromeHelper.UpdateCardRoundedClip(cardContent, accentBorder);
         }
     }
 
@@ -1627,10 +1628,10 @@ public partial class OverlayWindow : Window
 
     internal NotificationItem? FindNotificationAtPoint(System.Windows.Point point)
     {
-        var result = VisualTreeHelper.HitTest(this, point);
-        if (result?.VisualHit == null) return null;
+        var hit = HitTestVisibleVisual(point);
+        if (hit == null) return null;
 
-        DependencyObject? current = result.VisualHit;
+        DependencyObject? current = hit;
         while (current != null)
         {
             if (current is FrameworkElement fe && fe.DataContext is NotificationItem item)
@@ -1645,11 +1646,11 @@ public partial class OverlayWindow : Window
         if (!TryPointFromScreen(screenPoint, out var point))
             return false;
 
-        var result = VisualTreeHelper.HitTest(this, point);
-        if (result?.VisualHit == null)
+        var hit = HitTestVisibleVisual(point);
+        if (hit == null)
             return false;
 
-        DependencyObject? current = result.VisualHit;
+        DependencyObject? current = hit;
         while (current != null)
         {
             if (current is FrameworkElement fe && (ReferenceEquals(fe, OverflowBadge) || fe.Name == "OverflowBadge"))
@@ -1904,17 +1905,18 @@ public partial class OverlayWindow : Window
         if (_directResizeAffectsHeight)
         {
             var maxScreenHeight = Math.Max(200, _dragWorkArea.Height - (OverlayMargin * 2));
+            var verticalOuterMargin = GetVerticalOuterMargin(_settingsManager.Settings);
             _isInternalMove = true;
             SizeToContent = SizeToContent.Manual;
             MaxHeight = maxScreenHeight;
             Height = Math.Clamp(_dragStartHeight, 200, maxScreenHeight);
-            NotificationScrollViewer.MaxHeight = Math.Max(120, Height - OuterContentMargin);
+            NotificationScrollViewer.MaxHeight = Math.Max(120, Height - verticalOuterMargin);
             _isInternalMove = false;
             ResizeGuideBorder.Visibility = Visibility.Visible;
             UpdateResizeModeBarText(_dragStartWidth, Height);
             if (!IsResizeModeActive)
             {
-                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, Height - OuterContentMargin), _settingsManager.Settings);
+                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, Height - verticalOuterMargin), _settingsManager.Settings);
                 ShowOverlayHud($"{_dragStartWidth:0} × {Height:0}px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
             }
         }
@@ -1975,6 +1977,7 @@ public partial class OverlayWindow : Window
         _dragActiveWidth = newWidth;
         _dragActiveHeight = newHeight;
 
+        var verticalOuterMargin = GetVerticalOuterMargin(_settingsManager.Settings);
         _isInternalMove = true;
         SetCurrentValue(WidthProperty, newWidth);
         Left = newLeft;
@@ -1982,7 +1985,7 @@ public partial class OverlayWindow : Window
         {
             Top = newTop;
             Height = newHeight;
-            NotificationScrollViewer.MaxHeight = Math.Max(120, newHeight - OuterContentMargin);
+            NotificationScrollViewer.MaxHeight = Math.Max(120, newHeight - verticalOuterMargin);
         }
         _isInternalMove = false;
 
@@ -1991,7 +1994,7 @@ public partial class OverlayWindow : Window
             UpdateResizeModeBarText(newWidth, newHeight);
             if (!IsResizeModeActive)
             {
-                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - OuterContentMargin), _settingsManager.Settings);
+                var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, newHeight - verticalOuterMargin), _settingsManager.Settings);
                 ShowOverlayHud($"{newWidth:0} × {newHeight:0}px · ~{est} {(est == 1 ? "card" : "cards")}", durationMs: 0);
             }
         }
@@ -2038,7 +2041,7 @@ public partial class OverlayWindow : Window
 
         if (affectedHeight)
         {
-            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, finalHeight - OuterContentMargin), updated);
+            var est = OverlayFitCalculator.EstimateCardCapacity(Math.Max(120, finalHeight - GetVerticalOuterMargin(updated)), updated);
             ShowOverlayHud($"Fixed: {finalWidth:0} × {finalHeight:0}px (~{est} {(est == 1 ? "card" : "cards")})", durationMs: 1400);
         }
         else

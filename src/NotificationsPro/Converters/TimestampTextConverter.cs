@@ -11,6 +11,9 @@ public class TimestampTextConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
+        if (values.Length > 3 && values[3] is bool showTimestamp && !showTimestamp)
+            return string.Empty;
+
         var relative = values.Length > 0 ? values[0]?.ToString() : string.Empty;
         var receivedAt = values.Length > 1 && values[1] is DateTime dt ? dt : DateTime.Now;
         var mode = values.Length > 2 ? values[2]?.ToString() : "Relative";

@@ -172,11 +172,12 @@ public class OverlayControlsRegressionTests : IDisposable
                 host.UpdateLayout();
                 var block = (TextBlock)card.FindName(wrap ? "SingleLineWrappedText" : "SingleLineCompactBlock");
                 var runs = block.Inlines.OfType<Run>().Where(run => !string.IsNullOrWhiteSpace(run.Text)).ToArray();
-                Assert.Equal(3, runs.Length);
+                Assert.Equal(4, runs.Length);
                 Assert.Equal(20, runs[0].FontSize);
                 Assert.Equal(36, runs[1].FontSize);
                 Assert.Equal(12, runs[2].FontSize);
                 Assert.Equal(new string('x', 150), runs[2].Text);
+                Assert.Equal(vm.TimestampFontSize, runs[3].FontSize);
                 Assert.DoesNotContain(block.Inlines.OfType<Run>(), run => !string.IsNullOrEmpty(run.Text) && string.IsNullOrWhiteSpace(run.Text));
                 Assert.Equal(36 * vm.LineSpacing, vm.BannerLineHeight);
                 Assert.Equal(vm.SingleLineMaxLines * vm.BannerLineHeight, vm.SingleLineWrappedMaxHeight);

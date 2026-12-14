@@ -41,7 +41,22 @@ public class OverlayViewModel : BaseViewModel
     public double LineSpacing { get => _lineSpacing; set => SetProperty(ref _lineSpacing, value); }
 
     private string _textAlignment = "Left";
-    public string TextAlignment { get => _textAlignment; set => SetProperty(ref _textAlignment, value); }
+    public string TextAlignment
+    {
+        get => _textAlignment;
+        set
+        {
+            if (!SetProperty(ref _textAlignment, value)) return;
+            OnPropertyChanged(nameof(OverflowHorizontalAlignment));
+        }
+    }
+
+    public System.Windows.HorizontalAlignment OverflowHorizontalAlignment => TextAlignment switch
+    {
+        "Center" => System.Windows.HorizontalAlignment.Center,
+        "Right" => System.Windows.HorizontalAlignment.Right,
+        _ => System.Windows.HorizontalAlignment.Left
+    };
 
     // Typography — body
     private double _fontSize = 14;
@@ -52,7 +67,17 @@ public class OverlayViewModel : BaseViewModel
 
     // Typography — app name
     private double _appNameFontSize = 14;
-    public double AppNameFontSize { get => _appNameFontSize; set => SetProperty(ref _appNameFontSize, value); }
+    public double AppNameFontSize
+    {
+        get => _appNameFontSize;
+        set
+        {
+            if (!SetProperty(ref _appNameFontSize, value)) return;
+            OnPropertyChanged(nameof(GroupHeaderCountFontSize));
+        }
+    }
+
+    public double GroupHeaderCountFontSize => Math.Max(10, Math.Round(AppNameFontSize * 0.9));
 
     private string _appNameFontWeight = "SemiBold";
     public string AppNameFontWeight { get => _appNameFontWeight; set => SetProperty(ref _appNameFontWeight, value); }
@@ -171,7 +196,19 @@ public class OverlayViewModel : BaseViewModel
 
     // Card shape
     private double _cornerRadius = 12;
-    public double CornerRadius { get => _cornerRadius; set => SetProperty(ref _cornerRadius, value); }
+    public double CornerRadius
+    {
+        get => _cornerRadius;
+        set
+        {
+            if (!SetProperty(ref _cornerRadius, value)) return;
+            OnPropertyChanged(nameof(InnerCornerRadius));
+        }
+    }
+
+    public double InnerCornerRadius => ShowBorder
+        ? Math.Max(0, CornerRadius - Math.Max(0, BorderThickness))
+        : CornerRadius;
 
     private double _padding = 16;
     public double Padding { get => _padding; set => SetProperty(ref _padding, value); }
@@ -184,9 +221,12 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _cardGap, value)) return;
             OnPropertyChanged(nameof(CardMargin));
+            OnPropertyChanged(nameof(NegativeCardGapMargin));
             OnPropertyChanged(nameof(IdleCardMargin));
         }
     }
+
+    public Thickness NegativeCardGapMargin => new(0, 0, 0, -Math.Max(0, CardGap));
 
     private double _outerMargin = 4;
     public double OuterMargin
@@ -230,6 +270,7 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _showBorder, value)) return;
             OnPropertyChanged(nameof(CardBorderThickness));
+            OnPropertyChanged(nameof(InnerCornerRadius));
         }
     }
 
@@ -244,6 +285,7 @@ public class OverlayViewModel : BaseViewModel
         {
             if (!SetProperty(ref _borderThickness, value)) return;
             OnPropertyChanged(nameof(CardBorderThickness));
+            OnPropertyChanged(nameof(InnerCornerRadius));
             OnPropertyChanged(nameof(HighlightCardBorderThickness));
         }
     }
@@ -396,7 +438,9 @@ public class OverlayViewModel : BaseViewModel
         IsFixedHeightMode && ShowResizeHandles ? VerticalAlignment.Center : VerticalAlignment.Top;
 
     public Thickness IdleCardMargin =>
-        IdleCardVerticalAlignment == VerticalAlignment.Center ? new Thickness(0) : CardMargin;
+        ShowResizeHandles && !IsFixedHeightMode
+            ? new Thickness(0, 0, 0, 56)
+            : new Thickness(0);
 
     public double IdleHintFontSize => Math.Clamp(Math.Round(IdleFontSize * 0.78), 10, 18);
 
@@ -677,6 +721,7 @@ public class OverlayViewModel : BaseViewModel
             if (!SetProperty(ref _singleLineMode, value)) return;
             OnPropertyChanged(nameof(StackedContentVisibility));
             OnPropertyChanged(nameof(SingleLineContentVisibility));
+            OnPropertyChanged(nameof(IsSingleLineCompactMode));
         }
     }
 
@@ -689,8 +734,11 @@ public class OverlayViewModel : BaseViewModel
             if (!SetProperty(ref _singleLineWrapText, value)) return;
             OnPropertyChanged(nameof(SingleLineCompactVisibility));
             OnPropertyChanged(nameof(SingleLineWrappedVisibility));
+            OnPropertyChanged(nameof(IsSingleLineCompactMode));
         }
     }
+
+    public bool IsSingleLineCompactMode => SingleLineMode && !SingleLineWrapText;
 
     private int _singleLineMaxLines = 3;
     public int SingleLineMaxLines
@@ -751,7 +799,7 @@ public class OverlayViewModel : BaseViewModel
     public double AppNameEffectiveMaxHeight => LimitTextLines ? AppNameMaxHeight : double.PositiveInfinity;
     public double TitleEffectiveMaxHeight => LimitTextLines ? TitleMaxHeight : double.PositiveInfinity;
     public double BodyEffectiveMaxHeight => LimitTextLines ? BodyMaxHeight : double.PositiveInfinity;
-    public double BannerLineHeight => Math.Max(ShowAppName ? AppNameFontSize : 0, Math.Max(ShowNotificationTitle ? TitleFontSize : 0, Math.Max(ShowNotificationBody ? FontSize : 0, ShowTimestamp ? TimestampFontSize : 0))) * LineSpacing;
+    public double BannerLineHeight => Math.Max(1, Math.Max(ShowAppName ? AppNameFontSize : 0, Math.Max(ShowNotificationTitle ? TitleFontSize : 0, Math.Max(ShowNotificationBody ? FontSize : 0, ShowTimestamp ? TimestampFontSize : 0))) * LineSpacing);
     public double SingleLineWrappedMaxHeight => Math.Max(4, SingleLineMaxLines * BannerLineHeight);
 
     // Computed — layout
@@ -1129,6 +1177,11 @@ public class OverlayViewModel : BaseViewModel
         OnPropertyChanged(nameof(BodyEffectiveMaxHeight));
         OnPropertyChanged(nameof(SingleLineWrappedMaxHeight));
         OnPropertyChanged(nameof(CardMargin));
+        OnPropertyChanged(nameof(NegativeCardGapMargin));
+        OnPropertyChanged(nameof(InnerCornerRadius));
+        OnPropertyChanged(nameof(GroupHeaderCountFontSize));
+        OnPropertyChanged(nameof(OverflowHorizontalAlignment));
+        OnPropertyChanged(nameof(IsSingleLineCompactMode));
         OnPropertyChanged(nameof(IdleCardMargin));
         OnPropertyChanged(nameof(IdleHintFontSize));
         OnPropertyChanged(nameof(OuterContentMargin));
