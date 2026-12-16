@@ -31,20 +31,22 @@ internal static class MonitorLabelHelper
 
     internal static string GetLabel(WinForms.Screen screen, int index)
     {
-        const int active = 1;
-        const int currentSettings = -1;
+        const int DisplayDeviceActive = 1;
+        const int EnumCurrentSettings = -1;
         var device = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
         string? name = null;
         for (var i = 0; EnumDisplayDevices(screen.DeviceName, i, ref device, 0); i++)
         {
-            if ((device.StateFlags & active) == 0) continue;
+            if ((device.StateFlags & DisplayDeviceActive) == 0)
+                continue;
+
             name = device.DeviceString;
             break;
         }
 
         // Screen.Bounds can be DPI-virtualized. The current display mode uses physical pixels.
         var mode = new DeviceMode { Size = (ushort)Marshal.SizeOf<DeviceMode>() };
-        if (!EnumDisplaySettings(screen.DeviceName, currentSettings, ref mode))
+        if (!EnumDisplaySettings(screen.DeviceName, EnumCurrentSettings, ref mode))
             mode = default;
 
         return Format(index, name, mode.Width, mode.Height, screen.Primary);
@@ -54,7 +56,8 @@ internal static class MonitorLabelHelper
     {
         name = name?.Trim();
         var label = $"Monitor {index + 1}";
-        if (!string.IsNullOrEmpty(name) && !name.StartsWith("Generic ", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrEmpty(name) && !name.Equals("Generic PnP Monitor", StringComparison.OrdinalIgnoreCase)
+            && !name.Equals("Generic Non-PnP Monitor", StringComparison.OrdinalIgnoreCase))
             label += $" – {name}";
         if (width > 0 && height > 0)
             label += $" ({width} × {height})";

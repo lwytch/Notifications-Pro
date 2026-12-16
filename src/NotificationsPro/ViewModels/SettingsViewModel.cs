@@ -1773,7 +1773,8 @@ public partial class SettingsViewModel : BaseViewModel
         get => _selectedMonitorIndex;
         set
         {
-            if (SetProperty(ref _selectedMonitorIndex, value))
+            // Ignore the temporary deselection when RefreshMonitors clears the list.
+            if (value >= 0 && SetProperty(ref _selectedMonitorIndex, value))
                 QueueSave();
         }
     }
@@ -4125,8 +4126,6 @@ public partial class SettingsViewModel : BaseViewModel
 
     public void RefreshMonitors()
     {
-        // Clearing the bound list can temporarily set SelectedIndex to -1.
-        var selected = SelectedMonitorIndex;
         MonitorItems.Clear();
         var screens = WinForms.Screen.AllScreens;
         for (var i = 0; i < screens.Length; i++)
@@ -4135,7 +4134,9 @@ public partial class SettingsViewModel : BaseViewModel
             MonitorItems.Add(new MonitorInfo(i, MonitorLabelHelper.GetLabel(screen, i), screen.Primary));
         }
 
-        SelectedMonitorIndex = selected >= 0 && selected < screens.Length ? selected : 0;
+        if (_selectedMonitorIndex < 0 || _selectedMonitorIndex >= screens.Length)
+            _selectedMonitorIndex = 0;
+        OnPropertyChanged(nameof(SelectedMonitorIndex));
     }
 
     private void MoveToSelectedMonitor()
