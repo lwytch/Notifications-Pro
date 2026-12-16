@@ -1,6 +1,7 @@
 # Status
 
 ## What Works
+- Target Monitor uses Windows device names and current display modes. Numbered labels remain available when the driver omits details.
 - **Release `v1.1.10.43` (14 December 2026 — verified in build + 376/376 xUnit tests + `check-repo-sync.ps1 -CheckReleaseNotes` + `gitleaks v8.30.1` + signed MSIX):**
   - **Full-App Alignment & Spacing Pass:**
     - **Control Templates & Spatial Rhythm (`Theme.xaml`):** Eliminated `SettingsTextBox` double-padding (`12px` placeholder-to-caret jump & narrow `78px` numeric clipping) so `TextBox` placeholder, caret, and `SettingsComboBox` all align cleanly at `X = 12px`; upgraded `SettingsCheckBox` from horizontal `StackPanel` to a wrapping 2-column `Grid` with centered checkmark; sized `ColorSwatch` to `36×36` flush with `36px` inputs/buttons and unified `36px` inline buttons to `CornerRadius="6"` (`r=8` reserved for `38px` dialog/footer buttons); added `PresetActionButton` (`32px`) and `FirstSettingLabel` tokens; updated `SettingsComboBox` to `MinHeight="36"`, exact `12px` dropdown text alignment, rounded chevron caps, and unclipped popup drop shadow; balanced `SettingsTabControl` right content padding (`14px` left/right) and nav-rail scrollbar inset; aligned submenu `VerticalOffset` (`-13`) and collapsed empty shortcut gesture columns.

@@ -4125,23 +4125,17 @@ public partial class SettingsViewModel : BaseViewModel
 
     public void RefreshMonitors()
     {
+        // Clearing the bound list can temporarily set SelectedIndex to -1.
+        var selected = SelectedMonitorIndex;
         MonitorItems.Clear();
         var screens = WinForms.Screen.AllScreens;
         for (var i = 0; i < screens.Length; i++)
         {
-            var s = screens[i];
-            var label = $"Monitor {i + 1}: {s.Bounds.Width}x{s.Bounds.Height}";
-            if (s.Primary)
-                label += " (Primary)";
-            MonitorItems.Add(new MonitorInfo(i, label, s.Primary));
+            var screen = screens[i];
+            MonitorItems.Add(new MonitorInfo(i, MonitorLabelHelper.GetLabel(screen, i), screen.Primary));
         }
 
-        // Clamp selected index to valid range
-        if (_selectedMonitorIndex >= screens.Length)
-        {
-            _selectedMonitorIndex = 0;
-            OnPropertyChanged(nameof(SelectedMonitorIndex));
-        }
+        SelectedMonitorIndex = selected >= 0 && selected < screens.Length ? selected : 0;
     }
 
     private void MoveToSelectedMonitor()

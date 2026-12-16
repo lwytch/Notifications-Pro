@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Target Monitor shows monitor names and active pixel resolutions when available, with a primary display marker.
+
 ## [v1.1.10.43] - 2026-12-14
 
 Public release consolidating all changes since **v1.1.10.39** (GitHub Issue #36 privacy & notification-access upgrades, First-Time Setup wizard, full-app UI standardization, and forensic alignment & spacing pass on .NET 10 LTS; 376/376 automated tests passing).
