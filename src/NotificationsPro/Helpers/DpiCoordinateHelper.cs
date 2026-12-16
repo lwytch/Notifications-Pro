@@ -196,6 +196,15 @@ public static class DpiCoordinateHelper
             windowPhysicalRect.Height);
     }
 
+    internal static Drawing.Rectangle GetUnsnappedDragRect(
+        Drawing.Rectangle proposed, Drawing.Point cursor, ref Drawing.Size? grabOffset)
+    {
+        // Keep the original grab point even if Windows proposes the last snapped rect
+        // plus a small delta. Use the current size in case the monitor DPI changed.
+        grabOffset ??= new Drawing.Size(cursor.X - proposed.X, cursor.Y - proposed.Y);
+        return new Drawing.Rectangle(cursor - grabOffset.Value, proposed.Size);
+    }
+
     public static WinForms.Screen GetScreenFromDipPoint(double xDip, double yDip, Visual? visual = null)
     {
         var (scaleX, scaleY) = GetVisualScale(visual);

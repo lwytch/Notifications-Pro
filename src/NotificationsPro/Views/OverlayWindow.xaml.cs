@@ -40,6 +40,7 @@ public partial class OverlayWindow : Window
     private bool _directResizeAffectsHeight;
     private bool _isInWin32MoveSizeLoop;
     private int _dragStartMonitorIndex;
+    private Drawing.Size? _snapGrabOffset;
     private bool _fitPassPending;
     private ContextMenu? _activeContextMenu;
     private NotifyCollectionChangedEventHandler? _visibleNotificationsChangedHandler;
@@ -244,6 +245,7 @@ public partial class OverlayWindow : Window
                 return (IntPtr)HTCAPTION;
 
             case WM_ENTERSIZEMOVE:
+                _snapGrabOffset = null;
                 _isInWin32MoveSizeLoop = true;
                 _dragStartMonitorIndex = _settingsManager.Settings.MonitorIndex;
                 break;
@@ -338,6 +340,13 @@ public partial class OverlayWindow : Window
                 return;
 
             var windowPhysical = new Drawing.Rectangle(rect.Left, rect.Top, physWidth, physHeight);
+            // Use the free drag position to select the monitor before applying edge snapping.
+            if (_isInWin32MoveSizeLoop && WinForms.Control.MouseButtons.HasFlag(WinForms.MouseButtons.Left))
+            {
+                windowPhysical = DpiCoordinateHelper.GetUnsnappedDragRect(
+                    windowPhysical, WinForms.Cursor.Position, ref _snapGrabOffset);
+            }
+
             var targetScreen = WinForms.Screen.FromRectangle(windowPhysical);
             var (scaleX, scaleY) = DpiCoordinateHelper.GetVisualScale(this);
 
@@ -979,7 +988,8 @@ public partial class OverlayWindow : Window
         if (_settingsManager.Settings.FullscreenOverlayMode)
             return;
 
-        if (!_settingsManager.Settings.ObsFixedWindowMode && ActualWidth > 0)
+        // A shell maximize must never become the preferred manual card width.
+        if (WindowState == WindowState.Normal && !_settingsManager.Settings.ObsFixedWindowMode && ActualWidth > 0)
         {
             _settingsManager.Settings.OverlayWidth = ActualWidth;
             if (!(_settingsManager.Settings.SingleLineMode && _settingsManager.Settings.SingleLineAutoFullWidth))

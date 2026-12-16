@@ -2,6 +2,8 @@
 
 ## Active Handoff
 
+- Unreleased overlay fix — check manual width retention after a top-edge drag.
+
 - **Current Version:** `1.1.10.43` (public release consolidating all changes since `1.1.10.39`: Issue #36 privacy/notification-access upgrades, First-Time Setup wizard, UI Standardization pass, and Alignment & Spacing pass).
 - **Active Focus:** Published **`v1.1.10.43`** on .NET 10 LTS with signed MSIX (`0C1D9A627D094CFFC18AE41FFF5FBAAC288CBEDF`), full cumulative release notes since `v1.1.10.39`, **376/376** passing xUnit tests, `scripts/check-repo-sync.ps1 -CheckReleaseNotes`, `gitleaks v8.30.1` full-history scan (0 leaks), `sanitise-for-publish` audit, and explicit-source NuGet vulnerability checks (0 advisories).
 - **Local Tooling:** .NET 10 SDK 10.0.404 is installed per-user under `%LOCALAPPDATA%\Microsoft\dotnet`; prepend that folder to the process PATH for verification/packaging. Older system runtimes and SDKs are retained.
@@ -9,6 +11,10 @@
 - **Release Gate:** Release `v1.1.10.43` is packaged, signed, audited, and published publicly. Next feature work begins cleanly from `v1.1.10.43`.
 
 ## Milestones
+
+- [x] Cover cumulative mouse travel away from snapped edges at 100% and 150% scaling.
+- [ ] Drag to the top center, resize horizontally, and confirm the next drag preserves the selected width.
+- [x] Verify edge release and cross-monitor dragging on a stacked Windows desktop.
 
 ### Milestone 1: Core App — Tray + Overlay + Settings + Preview
 **Status: Complete**
