@@ -3112,7 +3112,14 @@
                                   Margin="0,4,0,8"
                                   ItemsSource="{Binding MonitorItems}"
                                   SelectedIndex="{Binding SelectedMonitorIndex}"
-                                  ToolTip="Select which monitor the overlay appears on."/>
+                                  ToolTip="{Binding SelectedItem.DisplayName, RelativeSource={RelativeSource Self}}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding DisplayName}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
                         <WrapPanel Margin="0,0,0,-8">
                             <Button Content="Move Overlay" Style="{StaticResource InlinePrimaryButton}"
                                     Command="{Binding MoveToMonitorCommand}" Margin="0,0,8,8"
@@ -4702,7 +4709,7 @@
                             <TextBlock Grid.Row="4" Grid.Column="0" Text="Apps" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="4" Grid.Column="1" Text="Per-app sound, icon, read-aloud, and card background overrides." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="5" Grid.Column="0" Text="Layout" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
-                            <TextBlock Grid.Row="5" Grid.Column="1" Text="Target monitor, quick position presets, and edge snapping." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="Monitor names and current resolutions, quick position presets, and edge snapping." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="6" Grid.Column="0" Text="Sounds" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
                             <TextBlock Grid.Row="6" Grid.Column="1" Text="Default sound selection and custom WAV import." Style="{StaticResource SettingDesc}" Margin="0,0,0,8"/>
                             <TextBlock Grid.Row="7" Grid.Column="0" Text="Streaming" FontFamily="{StaticResource UIFont}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,10,8" TextWrapping="Wrap"/>
